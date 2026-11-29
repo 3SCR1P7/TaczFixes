@@ -1,7 +1,6 @@
 package com.ssscript.taczfixes.client.screen;
 
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.client.util.ConfigAudioPreview;
 import com.ssscript.taczfixes.common.config.ConfigSync;
 import com.ssscript.taczfixes.common.util.CompatStatus;
 import net.minecraft.ChatFormatting;
@@ -66,8 +65,8 @@ public class ConfigScreen {
         sub(stamina, entry, "stamina_general", e -> buildStamina(e, entry));
         sub(stamina, entry, "aiming_stamina", true, e -> buildAimingStamina(e, entry));
         ConfigCategory aiming = builder.getOrCreateCategory(cat("aiming"));
-        sub(aiming, entry, "dynamic_crosshair", e -> buildDynamicCrosshair(e, entry));
         sub(aiming, entry, "stepless_zoom", e -> buildSteplessZoom(e, entry));
+        sub(aiming, entry, "dynamic_crosshair", true, e -> buildDynamicCrosshair(e, entry));
         buildBlocking(builder.getOrCreateCategory(cat("blocking")), entry);
         buildRefit(builder.getOrCreateCategory(cat("refit")), entry);
         buildAutoCraft(builder.getOrCreateCategory(cat("auto_craft")), entry);
@@ -364,17 +363,6 @@ public class ConfigScreen {
         dbl_(cat, entry, "fire_noise.sound_proofing_filter_strength", Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH);
         int_(cat, entry, "fire_noise.tinnitus_threshold", Config.FIRE_NOISE_TINNITUS_THRESHOLD);
         dbl_(cat, entry, "fire_noise.tinnitus_strength", Config.FIRE_NOISE_TINNITUS_STRENGTH);
-        sub(cat, entry, "audio_preview", e -> {
-            e.add(audioPreview("ring_preview", () ->
-                    ConfigAudioPreview.playRing(draft(Config.FIRE_NOISE_MAX),
-                            draft(Config.FIRE_NOISE_TINNITUS_THRESHOLD), draft(Config.FIRE_NOISE_TINNITUS_STRENGTH))));
-            e.add(audioPreview("filter_preview", () ->
-                    ConfigAudioPreview.playFilter(draft(Config.FIRE_NOISE_MAX),
-                            draft(Config.FIRE_NOISE_FILTER_THRESHOLD), draft(Config.FIRE_NOISE_FILTER_STRENGTH))));
-            e.add(audioPreview("sound_proofing_preview", () ->
-                    ConfigAudioPreview.playSoundProofing(draft(Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH))));
-            e.add(audioPreview("dry_preview", ConfigAudioPreview::playDry));
-        });
         dbl_(cat, entry, "fire_noise.suppressor_multiplier", Config.FIRE_NOISE_SUPPRESSOR_MULTIPLIER);
         sub(cat, entry, "noise_decay", e -> {
             int_(e, entry, "fire_noise.decay_per_tick_severe", Config.FIRE_NOISE_DECAY_PER_TICK_SEVERE);
@@ -383,10 +371,6 @@ public class ConfigScreen {
         });
         sub(cat, entry, "fire_noise_gun_types", e -> Config.FIRE_NOISE_TYPES.forEach(
                 (type, value) -> int_(e, entry, "fire_noise.gun_types." + type, value)));
-    }
-
-    private ConfigActionEntry audioPreview(String slug, Runnable play) {
-        return new ConfigActionEntry(ui(slug), ui("play"), ConfigActionEntry.NUMERIC_COLUMN_WIDTH, screen -> play.run());
     }
 
     private void buildGunLight(ConfigCategory cat, ConfigEntryBuilder entry) {
