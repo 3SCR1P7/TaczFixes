@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.compat;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.DurabilityStorage;
+import com.ssscript.taczfixes.common.util.GunsmithLibHelper;
 import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
@@ -147,6 +148,20 @@ public class GunNbtEMCProcessor implements IDataComponentProcessor {
                 long value = storedAttachment(installedId);
                 if (value > 0) {
                     total = add(total, value);
+                }
+            }
+            if (GunsmithLibHelper.isLoaded() && stack.isDamaged()) {
+                int maxItemDamage = stack.getMaxDamage();
+                int remainingItemDamage = maxItemDamage - stack.getDamageValue();
+                if (maxItemDamage > 0) {
+                    if (remainingItemDamage == 0) {
+                        return 0;
+                    }
+                    if (remainingItemDamage == 1) {
+                        total /= maxItemDamage;
+                    } else if (remainingItemDamage > 1) {
+                        total = multiply(total, remainingItemDamage) / maxItemDamage;
+                    }
                 }
             }
             var durabilityConfig = DurabilityStorage.config(stack);

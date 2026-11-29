@@ -19,6 +19,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
     private static final boolean TOUHOU_LITTLE_MAID_PRESENT;
     private static final boolean YES_STEVE_MODEL_PRESENT;
     private static final boolean ARCANA_PRESENT;
+    private static final boolean PROJECTE_PRESENT;
+    private static final boolean GUNSMITHLIB_PRESENT;
 
     static {
         PARCOOL_PRESENT = hasResource("com/alrex/parcool/common/attachment/common/Parkourability.class");
@@ -34,6 +36,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         YES_STEVE_MODEL_PRESENT = hasResource("com/elfmcys/yesstevemodel/YesSteveModel.class");
         // Arcana 的兼容 mixin 直接把 group.taczexpands.* 类型写进了方法签名/调用点, 类不存在时不能应用。
         ARCANA_PRESENT = hasResource("group/taczexpands/common/accessor/IAccessorAttachmentData.class");
+        PROJECTE_PRESENT = hasResource("moze_intel/projecte/emc/components/processor/DamageProcessor.class");
+        GUNSMITHLIB_PRESENT = hasResource("mod/chloeprime/gunsmithlib/GunsmithLib.class");
     }
 
     private static boolean hasResource(String path) {
@@ -46,6 +50,10 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if ("com.ssscript.taczfixes.common.mixin.MixinProjectEDamageProcessorGunCompatibility"
+                .equals(mixinClassName)) {
+            return PROJECTE_PRESENT && GUNSMITHLIB_PRESENT;
+        }
         if ("com.ssscript.taczfixes.common.mixin.MixinEntityKineticBulletCreateCollision".equals(mixinClassName)) {
             return CREATE_PRESENT;
         }

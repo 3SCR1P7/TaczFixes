@@ -68,6 +68,7 @@
         "MixinGunSmithTableMenu",
         "MixinLootTableInjectionLegacyNbt",
         "MixinPiglinAiNetheriteBarter",
+        "MixinProjectEDamageProcessorGunCompatibility",
         "MixinGunSmithTableRecipeTaczFixes",
         "MixinInaccuracyType",
         "MixinIronsAnvilContainer",
