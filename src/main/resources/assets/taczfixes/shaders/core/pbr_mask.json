@@ -14,6 +14,11 @@
     },
     {
       "name": "Sampler2"
-    }
+    },
+    { "name": "ScopeMask" }
+  ],
+  "uniforms": [
+    { "name": "HasScopeMask", "type": "int", "count": 1, "values": [0] },
+    { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] }
   ]
 }

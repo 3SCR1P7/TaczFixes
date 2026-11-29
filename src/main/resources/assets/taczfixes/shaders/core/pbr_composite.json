@@ -21,6 +21,8 @@
     }
   ],
   "uniforms": [
+    { "name": "ReticleOnly", "type": "int", "count": 1, "values": [0] },
+    { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] },
     {
       "type": "float",
       "count": 1,

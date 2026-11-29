@@ -6,6 +6,7 @@
   "fragment": "taczfixes:pbr_blur",
   "vertex": "taczfixes:pbr_screen",
   "uniforms": [
+    { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] },
     {
       "type": "float",
       "count": 2,

@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.client.util.ScopeSwitchState;
@@ -24,6 +25,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryStack;
 
 
 /**
@@ -42,8 +44,12 @@ import org.lwjgl.opengl.GL30;
 public final class PbrBloom {
     private static RenderTarget emission, emissionDepth, masked, narrowA, narrowB, wideA, wideB, scopeMask;
     private static RenderTarget smoothNarrow, smoothWide;
+    private static RenderTarget reticleEmission;
+    private static boolean capturingReticle, reticleDirty;
+    private static int reticleStencil;
     private static VertexBuffer quad, maskQuad;
     private static boolean active, dirty, scopeMaskValid;
+    private static boolean thirdPerson;
     /** 当前是否处于"发光 MRT 写入"状态(beginEmissionWrite 与 endEmissionWrite 之间)。 */
     private static boolean emissionWriteActive;
     private static final Matrix4f IDENTITY = new Matrix4f();
@@ -75,10 +81,17 @@ public final class PbrBloom {
         active = true;
         dirty = false;
         scopeMaskValid = false;
+        reticleDirty = false;
+        boolean worldView = !Minecraft.getInstance().options.getCameraType().isFirstPerson();
+        if (thirdPerson != worldView) {
+            chainValid = false;
+            smoothValid = false;
+        }
+        thirdPerson = worldView;
         // 上一帧若因异常没走到 endEmissionWrite, 这里兜底复位, 避免残留的"发光写入中"状态。
         emissionWriteActive = false;
         int interval = Math.max(1, Config.PBR_BLOOM_UPDATE_INTERVAL.get());
-        buildThisFrame = (bloomFrameCounter++ % interval) == 0L;
+        buildThisFrame = (bloomFrameCounter++ % interval) == 0L || thirdPerson;
         if (!PbrRenderer.enabled() || !Config.PBR_BLOOM.get()) {
 
             release();
@@ -233,6 +246,17 @@ public final class PbrBloom {
             target.setClearColor(0, 0, 0, 0);
             target.setFilterMode(GL11.GL_LINEAR);
         }
+        // Keep color and its weighted depth precise after filtering thin beams.
+        int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            for (RenderTarget target : new RenderTarget[]{masked, narrowA, narrowB, wideA, wideB}) {
+                GlStateManager._bindTexture(target.getColorTextureId());
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, target.width, target.height, 0,
+                        GL11.GL_RGBA, GL11.GL_FLOAT, (java.nio.ByteBuffer) null);
+            }
+        } finally {
+            GlStateManager._bindTexture(previousTexture);
+        }
     }
 
     /** 把发光颜色/发光深度挂到主 FBO 的 COLOR_ATTACHMENT1/2 上(主目标重建后自动重挂)。 */
@@ -319,7 +343,14 @@ public final class PbrBloom {
         return Math.max(1, (int) Math.round(mainSize * scale));
     }
 
+    public static void beforeHandDepthClear() {
+        if (thirdPerson) {
+            endFrame();
+        }
+    }
+
     public static void endFrame() {
+        if (!active) return;
         try {
             verifyAcceleratedEmission();
             composite();
@@ -417,8 +448,13 @@ public final class PbrBloom {
 
     public static void composite() {
         if (!canCapture()) { dirty = false; return; }
-        boolean build = buildThisFrame && dirty;
-        if (!build && !chainValid) { dirty = false; return; }
+        if (thirdPerson && !dirty) return;
+        int scopeTexture = scopeMaskTexture();
+        if (scopeTexture != 0) smoothValid = false;
+        boolean drawReticle = scopeTexture != 0 && reticleDirty;
+        boolean build = (buildThisFrame || scopeTexture != 0) && dirty;
+        boolean drawScene = build || (scopeTexture == 0 && chainValid);
+        if (!drawScene && !drawReticle) { dirty = false; return; }
         var main = Minecraft.getInstance().getMainRenderTarget();
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
@@ -435,6 +471,7 @@ public final class PbrBloom {
         for (int i = 0; i < textures.length; i++) textures[i] = RenderSystem.getShaderTexture(i);
         ShaderInstance previous = RenderSystem.getShader();
         try {
+            if (!drawScene) ensureTargets(main);
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
@@ -453,17 +490,15 @@ public final class PbrBloom {
                 RenderSystem.setShaderTexture(0, emission.getColorTextureId());
                 RenderSystem.setShaderTexture(1, emissionDepth.getColorTextureId());
                 RenderSystem.setShaderTexture(2, main.getDepthTextureId());
+                PbrRenderer.maskShader.setSampler("ScopeMask", scopeTexture);
+                PbrRenderer.maskShader.safeGetUniform("HasScopeMask").set(scopeTexture != 0 ? 1 : 0);
+                PbrRenderer.maskShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
+                PbrRenderer.blurShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
                 draw(emission, masked, PbrRenderer.maskShader);
                 RenderSystem.setShaderTexture(1, 0);
                 RenderSystem.setShaderTexture(2, 0);
                 // 2) 可分离高斯: 窄层半分辨率、宽层 1/4 分辨率。方向按主分辨率归一化, on-screen 半径不变。
-                drawBlurPass(masked, narrowA, radius / main.width, 0f);
-                drawBlurPass(narrowA, narrowB, 0f, radius / main.height);
-                float wideSigma = radius * WIDE_SIGMA_FACTOR;
-                if (wide) {
-                    drawBlurPass(masked, wideA, wideSigma / main.width, 0f);
-                    drawBlurPass(wideA, wideB, 0f, wideSigma / main.height);
-                }
+                blurBloom(masked, main, radius, wide);
                 chainValid = true;
             }
             // 3) 更新间隔 > 1 时, 把最新链结果按指数平滑进两张常驻纹理, 合成始终采样平滑结果:
@@ -471,7 +506,7 @@ public final class PbrBloom {
             int interval = Math.max(1, Config.PBR_BLOOM_UPDATE_INTERVAL.get());
             RenderTarget narrowSource = narrowB;
             RenderTarget wideSource = wide ? wideB : narrowB;
-            if (interval > 1) {
+            if (drawScene && interval > 1 && !thirdPerson && scopeTexture == 0) {
                 smoothBloom(narrowSource, wideSource, wide, smoothAlpha(interval));
                 narrowSource = smoothNarrow;
                 wideSource = wide ? smoothWide : smoothNarrow;
@@ -482,15 +517,27 @@ public final class PbrBloom {
             RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
             main.bindWrite(true);
-            int maskTexture = scopeMaskValid && scopeMask != null ? scopeMask.getColorTextureId() : 0;
             float wideStrength = wide ? strength * Config.PBR_BLOOM_WIDE_STRENGTH.get().floatValue() : 0f;
             // 模糊链的 alpha 里存着"光源窗口深度": 合成时用它和场景深度比较, 被后画前景(手臂)挡住
             // 的光晕不会漏到前景上。平滑链只平滑颜色, 深度直接取最新一条链的结果。
             int sceneDepthTexture = main.getDepthTextureId();
             int narrowDepthTexture = narrowB != null ? narrowB.getColorTextureId() : 0;
             int wideDepthTexture = wide && wideB != null ? wideB.getColorTextureId() : narrowDepthTexture;
-            compositeToMain(narrowSource, wideSource, PbrRenderer.compositeShader, maskTexture,
-                    strength, wideStrength, sceneDepthTexture, narrowDepthTexture, wideDepthTexture);
+            if (drawScene) {
+                compositeToMain(narrowSource, wideSource, PbrRenderer.compositeShader, scopeTexture,
+                        strength, wideStrength, sceneDepthTexture, narrowDepthTexture, wideDepthTexture, false);
+            }
+            if (drawReticle) {
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+                RenderSystem.disableBlend();
+                PbrRenderer.blurShader.safeGetUniform("StrictDepth").set(0);
+                blurBloom(reticleEmission, main, radius, wide);
+                main.bindWrite(true);
+                compositeToMain(narrowB, wide ? wideB : narrowB, PbrRenderer.compositeShader, scopeTexture,
+                        strength, wideStrength, sceneDepthTexture, narrowDepthTexture, wideDepthTexture, true);
+                // The blur targets were reused for the reticle and no longer contain the scene result.
+                chainValid = false;
+            }
         } finally {
             dirty = false;
             endPassScissor();
@@ -546,7 +593,8 @@ public final class PbrBloom {
 
     private static void compositeToMain(RenderTarget narrow, RenderTarget wide, ShaderInstance shader,
                                         int maskTexture, float strength, float wideStrength,
-                                        int sceneDepthTexture, int narrowDepthTexture, int wideDepthTexture) {
+                                        int sceneDepthTexture, int narrowDepthTexture, int wideDepthTexture,
+                                        boolean reticleOnly) {
         // Apply the shader first, then establish the actual draw state. ShaderInstance
         // and third-party hooks may otherwise replace factors set before apply().
         int narrowTexture = narrow.getColorTextureId();
@@ -554,7 +602,9 @@ public final class PbrBloom {
         shader.setSampler("Sampler0", narrowTexture);
         shader.setSampler("Wide", wide.getColorTextureId());
         shader.setSampler("ScopeMask", maskTexture);
+        shader.safeGetUniform("ReticleOnly").set(reticleOnly ? 1 : 0);
         shader.setSampler("SceneDepth", sceneDepthTexture);
+        shader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
         shader.setSampler("NarrowDepth", separateDepth ? narrowDepthTexture : 0);
         shader.setSampler("WideDepth", separateDepth ? wideDepthTexture : 0);
         PbrRenderer.setBloomStrength(strength);
@@ -606,6 +656,16 @@ public final class PbrBloom {
         }
     }
 
+    private static void blurBloom(RenderTarget input, RenderTarget main, float radius, boolean wide) {
+        drawBlurPass(input, narrowA, radius / main.width, 0f);
+        drawBlurPass(narrowA, narrowB, 0f, radius / main.height);
+        if (wide) {
+            float sigma = radius * WIDE_SIGMA_FACTOR;
+            drawBlurPass(input, wideA, sigma / main.width, 0f);
+            drawBlurPass(wideA, wideB, 0f, sigma / main.height);
+        }
+    }
+
     /** 可分离高斯的一遍。 */
     private static void drawBlurPass(RenderTarget input, RenderTarget output, float directionX, float directionY) {
         PbrRenderer.setBlurDirection(directionX, directionY);
@@ -645,7 +705,6 @@ public final class PbrBloom {
         chainValid = false;
         smoothValid = false;
         attachedFrameBufferId = -1;
-        releaseScopeMask();
         dirty = false;
     }
 
@@ -669,10 +728,15 @@ public final class PbrBloom {
 
     public static void release() {
         releaseTargets();
+        releaseScopeMask();
         if (quad != null) { quad.close(); quad = null; }
         if (maskQuad != null) { maskQuad.close(); maskQuad = null; }
         mrtUnavailable = false;
         fallbackUnavailable = false;
+    }
+
+    static int scopeMaskTexture() {
+        return scopeMaskValid && scopeMask != null ? scopeMask.getColorTextureId() : 0;
     }
 
     public static boolean pureScopeAiming() {
@@ -690,10 +754,11 @@ public final class PbrBloom {
         ResourceLocation id = activeScopeId(iGun, gun);
         return id != null && TimelessAPI.getClientAttachmentIndex(id).isPresent();
     }
-    public static boolean isActiveScopeItem(ItemStack attachment, ItemStack gun) {
-        if (attachment == null || attachment.isEmpty() || gun == null || gun.isEmpty()) return false;
+    private static boolean isActiveScopeItem(ItemStack attachment) {
+        if (attachment == null || attachment.isEmpty()) return false;
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !ItemStack.isSameItemSameTags(player.getMainHandItem(), gun)) return false;
+        if (player == null) return false;
+        ItemStack gun = player.getMainHandItem();
         IAttachment iAttachment = IAttachment.getIAttachmentOrNull(attachment);
         IGun iGun = IGun.getIGunOrNull(gun);
         if (iAttachment == null || iGun == null) return false;
@@ -710,34 +775,32 @@ public final class PbrBloom {
         return id == null || DefaultAssets.isEmptyAttachmentId(id) ? null : id;
     }
 
-    public static void captureScopeMask() {
-        // 泛光链路本来就不跑时没必要为它做一次全屏 stencil 拷贝。
-        if (!configured() || !pureScopeAiming()) {
-            scopeMaskValid = false;
+    public static void captureScopeMask(ItemStack attachment, Runnable drawReticles) {
+        if (!configured() || thirdPerson || !pureScopeAiming() || !isActiveScopeItem(attachment)) {
             return;
         }
         var main = Minecraft.getInstance().getMainRenderTarget();
-        if (!main.isStencilEnabled()
-                || GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) != main.frameBufferId) {
-            scopeMaskValid = false;
+        int source = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        if (source == 0 || GL30.glGetFramebufferAttachmentParameteri(GL30.GL_DRAW_FRAMEBUFFER,
+                GL30.GL_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) == GL11.GL_NONE) {
             return;
         }
         int width = main.width;
         int height = main.height;
-        if (scopeMask == null || scopeMask.width != width || scopeMask.height != height
-                || !scopeMask.isStencilEnabled()) {
-            releaseScopeMask();
-            scopeMask = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-            scopeMask.enableStencil();
-            scopeMask.setClearColor(0, 0, 0, 0);
-            scopeMask.setFilterMode(GL11.GL_LINEAR);
+        int[] viewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        if (viewport[0] != 0 || viewport[1] != 0 || viewport[2] != width || viewport[3] != height) {
+            return;
         }
+        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int previousVao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
         boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         int stencilFunc = GL11.glGetInteger(GL11.GL_STENCIL_FUNC);
         int stencilRef = GL11.glGetInteger(GL11.GL_STENCIL_REF);
         int stencilValueMask = GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK);
@@ -746,29 +809,38 @@ public final class PbrBloom {
         int stencilDepthPass = GL11.glGetInteger(GL11.GL_STENCIL_PASS_DEPTH_PASS);
         int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        int[] viewport = new int[4];
         int[] scissorBox = new int[4];
-        float[] clearColor = new float[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox);
-        GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColor);
+        boolean[] colorMask = new boolean[4];
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var mask = stack.malloc(4);
+            GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, mask);
+            for (int i = 0; i < colorMask.length; i++) colorMask[i] = mask.get(i) != 0;
+        }
         PbrBlendCache.save();
         ShaderInstance previous = RenderSystem.getShader();
         try {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scopeMask.frameBufferId);
+            if (scopeMask == null || scopeMask.width != width || scopeMask.height != height) {
+                releaseScopeMask();
+                scopeMask = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+                scopeMask.enableStencil();
+                scopeMask.setFilterMode(GL11.GL_NEAREST);
+            }
+            RenderSystem.disableScissor();
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scopeMask.frameBufferId);
             GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, scopeMask.width, scopeMask.height,
                     GL11.GL_STENCIL_BUFFER_BIT, GL11.GL_NEAREST);
             scopeMask.bindWrite(true);
-            RenderSystem.disableScissor();
-            GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            RenderSystem.colorMask(true, true, true, true);
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, CLEAR_COLOR);
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
             RenderSystem.disableBlend();
             GL11.glEnable(GL11.GL_STENCIL_TEST);
-            GL11.glStencilFunc(GL11.GL_NOTEQUAL, 0, 255);
+            // TaCZ inverts the ocular index within the lens aperture, setting its high bit.
+            GL11.glStencilFunc(GL11.GL_EQUAL, 0x80, 0x80);
             GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
             ensureMaskQuad();
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -776,15 +848,18 @@ public final class PbrBloom {
             maskQuad.bind();
             maskQuad.drawWithShader(IDENTITY, IDENTITY, shader);
             VertexBuffer.unbind();
+            captureReticleEmission(drawReticles);
         } finally {
-            main.bindWrite(true);
+            GL30.glBindVertexArray(previousVao);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, source);
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
             GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
             if (scissor) {
                 RenderSystem.enableScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
             } else {
                 RenderSystem.disableScissor();
             }
-            GL11.glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            RenderSystem.colorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
             RenderSystem.setShader(() -> previous);
             if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
             if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
@@ -792,15 +867,54 @@ public final class PbrBloom {
             RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
             PbrBlendCache.restore();
             RenderSystem.depthMask(depthMask);
-            if (stencil) {
-                GL11.glEnable(GL11.GL_STENCIL_TEST);
-                GL11.glStencilFunc(stencilFunc, stencilRef, stencilValueMask);
-                GL11.glStencilOp(stencilFail, stencilDepthFail, stencilDepthPass);
-            } else {
-                GL11.glDisable(GL11.GL_STENCIL_TEST);
-            }
+            RenderSystem.depthFunc(depthFunc);
+            GL11.glStencilFunc(stencilFunc, stencilRef, stencilValueMask);
+            GL11.glStencilOp(stencilFail, stencilDepthFail, stencilDepthPass);
+            if (!stencil) GL11.glDisable(GL11.GL_STENCIL_TEST);
         }
         scopeMaskValid = true;
+    }
+
+    private static void captureReticleEmission(Runnable drawReticles) {
+        if (reticleEmission == null) {
+            reticleEmission = new TextureTarget(scopeMask.width, scopeMask.height, false, Minecraft.ON_OSX);
+            reticleEmission.setFilterMode(GL11.GL_LINEAR);
+        }
+        scopeMask.bindWrite(true);
+        // Share the copied aperture stencil while writing into a separate color texture.
+        GlStateManager._glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+                GL11.GL_TEXTURE_2D, reticleEmission.getColorTextureId(), 0);
+        try {
+            if (!reticleDirty) GL30.glClearBufferfv(GL11.GL_COLOR, 0, CLEAR_COLOR);
+            capturingReticle = true;
+            drawReticles.run();
+        } finally {
+            capturingReticle = false;
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scopeMask.frameBufferId);
+            GlStateManager._glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+                    GL11.GL_TEXTURE_2D, scopeMask.getColorTextureId(), 0);
+        }
+    }
+
+    static boolean isCapturingReticle() {
+        return capturingReticle;
+    }
+
+    public static void selectReticle(int index) {
+        reticleStencil = ~(index + 1) & 0xff;
+    }
+
+    static void bindReticleEmission() {
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scopeMask.frameBufferId);
+        GL11.glEnable(GL11.GL_STENCIL_TEST);
+        GL11.glStencilFunc(GL11.GL_EQUAL, reticleStencil, 0xff);
+        GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+    }
+
+    static void markReticleEmission() {
+        reticleDirty = true;
     }
 
     private static void ensureMaskQuad() {
@@ -817,6 +931,11 @@ public final class PbrBloom {
     }
 
     private static void releaseScopeMask() {
+        if (reticleEmission != null) {
+            reticleEmission.destroyBuffers();
+            reticleEmission = null;
+        }
+        reticleDirty = false;
         if (scopeMask != null) {
             scopeMask.destroyBuffers();
             scopeMask = null;

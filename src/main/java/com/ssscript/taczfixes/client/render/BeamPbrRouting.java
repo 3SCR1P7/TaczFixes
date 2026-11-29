@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.render;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ssscript.taczfixes.common.config.Config;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -9,6 +10,7 @@ import net.minecraft.client.renderer.RenderType;
 public final class BeamPbrRouting {
     private static RenderType entityBeamType;
     private static boolean entityBeamResolved;
+    private static MultiBufferSource.BufferSource scopedBeams;
 
     private BeamPbrRouting() {
     }
@@ -27,7 +29,27 @@ public final class BeamPbrRouting {
         }
         // 镭射光束是自发光内容: 标记本帧需要泛光链路。
         PbrRenderer.markEmissionSource();
+        if (deferScopedBeam()) {
+            if (scopedBeams == null) {
+                scopedBeams = MultiBufferSource.immediate(new BufferBuilder(1536));
+            }
+            source = scopedBeams;
+        }
         return new BeamEntityVertexConsumer(source.getBuffer(PbrRenderer.resolve(entityType)));
+    }
+
+    public static boolean deferScopedBeam() {
+        return PbrRenderer.isHandGeometry() && PbrBloom.pureScopeAiming();
+    }
+
+    public static void drawScopedBeams() {
+        if (scopedBeams != null) {
+            scopedBeams.endBatch();
+        }
+    }
+
+    static boolean isBeamType(RenderType type) {
+        return type == entityBeamType();
     }
 
     private static RenderType entityBeamType() {

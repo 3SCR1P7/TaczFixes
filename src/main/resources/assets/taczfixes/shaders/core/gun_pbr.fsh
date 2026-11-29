@@ -7,6 +7,8 @@ uniform sampler2D Sampler4;
 uniform sampler2D Sampler5;
 uniform sampler2D Sampler6;
 uniform sampler2D Sampler7;
+uniform sampler2D LaserScopeMask;
+uniform int ClipLaserToScope;
 uniform vec4 ColorModulator;
 uniform float FogStart;
 uniform float FogEnd;
@@ -313,6 +315,9 @@ vec4 taczfixesCamoDispatch(vec2 uv, float t) { return vec4(0.0); }
 //<<<TACZFIXES_CAMO_END>>>
 
 void main() {
+    if (ClipLaserToScope != 0 && texelFetch(LaserScopeMask, ivec2(gl_FragCoord.xy), 0).r > 0.5) {
+        discard;
+    }
     vec4 base = texture(Sampler0, texCoord0);
     float alpha = base.a * vertexColor.a * ColorModulator.a;
     if (alpha < 0.1) discard;

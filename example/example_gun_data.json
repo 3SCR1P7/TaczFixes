@@ -3,6 +3,35 @@
     "custom_hud": "tacz:custom_hud_1.html",
     "enchantment_ability": 100,
     "fire_noise": 100,
+    "smoke": {
+      // 停枪宽容时间，单位ms
+      // 不填就自动计算
+      "spare_time": 500,
+      "few": {
+        // 烟雾的持续时间，单位ms
+        "duration": 230,
+        // 此档烟雾的密度倍率
+        "density": 3.0,
+        // 触发此档烟雾所需要的连射次数
+        "trigger": 2
+      },
+      "medium": {
+        // 此档烟雾的持续时间，单位ms
+        "duration": 330,
+        // 此档烟雾的密度倍率
+        "density": 3.0,
+        // 触发此档烟雾所需要的连射次数
+        "trigger": 4
+      },
+      "heavy": {
+        // 此档烟雾的持续时间，单位ms
+        "duration": 444,
+        // 此档烟雾的密度
+        "density": 5.0,
+        // 触发此档烟雾所需要的连射次数
+        "trigger": 6
+      }
+    },
     "allow_shooting_underwater": true,
     "suppression": {
       "enable": true,

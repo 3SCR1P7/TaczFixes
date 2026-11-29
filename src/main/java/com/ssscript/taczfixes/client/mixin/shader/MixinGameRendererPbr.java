@@ -30,5 +30,6 @@ public abstract class MixinGameRendererPbr {
     @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;clear(IZ)V", shift = At.Shift.BEFORE))
     private void taczfixes$aimDepthOfField(float tick, long time, PoseStack pose, CallbackInfo ci) {
         com.ssscript.taczfixes.client.render.AimBlur.composite();
+        PbrBloom.beforeHandDepthClear();
     }
 }

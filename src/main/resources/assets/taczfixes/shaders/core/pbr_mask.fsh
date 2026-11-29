@@ -6,12 +6,43 @@
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler2;
+uniform sampler2D ScopeMask;
+uniform int HasScopeMask;
+uniform int StrictDepth;
 in vec2 texCoord;
 out vec4 fragColor;
 float unpackDepth(vec4 enc) {
     return dot(enc.rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
 }
+vec4 visibleWorldEmission(ivec2 pixel) {
+    vec3 color = texelFetch(Sampler0, pixel, 0).rgb;
+    float depth = unpackDepth(texelFetch(Sampler1, pixel, 0));
+    float scene = texelFetch(Sampler2, pixel, 0).r;
+    if (depth <= 0.0 || depth > scene + 0.000001) {
+        return vec4(0.0);
+    }
+    // Expand depth precision near the far plane, where most world geometry lies.
+    float proximity = sqrt(sqrt(max(1.0 - depth, 0.0)));
+    return vec4(color, proximity * dot(color, vec3(1.0 / 3.0)));
+}
 void main() {
+    if (StrictDepth != 0) {
+        ivec2 size = textureSize(Sampler0, 0);
+        vec2 pixel = texCoord * vec2(size) - 0.5;
+        ivec2 origin = ivec2(floor(pixel));
+        vec2 weights = fract(pixel);
+        ivec2 end = size - 1;
+        vec4 bottom = mix(visibleWorldEmission(clamp(origin, ivec2(0), end)),
+                          visibleWorldEmission(clamp(origin + ivec2(1, 0), ivec2(0), end)), weights.x);
+        vec4 top = mix(visibleWorldEmission(clamp(origin + ivec2(0, 1), ivec2(0), end)),
+                       visibleWorldEmission(clamp(origin + ivec2(1, 1), ivec2(0), end)), weights.x);
+        fragColor = mix(bottom, top, weights.y);
+        return;
+    }
+    if (HasScopeMask != 0 && texture(ScopeMask, texCoord).r > 0.5) {
+        fragColor = vec4(0.0);
+        return;
+    }
     vec4 emission = texture(Sampler0, texCoord);
     float emissionDepth = unpackDepth(texture(Sampler1, texCoord));
     float sceneDepth = texture(Sampler2, texCoord).r;

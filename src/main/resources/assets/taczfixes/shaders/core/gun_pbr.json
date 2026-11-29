@@ -22,7 +22,8 @@
     { "name": "Sampler4" },
     { "name": "Sampler5" },
     { "name": "Sampler6" },
-    { "name": "Sampler7" }
+    { "name": "Sampler7" },
+    { "name": "LaserScopeMask" }
   ],
   "uniforms": [
     { "name": "CelestialVisibility", "type": "float", "count": 1, "values": [0.0] },
@@ -99,6 +100,7 @@
     { "name": "FallbackMaterial", "type": "int", "count": 1, "values": [1] },
     { "name": "EmissionPass", "type": "int", "count": 1, "values": [0] },
     { "name": "GlareDepthTest", "type": "int", "count": 1, "values": [0] },
+    { "name": "ClipLaserToScope", "type": "int", "count": 1, "values": [0] },
     { "name": "ReflectionStrength", "type": "float", "count": 1, "values": [0.35] },
     { "name": "GlareStrength", "type": "float", "count": 1, "values": [0.5] },
     { "name": "EmissionStrength", "type": "float", "count": 1, "values": [1.0] },
