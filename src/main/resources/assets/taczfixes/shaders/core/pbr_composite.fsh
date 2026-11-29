@@ -11,7 +11,9 @@ uniform sampler2D WideDepth;
 uniform float Strength;
 uniform float WideStrength;
 uniform int HasScopeMask;
+uniform int ReticleOnly;
 uniform int HasSeparateDepth;
+uniform int StrictDepth;
 // 发光包围盒裁剪: ScissorRect = (x0, y0, x1, y1) 像素(左下原点), ScissorFade 边缘淡出宽度。
 uniform vec4 ScissorRect;
 uniform float ScissorFade;
@@ -27,23 +29,37 @@ float occlusion(float sceneDepth, float blurDepth) {
     return smoothstep(-0.06, -0.01, sceneDepth - blurDepth);
 }
 
+float worldOcclusion(float sceneDepth, vec4 bloom) {
+    float light = dot(bloom.rgb, vec3(1.0 / 3.0));
+    if (light <= 0.0) {
+        return 0.0;
+    }
+    float sourceProximity = bloom.a / light;
+    float sceneProximity = sqrt(sqrt(max(1.0 - sceneDepth, 0.0)));
+    return smoothstep(-0.0015, -0.0005, sourceProximity - sceneProximity);
+}
+
 void main() {
+    bool insideScope = HasScopeMask != 0 && texelFetch(ScopeMask, ivec2(gl_FragCoord.xy), 0).r > 0.5;
+    if (insideScope != (ReticleOnly != 0)) {
+        discard;
+    }
     float sceneDepth = texture(SceneDepth, texCoord).r;
     vec4 narrow = texture(Sampler0, texCoord);
     // Temporal smoothing keeps only color. Otherwise the blur texture already carries depth.
     float narrowDepth = HasSeparateDepth != 0 ? texture(NarrowDepth, texCoord).a : narrow.a;
-    vec3 color = narrow.rgb * Strength * occlusion(sceneDepth, narrowDepth);
+    float narrowVisibility = ReticleOnly != 0 ? 1.0
+            : StrictDepth != 0 ? worldOcclusion(sceneDepth, narrow) : occlusion(sceneDepth, narrowDepth);
+    vec3 color = narrow.rgb * Strength * narrowVisibility;
     // 没开宽泛光层时连采样都省掉。
     if (WideStrength > 0.0) {
         vec4 wide = texture(Wide, texCoord);
         float wideDepth = HasSeparateDepth != 0 ? texture(WideDepth, texCoord).a : wide.a;
-        color += wide.rgb * WideStrength * occlusion(sceneDepth, wideDepth);
+        float wideVisibility = ReticleOnly != 0 ? 1.0
+                : StrictDepth != 0 ? worldOcclusion(sceneDepth, wide) : occlusion(sceneDepth, wideDepth);
+        color += wide.rgb * WideStrength * wideVisibility;
     }
     color *= 1.6;
-    if (HasScopeMask != 0) {
-        float lens = clamp(texture(ScopeMask, texCoord).r, 0.0, 1.0);
-        color *= 1.0 - lens;
-    }
     // 在裁剪矩形边缘做平滑淡出, 避免硬切出一条跳动的亮线。
     if (HasScissor != 0) {
         float edge = min(min(gl_FragCoord.x - ScissorRect.x, ScissorRect.z - gl_FragCoord.x),

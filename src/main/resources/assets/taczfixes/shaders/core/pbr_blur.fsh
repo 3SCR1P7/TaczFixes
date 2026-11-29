@@ -1,6 +1,7 @@
 #version 150
 uniform sampler2D Sampler0;
 uniform vec2 Direction;
+uniform int StrictDepth;
 in vec2 texCoord;
 out vec4 fragColor;
 void main() {
@@ -30,7 +31,7 @@ void main() {
         float wsum = weight + nextWeight;
         vec4 s = texture(Sampler0, texCoord + stepUV * (float(i) + nextWeight / wsum));
         color += s.rgb * wsum;
-        if (s.a > 0.0) {
+        if (StrictDepth != 0 || s.a > 0.0) {
             depthSum += s.a * wsum;
             depthWeight += wsum;
         }
@@ -41,7 +42,7 @@ void main() {
     }
     vec4 edgeSample = texture(Sampler0, texCoord + stepUV * float(support));
     color += edgeSample.rgb * edgeWeight;
-    if (edgeSample.a > 0.0) {
+    if (StrictDepth != 0 || edgeSample.a > 0.0) {
         depthSum += edgeSample.a * edgeWeight;
         depthWeight += edgeWeight;
     }

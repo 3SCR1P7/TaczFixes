@@ -11,6 +11,7 @@ public class GunTaczFixesData {
     public Boolean allow_shooting_underwater;
     /** 每发开火增加的噪音值，未配置时使用 fire_noise 配置页中的枪械类型默认值。 */
     public Double fire_noise;
+    public SmokeConfig smoke;
     /** 自定义 HUD 页面(assets/<ns>/hud/<path>.html, ApricityUI); 填写后 tacz 原生 HUD 隐藏。未安装 ApricityUI 时无效。 */
     public String custom_hud;
     public Map<String, InaccuracyConfig> inaccuracy_multiplier;
@@ -41,6 +42,20 @@ public class GunTaczFixesData {
     public DurabilityConfig durability;
     /** 压制效果配置; 字段存在时逐项覆盖配置文件。 */
     public SuppressionConfig suppression;
+
+    /** 枪口余烟逐枪覆盖，未配置的字段保留各档默认值。 */
+    public static class SmokeConfig {
+        public Integer spare_time;
+        public SmokeTierConfig few;
+        public SmokeTierConfig medium;
+        public SmokeTierConfig heavy;
+    }
+
+    public static class SmokeTierConfig {
+        public Integer duration;
+        public Double density;
+        public Integer trigger;
+    }
 
     /** 逐枪压制效果覆盖(子弹从身边飞过时的模糊/色散/变暗)。 */
     public static class SuppressionConfig {

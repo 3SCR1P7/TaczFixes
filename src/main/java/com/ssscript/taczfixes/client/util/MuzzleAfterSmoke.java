@@ -12,6 +12,8 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.particle.world.SnowStormP
 import com.github.mcmodderanchor.simplebedrockmodel.v1.particle.world.WorldEmitterManager;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.data.GunTaczFixesData;
+import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
@@ -87,7 +89,12 @@ public final class MuzzleAfterSmoke {
             trail = new Trail(gunId, selectedSlot(shooter, hand));
             TRAILS.computeIfAbsent(shooter, key -> new EnumMap<>(InteractionHand.class)).put(hand, trail);
         }
-        trail.recordShot(now, ClientCeaseFireTiming.delay(shooter, hand, stack, gun));
+        ResourceLocation dataId = TaczFixesDataManager.resolveDataId(gunId);
+        GunTaczFixesData data = dataId == null ? null : TaczFixesDataManager.get(dataId);
+        GunTaczFixesData.SmokeConfig smoke = data == null ? null : data.smoke;
+        long quietTime = smoke != null && smoke.spare_time != null && smoke.spare_time >= 0
+                ? smoke.spare_time : ClientCeaseFireTiming.delay(shooter, hand, stack, gun);
+        trail.recordShot(now, quietTime, smoke);
     }
 
     public static void clear() {
@@ -228,17 +235,25 @@ public final class MuzzleAfterSmoke {
     }
 
     private enum SmokeAmount {
-        NONE(0L, 0L),
-        LIGHT(260L, 95L),
-        MEDIUM(390L, 100L),
-        HEAVY(520L, 95L);
+        NONE(0L, 0L, Integer.MAX_VALUE, null),
+        LIGHT(260L, 95L, 4, EFFECT),
+        MEDIUM(390L, 100L, 7, MEDIUM_EFFECT),
+        HEAVY(520L, 95L, 10, HEAVY_EFFECT);
 
         private final long duration;
         private final long spacing;
+        private final int trigger;
+        private final ParticleEffectData effect;
 
-        SmokeAmount(long duration, long spacing) {
+        SmokeAmount(long duration, long spacing, int trigger, ParticleEffectData effect) {
             this.duration = duration;
             this.spacing = spacing;
+            this.trigger = trigger;
+            this.effect = effect;
+        }
+
+        private boolean reached(int shots, GunTaczFixesData.SmokeTierConfig config) {
+            return shots >= (config == null || config.trigger == null ? trigger : Math.max(1, config.trigger));
         }
     }
 
@@ -249,8 +264,11 @@ public final class MuzzleAfterSmoke {
         private long stopAt;
         private int shots;
         private SmokeAmount amount = SmokeAmount.NONE;
+        private GunTaczFixesData.SmokeConfig smokeConfig;
+        private double density;
         private long followUntil;
         private long nextEmissionAt;
+        private long emissionEndAt;
         private int emittedBatches;
         private boolean active = true;
         private Vec3 worldPosition;
@@ -260,11 +278,13 @@ public final class MuzzleAfterSmoke {
             this.selectedSlot = selectedSlot;
         }
 
-        private void recordShot(long now, long quietTime) {
+        private void recordShot(long now, long quietTime, GunTaczFixesData.SmokeConfig config) {
             lastShot = now;
             stopAt = now + quietTime;
             shots++;
+            smokeConfig = config;
             amount = SmokeAmount.NONE;
+            emissionEndAt = 0L;
         }
 
         private void finishVolleyIfDue(LivingEntity shooter, InteractionHand hand, long now) {
@@ -274,20 +294,36 @@ public final class MuzzleAfterSmoke {
                     || ClientCeaseFireTiming.isAutomaticFireHeld(shooter, hand, stack, gun)) {
                 return;
             }
-            amount = shots >= 10 ? SmokeAmount.HEAVY
-                    : shots >= 7 ? SmokeAmount.MEDIUM
-                    : shots >= 4 ? SmokeAmount.LIGHT : SmokeAmount.NONE;
-            nextEmissionAt = stopAt;
+            var heavy = smokeConfig == null ? null : smokeConfig.heavy;
+            var medium = smokeConfig == null ? null : smokeConfig.medium;
+            var few = smokeConfig == null ? null : smokeConfig.few;
+            if (SmokeAmount.HEAVY.reached(shots, heavy)) {
+                selectAmount(SmokeAmount.HEAVY, heavy, now);
+            } else if (SmokeAmount.MEDIUM.reached(shots, medium)) {
+                selectAmount(SmokeAmount.MEDIUM, medium, now);
+            } else if (SmokeAmount.LIGHT.reached(shots, few)) {
+                selectAmount(SmokeAmount.LIGHT, few, now);
+            }
+            nextEmissionAt = now;
             emittedBatches = 0;
             shots = 0;
         }
 
+        private void selectAmount(SmokeAmount selected, GunTaczFixesData.SmokeTierConfig config, long now) {
+            amount = selected;
+            long duration = config != null && config.duration != null ? Math.max(0, config.duration) : selected.duration;
+            Double configuredDensity = config == null ? null : config.density;
+            density = configuredDensity != null && Double.isFinite(configuredDensity)
+                    ? Math.max(0.0D, configuredDensity) : 1.0D;
+            emissionEndAt = now + (density > 0.0D ? duration : 0L);
+        }
+
         private boolean isFinished(long now) {
-            return shots == 0 && now >= stopAt + amount.duration && now >= followUntil;
+            return shots == 0 && now >= emissionEndAt && now >= followUntil;
         }
 
         private List<ParticleEffectData> claimEffects(ItemStack stack, long now) {
-            if (amount == SmokeAmount.NONE || now < nextEmissionAt || now >= stopAt + amount.duration) {
+            if (amount == SmokeAmount.NONE || now < nextEmissionAt || now >= emissionEndAt) {
                 return List.of();
             }
             IGun gun = IGun.getIGunOrNull(stack);
@@ -295,21 +331,33 @@ public final class MuzzleAfterSmoke {
                 active = false;
                 return List.of();
             }
-            ParticleEffectData cloud = switch (amount) {
-                case LIGHT -> EFFECT;
-                case MEDIUM -> MEDIUM_EFFECT;
-                case HEAVY -> HEAVY_EFFECT;
-                case NONE -> null;
-            };
+            ParticleEffectData cloud = amount.effect;
             ParticleDefinitionLoader definitions = ParticleDefinitionLoader.getInstance();
-            if (cloud == null || definitions.getDefinition(cloud.effect()) == null) {
+            if (definitions.getDefinition(cloud.effect()) == null) {
                 return List.of();
             }
-            nextEmissionAt = now + amount.spacing;
+            long spacing = Math.max(1L, Math.round(amount.spacing / density));
+            int batches = 1;
+            if (spacing >= emissionEndAt - now) {
+                nextEmissionAt = emissionEndAt;
+            } else if (density > 1.0D) {
+                // Keep dense smoke consistent at lower frame rates, with a bounded catch-up after pauses.
+                batches = (int) Math.min(16L, 1L + (now - nextEmissionAt) / spacing);
+                nextEmissionAt = Math.max(nextEmissionAt + spacing * batches, now + 1);
+            } else {
+                nextEmissionAt = now + spacing;
+            }
             followUntil = now + ANCHOR_TAIL_MS;
-            boolean emitWisp = emittedBatches++ % 3 == 0;
-            return emitWisp && definitions.getDefinition(WISP_EFFECT_ID) != null
-                    ? List.of(cloud, WISP_EFFECT) : List.of(cloud);
+            boolean hasWisp = definitions.getDefinition(WISP_EFFECT_ID) != null;
+            if (batches == 1) {
+                return emittedBatches++ % 3 == 0 && hasWisp ? List.of(cloud, WISP_EFFECT) : List.of(cloud);
+            }
+            List<ParticleEffectData> effects = new ArrayList<>(batches + (batches + 2) / 3);
+            for (int batch = 0; batch < batches; batch++) {
+                effects.add(cloud);
+                if (emittedBatches++ % 3 == 0 && hasWisp) effects.add(WISP_EFFECT);
+            }
+            return effects;
         }
     }
 

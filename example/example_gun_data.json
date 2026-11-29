@@ -1,6 +1,14 @@
 {
   "taczfixes": {
     "fire_noise": 100,
+    "smoke": {
+      // 停枪宽容时间，单位 ms。不填就自动计算。
+      "spare_time": 500,
+      // 各档分别配置持续时间（ms）、发射密度倍率、触发所需的最少连射次数。
+      "few": { "duration": 230, "density": 3.0, "trigger": 2 },
+      "medium": { "duration": 330, "density": 3.0, "trigger": 4 },
+      "heavy": { "duration": 444, "density": 5.0, "trigger": 6 }
+    },
     // 自定义 HUD（仅 ApricityUI HTML）。
     // 页面路径: assets/<namespace>/hud/<name>.html
     // 填写 "namespace:name" 或 "namespace:hud/name.html"。

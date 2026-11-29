@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.client.mixin.shader.PbrStateAccessor;
 import com.ssscript.taczfixes.client.mixin.shader.PbrTextureAccessor;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import java.nio.ByteBuffer;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.mojang.blaze3d.shaders.AbstractUniform;
@@ -46,6 +47,7 @@ public final class PbrRenderer {
     private static AbstractUniform uHasSpecular, uHasNormal, uEmissionPass;
     private static AbstractUniform uReflectionStrength, uGlareStrength, uEmissionStrength;
     private static AbstractUniform uGlareDepthTest, uFallbackMaterial;
+    private static AbstractUniform uClipLaserToScope;
     private static final int LOCAL_LIGHT_SLOTS = 4;
     private static final AbstractUniform[] uLocalLightDir = new AbstractUniform[LOCAL_LIGHT_SLOTS];
     private static final AbstractUniform[] uLocalLightColor = new AbstractUniform[LOCAL_LIGHT_SLOTS];
@@ -105,7 +107,7 @@ public final class PbrRenderer {
         if (acceleratedEmissionVerified) {
             return false;
         }
-        return !isEmissionReplay() && !isAcceleratedPbrPass() && PbrBloom.configured()
+        return !isEmissionReplay() && !PbrBloom.isCapturingReticle() && !isAcceleratedPbrPass() && PbrBloom.configured()
                 && com.tacz.guns.compat.ar.ARCompat.shouldAccelerate()
                 && resolve(type) instanceof PbrType;
     }
@@ -647,6 +649,10 @@ public final class PbrRenderer {
         handGeometry = false;
     }
 
+    static boolean isHandGeometry() {
+        return handGeometry;
+    }
+
     private static void updateWetnessState(boolean underwater, boolean rainAtPlayer, float rainLevel,
                                            boolean raining) {
         long now = System.nanoTime();
@@ -1038,6 +1044,7 @@ public final class PbrRenderer {
         uHasSpecular = uHasNormal = uEmissionPass = null;
         uReflectionStrength = uGlareStrength = uEmissionStrength = null;
         uGlareDepthTest = uFallbackMaterial = null;
+        uClipLaserToScope = null;
         uCelestialDirection = uCelestialColor = uSkyAmbient = null;
         uCelestialVisibility = uLocalSkyExposure = uWetness = uWetSurface = null;
         uSkyZenith = uSkyHorizon = uSunHorizon = uSunAzimuth = uSunOcclusion = null;
@@ -1066,6 +1073,7 @@ public final class PbrRenderer {
         uReflectionStrength = s.safeGetUniform("ReflectionStrength");
         uGlareStrength = s.safeGetUniform("GlareStrength");
         uGlareDepthTest = s.safeGetUniform("GlareDepthTest");
+        uClipLaserToScope = s.safeGetUniform("ClipLaserToScope");
         uEmissionStrength = s.safeGetUniform("EmissionStrength");
         uFallbackMaterial = s.safeGetUniform("FallbackMaterial");
         for (int i = 0; i < LOCAL_LIGHT_SLOTS; i++) {
@@ -1428,6 +1436,10 @@ public final class PbrRenderer {
         sceneDepthHeight = 0;
         sceneColorCaptured = false;
     }
+    public static boolean isPbrType(RenderType type) {
+        return type instanceof PbrType;
+    }
+
     public static RenderType resolve(RenderType original) {
         if (!enabled() || original instanceof PbrType || original.format() != DefaultVertexFormat.NEW_ENTITY
                 || !(original instanceof PbrCompositeAccessor composite)) return original;
@@ -1562,7 +1574,16 @@ public final class PbrRenderer {
     }
 
     private static final class PbrType extends RenderType {
+        private void applyLaserScopeMask() {
+            int mask = laser && hand ? PbrBloom.scopeMaskTexture() : 0;
+            if (mask != 0) {
+                shader.setSampler("LaserScopeMask", mask);
+            }
+            setUniform(uClipLaserToScope, mask != 0 ? 1 : 0);
+        }
+
         private final RenderType original;
+        private final boolean laser;
         private final Material material;
         private final CamoUniforms camo;
         private final boolean hand;
@@ -1577,6 +1598,7 @@ public final class PbrRenderer {
             super("taczfixes_pbr", original.format(), original.mode(), original.bufferSize(),
                     original.affectsCrumbling(), true, original::setupRenderState, original::clearRenderState);
             this.original = original;
+            this.laser = BeamPbrRouting.isBeamType(original);
             this.material = material;
             this.camo = camo;
             this.hand = hand;
@@ -1591,7 +1613,7 @@ public final class PbrRenderer {
             // 加速渲染时 PbrType.draw() 不会执行(几何由 AR 自己提交), 这里也记一次时间:
             // SSR 场景捕获与局部光更新都靠它判断"最近有没有 PBR 几何在画"。
             lastPbrDrawAt = System.currentTimeMillis();
-            if (isAcceleratedPbrPass()) {
+            if (isAcceleratedPbrPass() && !PbrBloom.isCapturingReticle()) {
                 // 主绘制会绑定枪械贴图(3/4)、主深度(5)、场景色/深度(6/7): 先记下旧值, clearRenderState() 里还回去。
                 savedSpecularSlot = RenderSystem.getShaderTexture(3);
                 savedNormalSlot = RenderSystem.getShaderTexture(4);
@@ -1601,6 +1623,7 @@ public final class PbrRenderer {
                 texturesSaved = true;
                 // applyMaterialState() 内部会 bindGlareDepth(), 不需要在这之前再查一次绘制 FBO。
                 applyMaterialState(material, hand, rainExposed);
+                applyLaserScopeMask();
                 applyCamoUniforms(camo);
                 // AR 的 drawBuffers 会在 setupRenderState() 之后紧接着 drawElements():
                 // 这里把发光 MRT 打开, 主绘制一次就同时写出泛光光源, 不用再补画整遍几何。
@@ -1676,6 +1699,7 @@ public final class PbrRenderer {
                 if (material.specular() != null) RenderSystem.setShaderTexture(3, material.specular());
                 if (material.normal() != null) RenderSystem.setShaderTexture(4, material.normal());
                 applyGlobalUniforms(hand, rainExposed);
+                applyLaserScopeMask();
                 setUniform(uHasSpecular, material.specular() == null ? 0 : 1);
                 setUniform(uHasNormal, material.normal() == null ? 0 : 1);
                 setUniform(uReflectionStrength, materialReflectionStrength(material));
@@ -1685,7 +1709,24 @@ public final class PbrRenderer {
                 applyCamoUniforms(camo);
 
                 RenderSystem.setShader(() -> shader);
-                if (!emissionReplay) {
+                if (PbrBloom.isCapturingReticle()) {
+                    if (geometryEmitted) {
+                        setUniform(uGlareStrength, 0.0f);
+                        setUniform(uGlareDepthTest, 0);
+                        setUniform(uEmissionPass, 1);
+                        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+                        pushEmissionBlendOverride();
+                        try {
+                            PbrBloom.bindReticleEmission();
+                            mesh.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), shader);
+                            PbrBloom.markReticleEmission();
+                        } finally {
+                            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+                            popEmissionBlendOverride();
+                            setUniform(uEmissionPass, 0);
+                        }
+                    }
+                } else if (!emissionReplay) {
                     // MRT: 主绘制同一遍着色同时把发光写进主目标的第二颜色附件, 不再单独重画一遍几何。
                     boolean emissionWrite = geometryEmitted
                             && PbrBloom.beginEmissionWrite(mainTarget);

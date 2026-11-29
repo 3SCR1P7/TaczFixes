@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.renderer;
 
+import com.ssscript.taczfixes.client.render.BeamPbrRouting;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,10 @@ public abstract class MixinItemInHandRendererWetGeometry {
 
     @Inject(method = "renderHandsWithItems", at = @At("RETURN"))
     private void taczfixes$endHandGeometry(CallbackInfo ci) {
-        PbrRenderer.endHandGeometry();
+        try {
+            BeamPbrRouting.drawScopedBeams();
+        } finally {
+            PbrRenderer.endHandGeometry();
+        }
     }
 }

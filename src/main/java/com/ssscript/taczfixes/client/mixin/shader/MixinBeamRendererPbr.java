@@ -7,6 +7,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.model.functional.BeamRenderer;
+import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.tacz.guns.client.resource.pojo.display.LaserConfig;
@@ -20,6 +21,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.List;
 
 /**
  * 激光指示器光束(TaCZ 原生渲染路径)接入 PBR 自发光/泛光通道。
@@ -34,6 +38,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(value = BeamRenderer.class, remap = false)
 public class MixinBeamRendererPbr {
+    @Inject(method = "renderLaserBeamAccelerated(Lnet/minecraft/world/item/ItemStack;"
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemDisplayContext;"
+            + "Ljava/util/List;Lnet/minecraft/client/renderer/MultiBufferSource;)Z",
+            at = @At("HEAD"), cancellable = true, remap = false)
+    private static void taczfixes$deferAcceleratedScopeBeam(ItemStack stack, PoseStack pose,
+            ItemDisplayContext context, List<BedrockPart> path, MultiBufferSource buffers,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (context.firstPerson() && BeamPbrRouting.enabled() && BeamPbrRouting.deferScopedBeam()) {
+            cir.setReturnValue(false);
+        }
+    }
+
     private static final String UNACCELERATED_4 = "renderLaserBeamUnaccelerated("
             + "Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;"
             + "Lnet/minecraft/world/item/ItemDisplayContext;"
