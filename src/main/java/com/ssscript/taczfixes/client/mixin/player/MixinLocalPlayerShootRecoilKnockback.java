@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.player;
 
+import com.ssscript.taczfixes.client.util.ClientCeaseFireTiming;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
@@ -14,6 +15,7 @@ import com.tacz.guns.resource.pojo.data.gun.GunRecoil;
 import com.tacz.guns.resource.pojo.data.gun.GunRecoilKeyFrame;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -65,7 +67,9 @@ public class MixinLocalPlayerShootRecoilKnockback {
         if (attachmentConfigs != null) {
             recoilConfigs.addAll(attachmentConfigs);
         }
-        float[] multipliers = RecoilMultiplierResolver.peek(recoilConfigs, System.currentTimeMillis());
+        long window = perGun != null && perGun.window != null
+                ? perGun.window : ClientCeaseFireTiming.delay(player, InteractionHand.MAIN_HAND, gunItem, gun);
+        float[] multipliers = RecoilMultiplierResolver.peek(recoilConfigs, System.currentTimeMillis(), window);
         float totalRecoil = maxPitch * multipliers[0] + maxYaw * multipliers[1];
 
         float force = totalRecoil * (player.isCrouching()

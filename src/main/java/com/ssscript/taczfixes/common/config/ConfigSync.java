@@ -95,6 +95,18 @@ public final class ConfigSync {
         return !EXCLUDED_LEAVES.contains(path.get(path.size() - 1));
     }
 
+    public static boolean isServerControlled(ModConfigSpec.ConfigValue<?> value) {
+        if (CLIENT_SYNCED_VALUES.isEmpty()) {
+            return false;
+        }
+        List<String> path = value.getPath();
+        if (path.isEmpty()) {
+            return false;
+        }
+        String syncKey = key(path.get(0), path);
+        return CLIENT_SYNCED_VALUES.containsKey(syncKey) && boundsByKey().get(syncKey).value() == value;
+    }
+
     /** Server side: snapshot every synced entry of the current (server) config values. */
     public static List<Entry> snapshot() {
         List<Entry> entries = new ArrayList<>();
@@ -190,29 +202,27 @@ public final class ConfigSync {
      * Client side: when the config GUI is saved, temporarily write the saved local values back so the
      * server-authoritative values are never persisted into the client config files, then re-apply them.
      */
-    public static void saveAllFromConfigScreen() {
+    public static void saveFromConfigScreen(String specKey, ModConfigSpec spec) {
         if (CLIENT_SYNCED_VALUES.isEmpty()) {
-            Config.saveAll();
+            spec.save();
             return;
         }
         for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(CLIENT_ORIGINALS.entrySet())) {
             try {
                 Bound bound = boundsByKey().get(entry.getKey());
-                if (bound != null) {
+                if (bound != null && bound.spec().equals(specKey)) {
                     setValue(bound.value(), entry.getValue());
                 }
             } catch (RuntimeException ignored) {
             }
         }
         try {
-            Config.saveAll();
-        } catch (RuntimeException exception) {
-            TaczFixesMod.LOGGER.error("Failed to save local config values", exception);
+            spec.save();
         } finally {
             for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(CLIENT_SYNCED_VALUES.entrySet())) {
                 try {
                     Bound bound = boundsByKey().get(entry.getKey());
-                    if (bound != null) {
+                    if (bound != null && bound.spec().equals(specKey)) {
                         setValue(bound.value(), entry.getValue());
                     }
                 } catch (RuntimeException ignored) {

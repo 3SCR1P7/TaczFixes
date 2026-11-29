@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.client.util.ClientCeaseFireTiming;
 import com.ssscript.taczfixes.client.util.dual.DualRecoilMultiplier;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.TaczFixesMod;
@@ -17,6 +18,7 @@ import com.tacz.guns.resource.pojo.data.gun.GunRecoil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -92,19 +94,25 @@ public class MixinCameraSetupEvent {
         if (attachmentConfigs != null) {
             recoilConfigs.addAll(attachmentConfigs);
         }
+        boolean useConfigMultipliers = recoilConfigs.isEmpty()
+                && Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED.get()
+                && (mode == FireMode.AUTO || mode == FireMode.BURST)
+                && !Config.RECOIL_FIRE_RATE_DISABLED_GUNS.get().contains(gunId.toString());
+        long window = 0L;
+        if (!recoilConfigs.isEmpty() || useConfigMultipliers) {
+            window = perGun != null && perGun.window != null
+                    ? perGun.window : ClientCeaseFireTiming.delay(player, InteractionHand.MAIN_HAND, gunItem, gun);
+        }
         if (!recoilConfigs.isEmpty()) {
-            float[] multipliers = RecoilMultiplierResolver.advance(recoilConfigs, System.currentTimeMillis());
+            float[] multipliers = RecoilMultiplierResolver.advance(recoilConfigs, System.currentTimeMillis(), window);
             taczfixes$recoilMultiplierPitch = multipliers[0];
             taczfixes$recoilMultiplierYaw = multipliers[1];
         } else {
-            RecoilMultiplierResolver.advance(null, System.currentTimeMillis());
+            RecoilMultiplierResolver.advance(null, System.currentTimeMillis(), window);
 
-            if (Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED.get()
-                    && (mode == FireMode.AUTO || mode == FireMode.BURST)
-                    && gun.getRPM(gunItem) >= Config.RECOIL_FIRE_RATE_MIN_RPM.get()
-                    && !Config.RECOIL_FIRE_RATE_DISABLED_GUNS.get().contains(gunId.toString())) {
+            if (useConfigMultipliers) {
                 long elapsed = com.tacz.guns.util.time.GunTime.nowMillis() - shootTimeStamp;
-                if (elapsed >= 0 && elapsed < Config.RECOIL_FIRE_RATE_WINDOW.get()) {
+                if (shootTimeStamp >= 0L && elapsed >= 0L && elapsed < window) {
                     taczfixes$recoilMultiplierPitch = Config.RECOIL_FIRE_RATE_FACTOR.get().floatValue();
                     taczfixes$recoilMultiplierYaw = Config.RECOIL_FIRE_RATE_FACTOR.get().floatValue();
                 } else {
