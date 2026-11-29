@@ -19,6 +19,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
     private static final boolean ACCELERATED_PRESENT;
     private static final boolean PLAYER_ANIMATOR_PRESENT;
     private static final boolean ARCANA_PRESENT;
+    private static final boolean PROJECTE_PRESENT;
+    private static final boolean GUNSMITHLIB_PRESENT;
 
     static {
         GD656PEEK_PRESENT = hasResource("org/mods/gd656peek/compat/tacz/TaczPeekHitboxHelper.class");
@@ -33,6 +35,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         PLAYER_ANIMATOR_PRESENT = hasResource("dev/kosmx/playerAnim/api/layered/modifier/AdjustmentModifier.class");
         // Arcana 的兼容 mixin 直接把 group.taczexpands.* 类型写进了方法签名/调用点, 类不存在时不能应用。
         ARCANA_PRESENT = hasResource("group/taczexpands/common/accessor/IAccessorAttachmentData.class");
+        PROJECTE_PRESENT = hasResource("moze_intel/projecte/emc/nbt/processor/DamageProcessor.class");
+        GUNSMITHLIB_PRESENT = hasResource("mod/chloeprime/gunsmithlib/GunsmithLib.class");
     }
 
     private static boolean hasResource(String path) {
@@ -45,6 +49,10 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if ("com.ssscript.taczfixes.common.mixin.MixinProjectEDamageProcessorGunCompatibility"
+                .equals(mixinClassName)) {
+            return PROJECTE_PRESENT && GUNSMITHLIB_PRESENT;
+        }
         if ("com.ssscript.taczfixes.common.mixin.MixinTaczPeekHeadshotLimit".equals(mixinClassName)) {
             return GD656PEEK_PRESENT;
         }

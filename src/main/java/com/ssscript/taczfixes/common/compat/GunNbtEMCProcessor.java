@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.compat;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.DurabilityStorage;
+import com.ssscript.taczfixes.common.util.GunsmithLibHelper;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
@@ -143,6 +144,13 @@ public class GunNbtEMCProcessor implements INBTProcessor {
                 long value = storedAttachment(attachment);
                 if (value > 0) {
                     total = add(total, value);
+                }
+            }
+            if (GunsmithLibHelper.isLoaded()) {
+                int maxItemDamage = stack.getMaxDamage();
+                if (maxItemDamage > 1) {
+                    int itemDamage = Math.min(stack.getDamageValue(), maxItemDamage);
+                    total = multiply(total, maxItemDamage - itemDamage + 1L) / maxItemDamage;
                 }
             }
             var durabilityConfig = DurabilityStorage.config(stack);
