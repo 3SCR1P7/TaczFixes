@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 public final class NoiseState {
     private static final double NEARBY_SHOT_RANGE_SQUARED = 16.0D * 16.0D;
     private static final double NEARBY_FULL_NOISE_RANGE_SQUARED = 4.0D * 4.0D;
-    static final SoundEvent RING = SoundEvent.createVariableRangeEvent(
+    private static final SoundEvent RING = SoundEvent.createVariableRangeEvent(
             ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "fire_noise_ring"));
     private static double value;
     private static long mainStopAt;

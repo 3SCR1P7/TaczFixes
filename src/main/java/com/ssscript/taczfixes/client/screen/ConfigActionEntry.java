@@ -14,18 +14,11 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 final class ConfigActionEntry extends TooltipListEntry<Void> {
-    // Cloth Config reserves 148 pixels for a numeric field and its reset button.
-    static final int NUMERIC_COLUMN_WIDTH = 148;
-
     private final Button button;
 
     ConfigActionEntry(Component label, Component buttonLabel, Consumer<Screen> action) {
-        this(label, buttonLabel, 80, action);
-    }
-
-    ConfigActionEntry(Component label, Component buttonLabel, int buttonWidth, Consumer<Screen> action) {
         super(label, Optional::empty);
-        button = Button.builder(buttonLabel, ignored -> action.accept(getConfigScreen())).size(buttonWidth, 20).build();
+        button = Button.builder(buttonLabel, ignored -> action.accept(getConfigScreen())).size(80, 20).build();
     }
 
     @Override

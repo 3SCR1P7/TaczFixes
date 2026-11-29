@@ -1,7 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
 import com.mojang.blaze3d.audio.Channel;
-import com.ssscript.taczfixes.client.util.ConfigAudioPreview;
 import com.ssscript.taczfixes.client.util.NoiseState;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
@@ -16,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Channel.class)
-public abstract class MixinChannelNoise implements ConfigAudioPreview.ChannelFilter {
+public abstract class MixinChannelNoise {
     @Shadow @Final private int source;
     @Shadow public abstract void setVolume(float volume);
 
@@ -30,36 +29,22 @@ public abstract class MixinChannelNoise implements ConfigAudioPreview.ChannelFil
     @Unique private boolean taczfixes$filterUnavailable;
     @Unique private boolean taczfixes$bandPassUnavailable;
     @Unique private boolean taczfixes$lowPassUnavailable;
-    @Unique private boolean taczfixes$preview;
 
     @ModifyVariable(method = "setVolume", at = @At("HEAD"), argsOnly = true)
     private float taczfixes$applySoundProofingVolume(float volume) {
         taczfixes$baseVolume = volume;
-        taczfixes$appliedVolumeMultiplier = taczfixes$preview ? 1.0F : NoiseState.soundProofingVolumeMultiplier();
+        taczfixes$appliedVolumeMultiplier = NoiseState.soundProofingVolumeMultiplier();
         return volume * taczfixes$appliedVolumeMultiplier;
     }
 
     @Inject(method = {"play", "updateStream"}, at = @At("HEAD"))
     private void taczfixes$updateAudioEffects(CallbackInfo ci) {
-        if (taczfixes$preview) {
-            return;
-        }
         if (taczfixes$appliedVolumeMultiplier != NoiseState.soundProofingVolumeMultiplier()) {
             setVolume(taczfixes$baseVolume);
         }
 
-        taczfixes$applyFilter(NoiseState.filterIntensity(), NoiseState.soundProofingFilterIntensity());
-    }
-
-    @Override
-    public void taczfixes$setPreviewFilter(float noise, float soundProofing) {
-        taczfixes$preview = true;
-        setVolume(taczfixes$baseVolume);
-        taczfixes$applyFilter(noise, soundProofing);
-    }
-
-    @Unique
-    private void taczfixes$applyFilter(float intensity, float soundProofing) {
+        float intensity = NoiseState.filterIntensity();
+        float soundProofing = NoiseState.soundProofingFilterIntensity();
         if (taczfixes$filterUnavailable
                 || (intensity == taczfixes$appliedNoise && soundProofing == taczfixes$appliedSoundProofing)) {
             return;
