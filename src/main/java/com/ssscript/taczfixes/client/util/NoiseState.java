@@ -29,6 +29,8 @@ public final class NoiseState {
     private static LocalPlayer owner;
     private static RingingSound ringing;
     private static volatile float filterIntensity;
+    private static volatile float soundProofingFilterIntensity;
+    private static volatile float soundProofingVolumeMultiplier = 1.0F;
     private static float ringVolume;
 
     private NoiseState() {
@@ -55,7 +57,7 @@ public final class NoiseState {
         } else {
             offhandStopAt = stopAt;
         }
-        addNoise(TaczFixesDataManager.resolveFireNoise(stack), max);
+        addNoise(player, TaczFixesDataManager.resolveFireNoise(stack), max);
     }
 
     public static void onNearbyShot(LivingEntity shooter, ItemStack stack) {
@@ -85,7 +87,7 @@ public final class NoiseState {
         updateOwner(player);
         long stopAt = GunTime.nowMillis() + CeaseFireTiming.delay(shooter, stack, gun, false);
         nearbyStopAt = Math.max(nearbyStopAt, stopAt);
-        addNoise(noise, max);
+        addNoise(player, noise, max);
     }
 
     public static void tick() {
@@ -96,6 +98,9 @@ public final class NoiseState {
             reset();
             return;
         }
+        double soundProofing = soundProofing(player);
+        soundProofingFilterIntensity = (float) (soundProofing * Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH.get());
+        soundProofingVolumeMultiplier = (float) (1.0D - 0.5D * soundProofing);
         if (minecraft.isPaused() || value <= 0.0D) {
             return;
         }
@@ -131,6 +136,14 @@ public final class NoiseState {
         return filterIntensity;
     }
 
+    public static float soundProofingFilterIntensity() {
+        return soundProofingFilterIntensity;
+    }
+
+    public static float soundProofingVolumeMultiplier() {
+        return soundProofingVolumeMultiplier;
+    }
+
     public static void reset() {
         if (ringing != null) {
             Minecraft.getInstance().getSoundManager().stop(ringing);
@@ -139,7 +152,8 @@ public final class NoiseState {
         owner = null;
         value = 0.0D;
         mainStopAt = offhandStopAt = nearbyStopAt = 0L;
-        filterIntensity = ringVolume = 0.0F;
+        filterIntensity = soundProofingFilterIntensity = ringVolume = 0.0F;
+        soundProofingVolumeMultiplier = 1.0F;
     }
 
     private static void updateOwner(LocalPlayer player) {
@@ -149,9 +163,13 @@ public final class NoiseState {
         }
     }
 
-    private static void addNoise(double noise, int max) {
-        value = Math.min(max, value + noise);
+    private static void addNoise(LocalPlayer player, double noise, int max) {
+        value = Math.min(max, value + noise * (1.0D - soundProofing(player)));
         updateIntensity(max);
+    }
+
+    private static double soundProofing(LocalPlayer player) {
+        return player.getAttributeValue(TaczFixesMod.SOUND_PROOFING_ATTRIBUTE.get());
     }
 
     private static boolean isAutomaticFireHeld(LocalPlayer player, InteractionHand hand) {
