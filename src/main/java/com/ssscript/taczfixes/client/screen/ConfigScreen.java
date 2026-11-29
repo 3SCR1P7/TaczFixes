@@ -1,49 +1,84 @@
 package com.ssscript.taczfixes.client.screen;
 
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.client.util.ConfigAudioPreview;
+import com.ssscript.taczfixes.common.config.ConfigSync;
+import com.ssscript.taczfixes.common.util.CompatStatus;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AlertScreen;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.components.Button;
+import me.shedaniel.clothconfig2.gui.entries.BooleanListEntry;
+import me.shedaniel.clothconfig2.gui.entries.IntegerSliderEntry;
+import me.shedaniel.clothconfig2.gui.entries.TextFieldListEntry;
+import me.shedaniel.clothconfig2.gui.entries.TooltipListEntry;
 import me.shedaniel.clothconfig2.api.AbstractConfigListEntry;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 public class ConfigScreen {
+    private static final String GUN_SPELL_MOD_ID = "irons_spellbooks";
+    private static final String GUN_SPELL_MOD_NAME = "Iron's Spells 'n Spellbooks";
+
+    private final Map<ForgeConfigSpec.ConfigValue<?>, AbstractConfigListEntry<?>> fields = new IdentityHashMap<>();
+    private final Set<ForgeConfigSpec.ConfigValue<?>> missingDependencies = new HashSet<>();
+    private final List<ConfigChange<?>> pending = new ArrayList<>();
+    private Screen screen;
+
     public static Screen create(Screen parent) {
+        return new ConfigScreen().build(parent);
+    }
+
+    private Screen build(Screen parent) {
         ConfigBuilder builder = ConfigBuilder.create()
                 .setParentScreen(parent)
                 .setTitle(Component.translatable("config.taczfixes.title"))
-                .setSavingRunnable(com.ssscript.taczfixes.common.config.ConfigSync::saveAllFromConfigScreen);
+                .setSavingRunnable(this::save);
         ConfigEntryBuilder entry = builder.entryBuilder();
         buildVisualEffect(builder.getOrCreateCategory(cat("visual_effect")), entry);
         buildSuppression(builder.getOrCreateCategory(cat("suppression")), entry);
         buildGunLevel(builder.getOrCreateCategory(cat("gun_level")), entry);
         buildLimbDamage(builder.getOrCreateCategory(cat("limb_damage")), entry);
-        buildRecoilModifier(builder.getOrCreateCategory(cat("recoil_modifier")), entry);
-        buildInaccuracy(builder.getOrCreateCategory(cat("inaccuracy")), entry);
         buildRicochet(builder.getOrCreateCategory(cat("ricochet")), entry);
+        ConfigCategory shooting = builder.getOrCreateCategory(cat("shooting_feel"));
+        sub(shooting, entry, "recoil_modifier", e -> buildRecoilModifier(e, entry));
+        sub(shooting, entry, "inaccuracy", true, e -> buildInaccuracy(e, entry));
         buildDualWield(builder.getOrCreateCategory(cat("dual_wield")), entry);
         buildGunLight(builder.getOrCreateCategory(cat("gun_light")), entry);
         buildFireNoise(builder.getOrCreateCategory(cat("fire_noise")), entry);
-        buildAimingStamina(builder.getOrCreateCategory(cat("aiming_stamina")), entry);
-        buildStamina(builder.getOrCreateCategory(cat("stamina")), entry);
-        buildDynamicCrosshair(builder.getOrCreateCategory(cat("dynamic_crosshair")), entry);
+        ConfigCategory stamina = builder.getOrCreateCategory(cat("stamina"));
+        sub(stamina, entry, "stamina_general", e -> buildStamina(e, entry));
+        sub(stamina, entry, "aiming_stamina", true, e -> buildAimingStamina(e, entry));
+        ConfigCategory aiming = builder.getOrCreateCategory(cat("aiming"));
+        sub(aiming, entry, "dynamic_crosshair", e -> buildDynamicCrosshair(e, entry));
+        sub(aiming, entry, "stepless_zoom", e -> buildSteplessZoom(e, entry));
         buildBlocking(builder.getOrCreateCategory(cat("blocking")), entry);
         buildRefit(builder.getOrCreateCategory(cat("refit")), entry);
         buildAutoCraft(builder.getOrCreateCategory(cat("auto_craft")), entry);
         buildCompat(builder.getOrCreateCategory(cat("compat")), entry);
         buildEnchantment(builder.getOrCreateCategory(cat("enchantment")), entry);
         buildRecoilKnockback(builder.getOrCreateCategory(cat("recoil_knockback")), entry);
-        buildGunSpell(builder.getOrCreateCategory(cat("gun_spell")), entry);
-        buildSteplessZoom(builder.getOrCreateCategory(cat("stepless_zoom")), entry);
-        return builder.build();
+        screen = builder.build();
+        return screen;
     }
 
-    private static void buildVisualEffect(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildVisualEffect(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "visual_effect.enabled", Config.PBR_ENABLED);
         dbl_(cat, entry, "visual_effect.reflection_strength", Config.PBR_REFLECTION);
         dbl_(cat, entry, "visual_effect.glare_strength", Config.PBR_GLARE_STRENGTH);
@@ -52,10 +87,12 @@ public class ConfigScreen {
         dbl_(cat, entry, "visual_effect.anisotropy", Config.PBR_ANISOTROPY);
         dbl_(cat, entry, "visual_effect.metalness_boost", Config.PBR_METALNESS_BOOST);
         dbl_(cat, entry, "visual_effect.roughness_boost", Config.PBR_ROUGHNESS_BOOST);
-        bool_(cat, entry, "visual_effect.ssr", Config.PBR_SSR);
-        dbl_(cat, entry, "visual_effect.ssr_strength", Config.PBR_SSR_STRENGTH);
-        intSlider_(cat, entry, "visual_effect.ssr_steps", Config.PBR_SSR_STEPS, 4, 64);
         bool_(cat, entry, "visual_effect.wet_detail", Config.PBR_WET_DETAIL);
+        sub(cat, entry, "ssr", e -> {
+            bool_(e, entry, "visual_effect.ssr", Config.PBR_SSR);
+            dbl_(e, entry, "visual_effect.ssr_strength", Config.PBR_SSR_STRENGTH);
+            intSlider_(e, entry, "visual_effect.ssr_steps", Config.PBR_SSR_STEPS, 4, 64);
+        });
         sub(cat, entry, "default_pbr", e -> {
             bool_(e, entry, "visual_effect.fallback_material", Config.PBR_FALLBACK_MATERIAL);
             dbl_(e, entry, "visual_effect.default_roughness", Config.PBR_DEFAULT_ROUGHNESS);
@@ -71,6 +108,7 @@ public class ConfigScreen {
             bool_(e, entry, "visual_effect.bloom_wide", Config.PBR_BLOOM_WIDE);
             dbl_(e, entry, "visual_effect.bloom_wide_strength", Config.PBR_BLOOM_WIDE_STRENGTH);
             intSlider_(e, entry, "visual_effect.bloom_update_interval", Config.PBR_BLOOM_UPDATE_INTERVAL, 1, 8);
+            e.add(resetAction(e));
         });
         sub(cat, entry, "gun_movement", e -> {
             dbl_(e, entry, "visual_effect.max_movement_roll_angle", Config.MOVEMENT_ROLL_MAX_ANGLE);
@@ -89,7 +127,7 @@ public class ConfigScreen {
         bool_(cat, entry, "visual_effect.muzzle_after_smoke", Config.MUZZLE_AFTER_SMOKE);
     }
 
-    private static void buildSuppression(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildSuppression(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "suppression.enabled", Config.SUPPRESSION_ENABLED);
         dbl_(cat, entry, "suppression.detection_range", Config.SUPPRESSION_DETECTION_RANGE);
         bool_(cat, entry, "suppression.include_own_bullets", Config.SUPPRESSION_INCLUDE_OWN_BULLETS);
@@ -119,7 +157,7 @@ public class ConfigScreen {
         });
     }
 
-    private static void buildDualWield(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildDualWield(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "dual_wield.allow_other_gun_types", Config.DUAL_WIELD_ALLOW_OTHER_GUN_TYPES);
         lst_(cat, entry, "dual_wield.allowed_gun_types", Config.DUAL_WIELD_ALLOWED_TYPES);
         lst_(cat, entry, "dual_wield.allowed_gun_ids", Config.DUAL_WIELD_ALLOWED_GUNS);
@@ -137,7 +175,7 @@ public class ConfigScreen {
                 v -> net.minecraft.network.chat.Component.translatable(v.translationKey()));
     }
 
-    private static void buildStamina(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildStamina(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "stamina.enabled", Config.STAMINA_ENABLED);
         dbl_(cat, entry, "stamina.max_stamina", Config.STAMINA_MAX);
         dbl_(cat, entry, "stamina.recovery_per_second", Config.STAMINA_RECOVERY);
@@ -154,7 +192,7 @@ public class ConfigScreen {
         enum_(cat, entry, "stamina.bar_mode", Config.STAMINA_BAR_MODE);
     }
 
-    private static void buildAimingStamina(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildAimingStamina(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "aiming_stamina.enabled", Config.AIMING_STAMINA_ENABLED);
         dbl_(cat, entry, "aiming_stamina.max_stamina", Config.AIMING_STAMINA_MAX);
         dbl_(cat, entry, "aiming_stamina.consumption_per_second", Config.AIMING_STAMINA_CONSUMPTION);
@@ -179,41 +217,41 @@ public class ConfigScreen {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends Enum<T>> void enum_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
+    private <T extends Enum<T>> void enum_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
                                                   ForgeConfigSpec.EnumValue<T> v,
                                                   java.util.function.Function<T, Component> nameProvider) {
-        cat.addEntry(entry.startEnumSelector(entry(slug), v.get().getDeclaringClass(), v.get())
+        cat.addEntry(configure(entry.startEnumSelector(label(slug, v), v.get().getDeclaringClass(), v.get())
                 .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
+                .setSaveConsumer(n -> stage(v, n))
                 .setEnumNameProvider(e -> nameProvider.apply((T) e))
-                .build());
+                .build(), slug, v));
     }
 
-    private static <T extends Enum<T>> void enum_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
+    private <T extends Enum<T>> void enum_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
                                                   ForgeConfigSpec.EnumValue<T> v) {
-        cat.addEntry(entry.startEnumSelector(entry(slug), v.get().getDeclaringClass(), v.get())
+        cat.addEntry(configure(entry.startEnumSelector(label(slug, v), v.get().getDeclaringClass(), v.get())
                 .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+                .setSaveConsumer(n -> stage(v, n))
+                .build(), slug, v));
     }
 
-    private static <T extends Enum<T>> void enum_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry,
+    private <T extends Enum<T>> void enum_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry,
                                                   String slug, ForgeConfigSpec.EnumValue<T> v) {
-        entries.add(entry.startEnumSelector(entry(slug), v.get().getDeclaringClass(), v.get())
+        entries.add(configure(entry.startEnumSelector(label(slug, v), v.get().getDeclaringClass(), v.get())
                 .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+                .setSaveConsumer(n -> stage(v, n))
+                .build(), slug, v));
     }
 
-    private static Component cat(String slug) {
+    private Component cat(String slug) {
         return Component.translatable("config.taczfixes.category." + slug);
     }
 
-    private static Component entry(String slug) {
+    private Component entry(String slug) {
         return Component.translatable("config.taczfixes.entry." + slug);
     }
 
-    private static void buildGunLevel(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildGunLevel(ConfigCategory cat, ConfigEntryBuilder entry) {
         int_(cat, entry, "gun_level.max_level", Config.GUN_LEVEL_MAX_LEVEL);
         str_(cat, entry, "gun_level.xp_formula", Config.GUN_LEVEL_XP_FORMULA);
         int_(cat, entry, "gun_level.kill_xp_min", Config.GUN_KILL_XP_MIN);
@@ -226,7 +264,7 @@ public class ConfigScreen {
     }
     
 
-    private static void buildLimbDamage(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildLimbDamage(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "limb_damage.enabled", Config.LIMB_DAMAGE_ENABLED);
         bool_(cat, entry, "limb_damage.show_in_charts", Config.LIMB_DAMAGE_SHOW_IN_CHARTS);
         bool_(cat, entry, "limb_damage.crawl_hitbox_enabled", Config.CRAWL_HITBOX_ENABLED);
@@ -257,18 +295,16 @@ public class ConfigScreen {
         cat.addEntry(entry.startSubCategory(cat("mobs"), mobs).build());
     }
 
-    private static void buildRecoilModifier(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildRecoilModifier(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "recoil_modifier.enabled", Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED);
-        int_(cat, entry, "recoil_modifier.window_ms", Config.RECOIL_FIRE_RATE_WINDOW);
         dbl_(cat, entry, "recoil_modifier.factor", Config.RECOIL_FIRE_RATE_FACTOR);
         dbl_(cat, entry, "recoil_modifier.pause_factor_pitch", Config.RECOIL_FIRE_RATE_PAUSE_FACTOR_PITCH);
         dbl_(cat, entry, "recoil_modifier.pause_factor_yaw", Config.RECOIL_FIRE_RATE_PAUSE_FACTOR_YAW);
-        int_(cat, entry, "recoil_modifier.min_rpm", Config.RECOIL_FIRE_RATE_MIN_RPM);
         lst_(cat, entry, "recoil_modifier.disabled_guns", Config.RECOIL_FIRE_RATE_DISABLED_GUNS);
         bool_(cat, entry, "recoil_modifier.recoil_stacking", Config.RECOIL_STACKING);
     }
 
-    private static void buildInaccuracy(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildInaccuracy(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "inaccuracy.enabled", Config.SPREAD_RAMP_ENABLED);
         dbl_(cat, entry, "inaccuracy.ramp_increment", Config.SPREAD_RAMP_INCREMENT);
         dbl_(cat, entry, "inaccuracy.ramp_flat_increment", Config.SPREAD_RAMP_FLAT_INCREMENT);
@@ -279,7 +315,7 @@ public class ConfigScreen {
         spreadBlendSelector(cat, entry, "inaccuracy.spread_blend_mode", Config.SPREAD_BLEND_MODE);
     }
 
-    private static void buildRicochet(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildRicochet(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "ricochet.enabled", Config.BULLET_RICOCHET_ENABLE);
         dbl_(cat, entry, "ricochet.min_angle", Config.BULLET_RICOCHET_MIN_ANGLE);
         dbl_(cat, entry, "ricochet.max_angle", Config.BULLET_RICOCHET_MAX_ANGLE);
@@ -293,7 +329,7 @@ public class ConfigScreen {
         bool_(cat, entry, "ricochet.top_bottom_enable", Config.BULLET_RICOCHET_TOP_BOTTOM_ENABLE);
     }
 
-    private static void buildRecoilKnockback(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildRecoilKnockback(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "recoil_knockback.enabled", Config.RECOIL_KNOCKBACK_ENABLED);
         dbl_(cat, entry, "recoil_knockback.multiplier", Config.RECOIL_KNOCKBACK_MULTIPLIER);
         dbl_(cat, entry, "recoil_knockback.sneak_multiplier", Config.RECOIL_KNOCKBACK_SNEAK_MULTIPLIER);
@@ -306,30 +342,54 @@ public class ConfigScreen {
         int_(cat, entry, "recoil_knockback.ignore_entity_cooldown_ms", Config.BULLET_IGNORE_ENTITY_COOLDOWN_MS);
     }
 
-    private static void buildGunSpell(ConfigCategory cat, ConfigEntryBuilder entry) {
-        bool_(cat, entry, "gun_spell.enabled", Config.GUN_SPELL_ENABLED);
-        int_(cat, entry, "gun_spell.count", Config.GUN_SPELL_COUNT);
-        dbl_(cat, entry, "gun_spell.cooldown", Config.GUN_SPELL_COOLDOWN);
-        dbl_(cat, entry, "gun_spell.mana_consume_multiplier", Config.GUN_SPELL_MANA_MULTIPLIER);
-        dbl_(cat, entry, "gun_spell.cooldown_multiplier", Config.GUN_SPELL_COOLDOWN_MULTIPLIER);
+    private void buildGunSpell(ConfigCategory cat, ConfigEntryBuilder entry) {
+        String version = CompatStatus.installedVersion(GUN_SPELL_MOD_ID);
+        var title = cat("gun_spell").copy().append(" · ").append(GUN_SPELL_MOD_NAME);
+        appendModStatus(title, version != null);
+        List<AbstractConfigListEntry> entries = new ArrayList<>();
+        bool_(entries, entry, "gun_spell.enabled", Config.GUN_SPELL_ENABLED);
+        int_(entries, entry, "gun_spell.count", Config.GUN_SPELL_COUNT);
+        dbl_(entries, entry, "gun_spell.cooldown", Config.GUN_SPELL_COOLDOWN);
+        dbl_(entries, entry, "gun_spell.mana_consume_multiplier", Config.GUN_SPELL_MANA_MULTIPLIER);
+        dbl_(entries, entry, "gun_spell.cooldown_multiplier", Config.GUN_SPELL_COOLDOWN_MULTIPLIER);
+        cat.addEntry(entry.startSubCategory(title, entries)
+                .setTooltip(modStatusTooltip(GUN_SPELL_MOD_ID, version))
+                .build());
     }
 
-    private static void buildFireNoise(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildFireNoise(ConfigCategory cat, ConfigEntryBuilder entry) {
         int_(cat, entry, "fire_noise.max", Config.FIRE_NOISE_MAX);
         int_(cat, entry, "fire_noise.filter_threshold", Config.FIRE_NOISE_FILTER_THRESHOLD);
         dbl_(cat, entry, "fire_noise.filter_strength", Config.FIRE_NOISE_FILTER_STRENGTH);
         dbl_(cat, entry, "fire_noise.sound_proofing_filter_strength", Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH);
         int_(cat, entry, "fire_noise.tinnitus_threshold", Config.FIRE_NOISE_TINNITUS_THRESHOLD);
         dbl_(cat, entry, "fire_noise.tinnitus_strength", Config.FIRE_NOISE_TINNITUS_STRENGTH);
-        int_(cat, entry, "fire_noise.decay_per_tick_severe", Config.FIRE_NOISE_DECAY_PER_TICK_SEVERE);
-        int_(cat, entry, "fire_noise.decay_per_tick_mild", Config.FIRE_NOISE_DECAY_PER_TICK_MILD);
-        int_(cat, entry, "fire_noise.decay_per_tick_unaffected", Config.FIRE_NOISE_DECAY_PER_TICK_UNAFFECTED);
+        sub(cat, entry, "audio_preview", e -> {
+            e.add(audioPreview("ring_preview", () ->
+                    ConfigAudioPreview.playRing(draft(Config.FIRE_NOISE_MAX),
+                            draft(Config.FIRE_NOISE_TINNITUS_THRESHOLD), draft(Config.FIRE_NOISE_TINNITUS_STRENGTH))));
+            e.add(audioPreview("filter_preview", () ->
+                    ConfigAudioPreview.playFilter(draft(Config.FIRE_NOISE_MAX),
+                            draft(Config.FIRE_NOISE_FILTER_THRESHOLD), draft(Config.FIRE_NOISE_FILTER_STRENGTH))));
+            e.add(audioPreview("sound_proofing_preview", () ->
+                    ConfigAudioPreview.playSoundProofing(draft(Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH))));
+            e.add(audioPreview("dry_preview", ConfigAudioPreview::playDry));
+        });
         dbl_(cat, entry, "fire_noise.suppressor_multiplier", Config.FIRE_NOISE_SUPPRESSOR_MULTIPLIER);
-        sub(cat, entry, "fire_noise_gun_types", group -> Config.FIRE_NOISE_TYPES.forEach(
-                (type, value) -> int_(group, entry, "fire_noise.gun_types." + type, value)));
+        sub(cat, entry, "noise_decay", e -> {
+            int_(e, entry, "fire_noise.decay_per_tick_severe", Config.FIRE_NOISE_DECAY_PER_TICK_SEVERE);
+            int_(e, entry, "fire_noise.decay_per_tick_mild", Config.FIRE_NOISE_DECAY_PER_TICK_MILD);
+            int_(e, entry, "fire_noise.decay_per_tick_unaffected", Config.FIRE_NOISE_DECAY_PER_TICK_UNAFFECTED);
+        });
+        sub(cat, entry, "fire_noise_gun_types", e -> Config.FIRE_NOISE_TYPES.forEach(
+                (type, value) -> int_(e, entry, "fire_noise.gun_types." + type, value)));
     }
 
-    private static void buildGunLight(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private ConfigActionEntry audioPreview(String slug, Runnable play) {
+        return new ConfigActionEntry(ui(slug), ui("play"), ConfigActionEntry.NUMERIC_COLUMN_WIDTH, screen -> play.run());
+    }
+
+    private void buildGunLight(ConfigCategory cat, ConfigEntryBuilder entry) {
         int_(cat, entry, "gun_light.max_lights", Config.GUN_LIGHT_MAX_LIGHTS);
         lst_(cat, entry, "gun_light.blacklist", Config.GUN_LIGHT_DISABLED_GUNS);
         addGunLightGroup(cat, entry, "gun_light_suppressor_adjust", Config.GUN_LIGHT_MUZZLE_ADJUST);
@@ -338,7 +398,7 @@ public class ConfigScreen {
         }
     }
 
-    private static void addGunLightGroup(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
+    private void addGunLightGroup(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
                                          Config.GunLightTypeConfig cfg) {
         sub(cat, entry, slug, group -> {
             sub(group, entry, "gun_light_fire", e -> {
@@ -359,7 +419,7 @@ public class ConfigScreen {
         });
     }
 
-    private static void buildSteplessZoom(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildSteplessZoom(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "stepless_zoom.enabled", Config.STEPLESS_ZOOM_ENABLED);
         dbl_(cat, entry, "stepless_zoom.ctrl_multiplier", Config.STEPLESS_ZOOM_CTRL_MULTIPLIER);
         dbl_(cat, entry, "stepless_zoom.alt_multiplier", Config.STEPLESS_ZOOM_ALT_MULTIPLIER);
@@ -367,7 +427,7 @@ public class ConfigScreen {
         dbl_(cat, entry, "stepless_zoom.global_speed", Config.STEPLESS_ZOOM_GLOBAL_SPEED);
     }
 
-    private static void buildDynamicCrosshair(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildDynamicCrosshair(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "dynamic_crosshair.enabled", Config.DYNAMIC_CROSSHAIR_ENABLED);
         dbl_(cat, entry, "dynamic_crosshair.factor", Config.DYNAMIC_CROSSHAIR_FACTOR);
         dbl_(cat, entry, "dynamic_crosshair.fire_expansion", Config.DYNAMIC_CROSSHAIR_FIRE_EXPANSION);
@@ -379,7 +439,7 @@ public class ConfigScreen {
         int_(cat, entry, "dynamic_crosshair.blocked_crosshair_size", Config.BLOCKED_CROSSHAIR_SIZE);
     }
 
-    private static void buildBlocking(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildBlocking(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "blocking.enable", Config.BLOCKING_ENABLE);
         bool_(cat, entry, "blocking.entity_enable", Config.BLOCKING_ENTITY_ENABLE);
         dbl_(cat, entry, "blocking.distance_max", Config.BLOCKING_DISTANCE_MAX);
@@ -398,7 +458,7 @@ public class ConfigScreen {
         bool_(cat, entry, "blocking.prevent_shooting_underwater", Config.PREVENT_SHOOTING_UNDERWATER);
     }
 
-    private static void buildRefit(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildRefit(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "refit.pos_alter_enabled", Config.REFIT_POS_ALTER_ENABLED);
         dbl_(cat, entry, "refit.pos_alter_max", Config.REFIT_POS_ALTER_MAX);
         dbl_(cat, entry, "refit.pos_alter_min", Config.REFIT_POS_ALTER_MIN);
@@ -419,7 +479,7 @@ public class ConfigScreen {
         dbl_(cat, entry, "refit.recolor_lightness_weight", Config.RECOLOR_LIGHTNESS_WEIGHT);
     }
 
-    private static void buildAutoCraft(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildAutoCraft(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "auto_craft.enabled", Config.AUTO_CRAFT_ENABLED);
         dbl_(cat, entry, "auto_craft.base_seconds", Config.AUTO_CRAFT_BASE_SECONDS);
         dbl_(cat, entry, "auto_craft.seconds_per_type", Config.AUTO_CRAFT_SECONDS_PER_TYPE);
@@ -429,22 +489,23 @@ public class ConfigScreen {
         int_(cat, entry, "auto_craft.auto_consumption", Config.GUN_SMITH_TABLE_AUTO_CONSUMPTION);
     }
 
-    private static void buildCompat(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildCompat(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "compat.create_contraption_bullet_collision", Config.CREATE_CONTRAPTION_BULLET_COLLISION);
-        bool_(cat, entry, "compat.bullet_pierce_glass", Config.BULLET_PIERCE_GLASS);
         bool_(cat, entry, "compat.disable_arcana_magnification_for_sight", Config.DISABLE_ARCANA_MAGNIFICATION_FOR_SIGHT);
         bool_(cat, entry, "compat.parcool_slide_as_move_inaccuracy", Config.PARCOOL_SLIDE_AS_MOVE_INACCURACY);
         bool_(cat, entry, "compat.disable_parcool_charge_jump_animation", Config.DISABLE_PARCOOL_CHARGE_JUMP_ANIMATION);
-        bool_(cat, entry, "compat.disable_tracking_after_penetration", Config.DISABLE_TRACKING_AFTER_PENETRATION);
         dbl_(cat, entry, "compat.peek_headshot_height", Config.PEEK_HEADSHOT_HEIGHT);
-        bool_(cat, entry, "compat.ads_interrupt_sprint", Config.ADS_INTERRUPT_SPRINT);
         bool_(cat, entry, "compat.prevent_sprint_reengage_when_tilt", Config.PREVENT_SPRINT_REENGAGE_WHEN_TILT);
-        bool_(cat, entry, "compat.piglin_barter_enabled", Config.PIGLIN_BARTER_ENABLED);
         bool_(cat, entry, "compat.auto_aim_when_peeking", Config.AUTO_AIM_WHEN_PEEKING);
+        lst_(cat, entry, "compat.ammo_emc_blacklist", Config.AMMO_EMC_BLACKLIST);
+        bool_(cat, entry, "compat.disable_tracking_after_penetration", Config.DISABLE_TRACKING_AFTER_PENETRATION);
+        buildGunSpell(cat, entry);
+        bool_(cat, entry, "compat.bullet_pierce_glass", Config.BULLET_PIERCE_GLASS);
+        bool_(cat, entry, "compat.ads_interrupt_sprint", Config.ADS_INTERRUPT_SPRINT);
+        bool_(cat, entry, "compat.piglin_barter_enabled", Config.PIGLIN_BARTER_ENABLED);
         bool_(cat, entry, "compat.disable_hitboxes", Config.DISABLE_HITBOXES);
         bool_(cat, entry, "compat.disable_third_person", Config.DISABLE_THIRD_PERSON);
         bool_(cat, entry, "compat.gun_translucent_render", Config.GUN_TRANSLUCENT_RENDER);
-        lst_(cat, entry, "compat.ammo_emc_blacklist", Config.AMMO_EMC_BLACKLIST);
         sub(cat, entry, "gun_pack", e -> {
             int_(e, entry, "compat.gun_pack.button_offset_x", Config.GUN_PACK_BUTTON_OFFSET_X);
             int_(e, entry, "compat.gun_pack.button_offset_y", Config.GUN_PACK_BUTTON_OFFSET_Y);
@@ -452,7 +513,7 @@ public class ConfigScreen {
         });
     }
 
-    private static void buildEnchantment(ConfigCategory cat, ConfigEntryBuilder entry) {
+    private void buildEnchantment(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "enchantment.enabled", Config.GUN_ENCHANTMENT_ENABLED);
         int_(cat, entry, "enchantment.value", Config.GUN_ENCHANTMENT_VALUE);
         lst_(cat, entry, "enchantment.whitelist", Config.GUN_ENCHANT_WHITELIST);
@@ -666,121 +727,394 @@ public class ConfigScreen {
         void add(List<AbstractConfigListEntry> entries);
     }
 
-    private static void sub(ConfigCategory cat, ConfigEntryBuilder entry, String slug, EntryAdder adder) {
-        List<AbstractConfigListEntry> entries = new ArrayList<>();
-        adder.add(entries);
-        cat.addEntry(entry.startSubCategory(cat(slug), entries).build());
+    private void sub(ConfigCategory cat, ConfigEntryBuilder entry, String slug, EntryAdder adder) {
+        sub(cat, entry, slug, false, adder);
     }
 
-    private static void sub(List<AbstractConfigListEntry> target, ConfigEntryBuilder entry, String slug,
+    private void sub(ConfigCategory cat, ConfigEntryBuilder entry, String slug, boolean expanded, EntryAdder adder) {
+        List<AbstractConfigListEntry> entries = new ArrayList<>();
+        adder.add(entries);
+        cat.addEntry(entry.startSubCategory(cat(slug), entries).setExpanded(expanded).build());
+    }
+
+    private void sub(List<AbstractConfigListEntry> target, ConfigEntryBuilder entry, String slug,
                             EntryAdder adder) {
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         adder.add(entries);
         target.add(entry.startSubCategory(cat(slug), entries).build());
     }
 
-    private static void bool_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.BooleanValue v) {
-        cat.addEntry(entry.startBooleanToggle(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void bool_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.BooleanValue value) {
+        cat.addEntry(booleanField(entry, slug, value));
     }
 
-    private static void bool_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
-                              ForgeConfigSpec.BooleanValue v) {
-        entries.add(entry.startBooleanToggle(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void bool_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                       ForgeConfigSpec.BooleanValue value) {
+        entries.add(booleanField(entry, slug, value));
     }
 
-    private static void dbl_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.DoubleValue v) {
-        cat.addEntry(entry.startDoubleField(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private BooleanListEntry booleanField(ConfigEntryBuilder entry, String slug, ForgeConfigSpec.BooleanValue value) {
+        return configure(entry.startBooleanToggle(label(slug, value), value.get())
+                .setDefaultValue(value.getDefault())
+                .setSaveConsumer(next -> stage(value, next))
+                .build(), slug, value);
     }
 
-    private static void dbl_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
-                             ForgeConfigSpec.DoubleValue v) {
-        entries.add(entry.startDoubleField(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void dbl_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.DoubleValue value) {
+        cat.addEntry(doubleField(slug, value));
     }
 
-    private static void int_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.IntValue v) {
-        cat.addEntry(entry.startIntField(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void dbl_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                      ForgeConfigSpec.DoubleValue value) {
+        entries.add(doubleField(slug, value));
     }
 
-    private static void intSlider_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
-                                   ForgeConfigSpec.IntValue v, int min, int max) {
-        cat.addEntry(entry.startIntSlider(entry(slug), v.get(), min, max)
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private AbstractConfigListEntry<?> doubleField(String slug, ForgeConfigSpec.DoubleValue value) {
+        return configure(ConfigNumericEntry.decimal(label(slug, value), value.get(), value.getDefault(),
+                next -> stage(value, next)), slug, value);
     }
 
-    private static void str_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
-                             ForgeConfigSpec.ConfigValue<String> v) {
-        cat.addEntry(entry.startStrField(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void int_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.IntValue value) {
+        cat.addEntry(integerField(slug, value));
     }
 
-    /** 散布混合模式: 在 false/addend/multiplier/percent 之间循环切换。 */
-    private static void spreadBlendSelector(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
-                                            ForgeConfigSpec.ConfigValue<String> v) {
-        cat.addEntry(entry.startSelector(entry(slug),
+    private void int_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                      ForgeConfigSpec.IntValue value) {
+        entries.add(integerField(slug, value));
+    }
+
+    private AbstractConfigListEntry<?> integerField(String slug, ForgeConfigSpec.IntValue value) {
+        return configure(ConfigNumericEntry.integer(label(slug, value), value.get(), value.getDefault(),
+                next -> stage(value, next), () -> thresholdWarning(slug, fields.get(value))), slug, value);
+    }
+
+    private void intSlider_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                            ForgeConfigSpec.IntValue value, int min, int max) {
+        entries.add(configure(entry.startIntSlider(label(slug, value), value.get(), min, max)
+                .setDefaultValue(value.getDefault())
+                .setSaveConsumer(next -> stage(value, next))
+                .build(), slug, value));
+    }
+
+    private void str_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.ConfigValue<String> value) {
+        cat.addEntry(configure(entry.startStrField(label(slug, value), value.get())
+                .setDefaultValue(value.getDefault())
+                .setSaveConsumer(next -> stage(value, next))
+                .build(), slug, value));
+    }
+
+    private void spreadBlendSelector(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                                     ForgeConfigSpec.ConfigValue<String> value) {
+        entries.add(configure(entry.startSelector(label(slug, value),
                         new String[]{"false", "addend", "multiplier", "percent"},
-                        com.ssscript.taczfixes.common.util.SpreadBlend.normalized(v.get()))
+                        com.ssscript.taczfixes.common.util.SpreadBlend.normalized(value.get()))
                 .setDefaultValue(com.ssscript.taczfixes.common.util.SpreadBlend.defaultMode())
-                .setSaveConsumer(n -> safeSet(() -> v.set(
-                        com.ssscript.taczfixes.common.util.SpreadBlend.normalized(n))))
-                .build());
+                .setSaveConsumer(next -> stage(value, com.ssscript.taczfixes.common.util.SpreadBlend.normalized(next)))
+                .build(), slug, value));
     }
 
-    private static void intSlider_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
-                                   ForgeConfigSpec.IntValue v, int min, int max) {
-        entries.add(entry.startIntSlider(entry(slug), v.get(), min, max)
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void lst_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
+                      ForgeConfigSpec.ConfigValue<List<? extends String>> value) {
+        cat.addEntry(listField(entry, slug, value));
     }
 
-    private static void int_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
-                             ForgeConfigSpec.IntValue v) {
-        entries.add(entry.startIntField(entry(slug), v.get())
-                .setDefaultValue(v.getDefault())
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private void lst_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
+                      ForgeConfigSpec.ConfigValue<List<? extends String>> value) {
+        entries.add(listField(entry, slug, value));
     }
 
-    /** 捕获所有设置/写盘异常(文件被占用、范围非法等)，避免配置保存崩溃。 */
-    private static void safeSet(Runnable setter) {
-        try {
-            setter.run();
-        } catch (Exception ignored) {
+    private AbstractConfigListEntry<?> listField(ConfigEntryBuilder entry, String slug,
+                                                  ForgeConfigSpec.ConfigValue<List<? extends String>> value) {
+        return configure(entry.startStrList(label(slug, value), new ArrayList<>(value.get()))
+                .setDefaultValue(new ArrayList<>(value.getDefault()))
+                .setSaveConsumer(next -> stage(value, next))
+                .build(), slug, value);
+    }
+
+    private Component label(String slug, ForgeConfigSpec.ConfigValue<?> value) {
+        var label = entry(slug).copy();
+        if (ConfigSync.isServerControlled(value)) {
+            label.append(ui("server_controlled").copy().withStyle(ChatFormatting.GRAY));
+        }
+        String mod = compatMod(slug);
+        Component unit = unit(slug);
+        if (unit != null) {
+            label.append(ui("unit", unit));
+        }
+        if (mod != null) {
+            boolean installed = CompatStatus.installedVersion(mod) != null;
+            if (!GUN_SPELL_MOD_ID.equals(mod)) {
+                appendModStatus(label, installed);
+            } else if (!installed) {
+                label.withStyle(ChatFormatting.GRAY);
+            }
+        }
+        return label;
+    }
+
+    private void appendModStatus(MutableComponent label, boolean installed) {
+        label.append(ui(installed ? "mod_installed" : "mod_missing")
+                .copy().withStyle(installed ? ChatFormatting.DARK_GREEN : ChatFormatting.GRAY));
+        if (!installed) {
+            label.withStyle(ChatFormatting.GRAY);
         }
     }
 
-    private static void lst_(ConfigCategory cat, ConfigEntryBuilder entry, String slug,
-                             ForgeConfigSpec.ConfigValue<List<? extends String>> v) {
-        cat.addEntry(entry.startStrList(entry(slug), new ArrayList<>(v.get()))
-                .setDefaultValue(new ArrayList<>(v.getDefault()))
-                .setSaveConsumer(n -> safeSet(() -> v.set(n)))
-                .build());
+    private Component modStatusTooltip(String mod, String version) {
+        String name = GUN_SPELL_MOD_ID.equals(mod) ? GUN_SPELL_MOD_NAME : mod;
+        return version == null ? ui("compat_missing", name) : ui("compat_installed", name, version);
     }
 
-    private static void lst_(List<AbstractConfigListEntry> entries, ConfigEntryBuilder entry, String slug,
-                             ForgeConfigSpec.ConfigValue<List<? extends String>> v) {
-        entries.add(entry.startStrList(entry(slug), new ArrayList<>(v.get()))
-                .setDefaultValue(new ArrayList<>(v.getDefault()))
-                .setSaveConsumer(v::set)
-                .build());
+    private <E extends AbstractConfigListEntry<?>> E configure(E field, String slug, ForgeConfigSpec.ConfigValue<?> value) {
+        fields.put(value, field);
+        var owner = findSpec(value);
+        ForgeConfigSpec.ValueSpec spec = owner == null ? null : owner.getValue().getSpec().get(value.getPath());
+        var range = spec == null ? null : spec.getRange();
+        String mod = compatMod(slug);
+        String version = mod == null ? null : CompatStatus.installedVersion(mod);
+        boolean modAvailable = mod == null || version != null;
+        if (!modAvailable) {
+            missingDependencies.add(value);
+        }
+        String prerequisite = prerequisite(slug);
+        field.setRequirement(() -> modAvailable && !ConfigSync.isServerControlled(value) && enabled(prerequisite));
+        field.setEditable(modAvailable && !ConfigSync.isServerControlled(value));
+        if (spec != null) {
+            field.setErrorSupplier(() -> {
+                if (!modAvailable || ConfigSync.isServerControlled(value) || field.getError().isPresent()) {
+                    return Optional.empty();
+                }
+                Object candidate = field.getValue();
+                if ((candidate instanceof Double number && !Double.isFinite(number)) || !spec.test(candidate)) {
+                    return Optional.of(range == null ? ui("invalid_value") : ui("invalid_range", range.getMin(), range.getMax()));
+                }
+                return Optional.empty();
+            });
+        }
+        if (field instanceof TooltipListEntry<?> tooltipField) {
+            List<Component> tips = new ArrayList<>();
+            if (mod != null) {
+                tips.add(modStatusTooltip(mod, version));
+            }
+            if (prerequisite != null) {
+                tips.add(ui("requires", entry(prerequisite)));
+            }
+            if (slug.equals("fire_noise.sound_proofing_filter_strength")) {
+                tips.add(ui("sound_proofing_hint"));
+            }
+            if (slug.equals("fire_noise.max")) {
+                tips.add(ui("noise_zero_hint"));
+            }
+            if (slug.equals("fire_noise.suppressor_multiplier")) {
+                tips.add(ui("suppressor_noise_hint"));
+            }
+            tooltipField.setTooltipSupplier(() -> {
+                List<Component> current = new ArrayList<>(tips);
+                if (ConfigSync.isServerControlled(value)) {
+                    current.add(ui("server_hint"));
+                }
+                thresholdWarning(slug, field).ifPresent(current::add);
+                field.getConfigError().ifPresent(current::add);
+                return current.isEmpty() ? Optional.empty() : Optional.of(current.toArray(Component[]::new));
+            });
+        }
+        return field;
+    }
+
+    private Map.Entry<String, ForgeConfigSpec> findSpec(ForgeConfigSpec.ConfigValue<?> value) {
+        for (var spec : Config.SPECS.entrySet()) {
+            if (spec.getValue().getValues().get(value.getPath()) == value) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    private Optional<Component> thresholdWarning(String slug, AbstractConfigListEntry<?> field) {
+        if ((slug.equals("fire_noise.filter_threshold") || slug.equals("fire_noise.tinnitus_threshold"))
+                && field != null && field.getConfigError().isEmpty()
+                && field.getValue() instanceof Integer threshold && draft(Config.FIRE_NOISE_MAX) <= threshold) {
+            return Optional.of(ui("noise_threshold_hint").copy().withStyle(ChatFormatting.GOLD));
+        }
+        return Optional.empty();
+    }
+
+    private String compatMod(String slug) {
+        if (slug.startsWith("gun_spell.")) {
+            return GUN_SPELL_MOD_ID;
+        }
+        return switch (slug) {
+            case "compat.create_contraption_bullet_collision" -> "create";
+            case "compat.disable_arcana_magnification_for_sight" -> "taczexpands";
+            case "compat.parcool_slide_as_move_inaccuracy", "compat.disable_parcool_charge_jump_animation",
+                    "stamina.parcool_consumption_multiplier", "stamina.slide_cost" -> "parcool";
+            case "compat.ammo_emc_blacklist" -> "projecte";
+            case "compat.disable_tracking_after_penetration", "enchantment.loyalty_range_per_level",
+                    "enchantment.loyalty_angle_per_level" -> "gunsmithlib";
+            case "aiming_stamina.lr_melee_light_cost", "aiming_stamina.lr_melee_heavy_cost" -> "lrtactical";
+            case "compat.peek_headshot_height", "compat.auto_aim_when_peeking" -> "gd656peek";
+            case "compat.prevent_sprint_reengage_when_tilt" -> "tacztweaks";
+            default -> null;
+        };
+    }
+
+    private String prerequisite(String slug) {
+        if (slug.startsWith("visual_effect.bloom_")) {
+            return slug.equals("visual_effect.bloom_wide_strength") ? "visual_effect.bloom_wide" : "visual_effect.bloom";
+        }
+        if (slug.startsWith("visual_effect.ssr_")) {
+            return "visual_effect.ssr";
+        }
+        return switch (slug) {
+            case "visual_effect.bloom", "visual_effect.ssr", "visual_effect.reflection_strength",
+                    "visual_effect.glare_strength", "visual_effect.emission_strength", "visual_effect.env_strength",
+                    "visual_effect.anisotropy", "visual_effect.metalness_boost", "visual_effect.roughness_boost",
+                    "visual_effect.wet_detail", "visual_effect.fallback_material" -> "visual_effect.enabled";
+            case "visual_effect.default_roughness", "visual_effect.default_metal", "visual_effect.default_reflection" -> "visual_effect.fallback_material";
+            case "aim_blur.range", "aim_blur.strength", "aim_blur.focus_transition" -> "aim_blur.enabled";
+            case "recoil_modifier.factor", "recoil_modifier.pause_factor_pitch", "recoil_modifier.pause_factor_yaw",
+                    "recoil_modifier.disabled_guns" -> "recoil_modifier.enabled";
+            default -> null;
+        };
+    }
+
+    private boolean enabled(String prerequisite) {
+        if (prerequisite == null) {
+            return true;
+        }
+        return switch (prerequisite) {
+            case "visual_effect.enabled" -> draft(Config.PBR_ENABLED);
+            case "visual_effect.bloom" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM);
+            case "visual_effect.bloom_wide" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
+            case "visual_effect.ssr" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_SSR);
+            case "visual_effect.fallback_material" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_FALLBACK_MATERIAL);
+            case "aim_blur.enabled" -> draft(Config.AIM_BLUR_ENABLED);
+            case "recoil_modifier.enabled" -> draft(Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED);
+            default -> true;
+        };
+    }
+
+    private Component unit(String slug) {
+        if (slug.startsWith("suppression.") && slug.endsWith("_ms")) {
+            return ui("milliseconds");
+        }
+        if (slug.startsWith("auto_craft.") && slug.endsWith("_seconds")) {
+            return ui("seconds");
+        }
+        if (slug.equals("suppression.detection_range")) {
+            return ui("blocks");
+        }
+        if (slug.startsWith("fire_noise.decay_per_tick_")) {
+            return ui("per_tick");
+        }
+        if (slug.equals("visual_effect.bloom_resolution")
+                || slug.startsWith("recoil_modifier.pause_factor_") || slug.equals("recoil_modifier.factor")) {
+            return ui("multiplier");
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T draft(ForgeConfigSpec.ConfigValue<T> value) {
+        AbstractConfigListEntry<?> field = fields.get(value);
+        return field == null || ConfigSync.isServerControlled(value) || field.getConfigError().isPresent()
+                ? value.get() : (T) field.getValue();
+    }
+
+    private ConfigActionEntry resetAction(List<AbstractConfigListEntry> entries) {
+        List<AbstractConfigListEntry> group = List.copyOf(entries);
+        return new ConfigActionEntry(ui("reset_group"), ui("reset"), screen -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            minecraft.setScreen(new ConfirmScreen(accepted -> {
+                if (accepted) {
+                    reset(group);
+                }
+                minecraft.setScreen(screen);
+            }, ui("reset_group"), ui("reset_description"), ui("reset"), ui("cancel")));
+        });
+    }
+
+    private void reset(List<AbstractConfigListEntry> entries) {
+        for (AbstractConfigListEntry<?> field : entries) {
+            if (field instanceof me.shedaniel.clothconfig2.gui.entries.SubCategoryListEntry group) {
+                reset(group.getValue());
+            } else if (fields.entrySet().stream().anyMatch(item -> item.getValue() == field
+                    && !ConfigSync.isServerControlled(item.getKey()))) {
+                field.getDefaultValue().ifPresent(value -> setDraft(field, value));
+            }
+        }
+    }
+
+    private void setDraft(AbstractConfigListEntry<?> field, Object value) {
+        if (field instanceof TextFieldListEntry<?> number) {
+            number.setValue(value.toString());
+        } else if (field instanceof IntegerSliderEntry slider && value instanceof Integer number) {
+            slider.setValue(number);
+        } else if (field instanceof BooleanListEntry toggle && !value.equals(toggle.getValue())) {
+            // Cloth exposes the toggle button as the first child and the reset button as the second.
+            ((Button) toggle.children().get(0)).onPress();
+        }
+    }
+
+    private <T> void stage(ForgeConfigSpec.ConfigValue<T> value, T next) {
+        if (!missingDependencies.contains(value) && !ConfigSync.isServerControlled(value)
+                && !Objects.equals(value.get(), next)) {
+            pending.add(new ConfigChange<>(value, value.get(), next));
+        }
+    }
+
+    private void save() {
+        if (pending.isEmpty()) {
+            return;
+        }
+        try {
+            var files = new LinkedHashMap<Map.Entry<String, ForgeConfigSpec>, List<ConfigChange<?>>>();
+            for (ConfigChange<?> change : pending) {
+                var owner = findSpec(change.value());
+                if (owner == null) {
+                    throw new IllegalStateException("Missing config spec for " + change.value().getPath());
+                }
+                files.computeIfAbsent(owner, key -> new ArrayList<>()).add(change);
+            }
+            files.forEach(this::saveFile);
+        } catch (RuntimeException error) {
+            com.ssscript.taczfixes.TaczFixesMod.LOGGER.error("Failed to save settings", error);
+            Minecraft minecraft = Minecraft.getInstance();
+            String reason = Objects.toString(error.getLocalizedMessage(), error.getClass().getSimpleName());
+            minecraft.tell(() -> minecraft.setScreen(new AlertScreen(() -> minecraft.setScreen(screen),
+                    ui("save_failed"), ui("save_failed_reason", reason))));
+        } finally {
+            pending.clear();
+        }
+    }
+    private record ConfigChange<T>(ForgeConfigSpec.ConfigValue<T> value, T original, T next) {
+        void apply() {
+            value.set(next);
+        }
+
+        void restore() {
+            value.set(original);
+        }
+    }
+
+    private void saveFile(Map.Entry<String, ForgeConfigSpec> owner, List<ConfigChange<?>> changes) {
+        try {
+            changes.forEach(ConfigChange::apply);
+            ConfigSync.saveFromConfigScreen(owner.getKey(), owner.getValue());
+        } catch (RuntimeException error) {
+            for (ConfigChange<?> change : changes) {
+                try {
+                    change.restore();
+                } catch (RuntimeException restoreError) {
+                    error.addSuppressed(restoreError);
+                }
+            }
+            throw new IllegalStateException(owner.getKey() + ": "
+                    + Objects.toString(error.getLocalizedMessage(), error.getClass().getSimpleName()), error);
+        }
+    }
+
+    static Component ui(String key, Object... args) {
+        return Component.translatable("config.taczfixes.ui." + key, args);
     }
 }

@@ -130,7 +130,7 @@ dependencies {
     compileOnly "taczfixes.local:parcool:3.4.3.3"
     compileOnly "taczfixes.local:lrtactical:0.4.3"
     compileOnly "taczfixes.local:irons_spellbooks:3.16.3"
-    compileOnly "taczfixes.local:cloth-config:11.1.136"
+    compileOnly fg.deobf("taczfixes.local:cloth-config:11.1.136")
     compileOnly "taczfixes.local:commons-math3:3.6.1"
     compileOnly "taczfixes.local:taczexpands:1.4.0"
     compileOnly "taczfixes.local:touhoulittlemaid:1.5.0"

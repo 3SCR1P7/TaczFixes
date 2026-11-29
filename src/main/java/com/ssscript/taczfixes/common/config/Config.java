@@ -136,11 +136,9 @@ public class Config {
     public static final ForgeConfigSpec.DoubleValue FIRE_NOISE_SUPPRESSOR_MULTIPLIER;
     public static final java.util.Map<String, ForgeConfigSpec.IntValue> FIRE_NOISE_TYPES;
     public static final ForgeConfigSpec.BooleanValue RECOIL_FIRE_RATE_REDUCTION_ENABLED;
-    public static final ForgeConfigSpec.IntValue RECOIL_FIRE_RATE_WINDOW;
     public static final ForgeConfigSpec.DoubleValue RECOIL_FIRE_RATE_FACTOR;
     public static final ForgeConfigSpec.DoubleValue RECOIL_FIRE_RATE_PAUSE_FACTOR_PITCH;
     public static final ForgeConfigSpec.DoubleValue RECOIL_FIRE_RATE_PAUSE_FACTOR_YAW;
-    public static final ForgeConfigSpec.IntValue RECOIL_FIRE_RATE_MIN_RPM;
     public static final ForgeConfigSpec.IntValue GUN_LEVEL_MAX_LEVEL;
     public static final ForgeConfigSpec.ConfigValue<String> GUN_LEVEL_XP_FORMULA;
     public static final ForgeConfigSpec.IntValue GUN_KILL_XP_MIN;
@@ -527,9 +525,6 @@ public class Config {
         RECOIL_FIRE_RATE_REDUCTION_ENABLED = BUILDER
                 .comment("是否启用首发后坐力倍率。默认值：false")
                 .define("enabled", false);
-        RECOIL_FIRE_RATE_WINDOW = BUILDER
-                .comment("距离上次开火的时间超出此数值后开火，将视为首次开火。默认值：200")
-                .defineInRange("window_ms", 200, 0, 10000);
         RECOIL_FIRE_RATE_FACTOR = BUILDER
                 .comment("非首次开火的后坐力倍率。默认值：1.0")
                 .defineInRange("factor", 1.0, 0.0, 1.0);
@@ -539,9 +534,6 @@ public class Config {
         RECOIL_FIRE_RATE_PAUSE_FACTOR_YAW = BUILDER
                 .comment("首次开火的水平后坐力倍率。默认值：1.5")
                 .defineInRange("pause_factor_yaw", 1.5, 1.0, 10.0);
-        RECOIL_FIRE_RATE_MIN_RPM = BUILDER
-                .comment("触发首发后坐力倍率所需的最小射速。默认值：300")
-                .defineInRange("min_rpm", 300, 0, 1200);
         RECOIL_FIRE_RATE_DISABLED_GUNS = BUILDER
                 .comment("禁用首发后坐力倍率的枪械列表。",
                         "Example: [\"rfp:m2hb\", \"rfp:dshkm\"]")

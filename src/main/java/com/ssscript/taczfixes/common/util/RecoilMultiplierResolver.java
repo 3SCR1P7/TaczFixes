@@ -23,7 +23,7 @@ public class RecoilMultiplierResolver {
                 || config.pitch_multiplier != null || config.yaw_multiplier != null);
     }
 
-    public static float[] advance(List<GunTaczFixesData.RecoilConfig> configs, long now) {
+    public static float[] advance(List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
         if (configs == null || configs.isEmpty()) {
             CHANNELS.clear();
             return new float[]{1.0f, 1.0f};
@@ -34,7 +34,7 @@ public class RecoilMultiplierResolver {
         for (GunTaczFixesData.RecoilConfig config : configs) {
             if (!isActive(config)) continue;
             Channel channel = CHANNELS.computeIfAbsent(config, k -> new Channel());
-            long window = config.window != null ? config.window : 0;
+            long window = config.window != null ? config.window : defaultWindow;
             long elapsed = now - channel.lastShotTime;
             channel.shotCount = (elapsed < 0 || elapsed >= window) ? 1 : channel.shotCount + 1;
             channel.lastShotTime = now;
@@ -45,7 +45,7 @@ public class RecoilMultiplierResolver {
         return new float[]{pitch, yaw};
     }
 
-    public static float[] peek(List<GunTaczFixesData.RecoilConfig> configs, long now) {
+    public static float[] peek(List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
         if (configs == null || configs.isEmpty()) {
             return new float[]{1.0f, 1.0f};
         }
@@ -54,7 +54,7 @@ public class RecoilMultiplierResolver {
         for (GunTaczFixesData.RecoilConfig config : configs) {
             if (!isActive(config)) continue;
             Channel channel = CHANNELS.get(config);
-            long window = config.window != null ? config.window : 0;
+            long window = config.window != null ? config.window : defaultWindow;
             long elapsed = now - (channel == null ? 0 : channel.lastShotTime);
             int count = (channel == null || elapsed < 0 || elapsed >= window) ? 1 : channel.shotCount + 1;
             float[] multipliers = resolveMultipliers(config, count);
