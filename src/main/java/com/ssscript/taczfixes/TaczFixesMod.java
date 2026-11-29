@@ -59,6 +59,10 @@ public class TaczFixesMod {
             ATTRIBUTES.register("stamina_consumption",
                     () -> new net.minecraft.world.entity.ai.attributes.RangedAttribute(
                             "attribute.name.taczfixes.stamina_consumption", 1.0, 0.0, 100000.0).setSyncable(true));
+    public static final DeferredHolder<net.minecraft.world.entity.ai.attributes.Attribute, net.minecraft.world.entity.ai.attributes.Attribute> SOUND_PROOFING_ATTRIBUTE =
+            ATTRIBUTES.register("sound_proofing",
+                    () -> new net.minecraft.world.entity.ai.attributes.RangedAttribute(
+                            "attribute.name.taczfixes.sound_proofing", 0.0, 0.0, 1.0).setSyncable(true));
 
     public static final com.ssscript.taczfixes.common.util.GunEnchantments.Def OVERLOAD_ENCHANTMENT = com.ssscript.taczfixes.common.util.GunEnchantments.OVERLOAD;
     public static final com.ssscript.taczfixes.common.util.GunEnchantments.Def ANNIHILATION_ENCHANTMENT = com.ssscript.taczfixes.common.util.GunEnchantments.ANNIHILATION;
@@ -171,6 +175,7 @@ public class TaczFixesMod {
         event.add(net.minecraft.world.entity.EntityType.PLAYER, STAMINA_ATTRIBUTE);
         event.add(net.minecraft.world.entity.EntityType.PLAYER, STAMINA_RECOVERY_ATTRIBUTE);
         event.add(net.minecraft.world.entity.EntityType.PLAYER, STAMINA_CONSUMPTION_ATTRIBUTE);
+        event.add(net.minecraft.world.entity.EntityType.PLAYER, SOUND_PROOFING_ATTRIBUTE);
     }
 
 }

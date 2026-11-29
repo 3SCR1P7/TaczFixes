@@ -90,6 +90,7 @@
         "LivingEntityDieInvoker",
         "MixinAnvilMenuRestrictedEnchants",
         "MixinLrConsumableOffhandUse",
+        "MixinLrDeafenedDuration",
         "MixinLrMeleeItemAttack",
         "MixinLrMeleeWeaponIndex",
         "MixinModernKineticGunBulletSpread",

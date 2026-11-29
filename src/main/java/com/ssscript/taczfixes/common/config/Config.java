@@ -126,6 +126,7 @@ public class Config {
     public static final ModConfigSpec.IntValue FIRE_NOISE_MAX;
     public static final ModConfigSpec.IntValue FIRE_NOISE_FILTER_THRESHOLD;
     public static final ModConfigSpec.DoubleValue FIRE_NOISE_FILTER_STRENGTH;
+    public static final ModConfigSpec.DoubleValue FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH;
     public static final ModConfigSpec.IntValue FIRE_NOISE_TINNITUS_THRESHOLD;
     public static final ModConfigSpec.DoubleValue FIRE_NOISE_TINNITUS_STRENGTH;
     public static final ModConfigSpec.IntValue FIRE_NOISE_DECAY_PER_TICK_SEVERE;
@@ -636,6 +637,9 @@ public class Config {
         FIRE_NOISE_FILTER_STRENGTH = BUILDER
                 .comment("Multiplier for noise filter attenuation. Set to 0 to disable the filter.")
                 .defineInRange("filter_strength", 1.0D, 0.0D, 2.0D);
+        FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH = BUILDER
+                .comment("Low-pass filter strength at full sound proofing. Set to 0 to disable this filter.")
+                .defineInRange("sound_proofing_filter_strength", 1.0D, 0.0D, 1.0D);
         FIRE_NOISE_TINNITUS_THRESHOLD = BUILDER.defineInRange("tinnitus_threshold", 1500, 0, 1_000_000);
         FIRE_NOISE_TINNITUS_STRENGTH = BUILDER
                 .comment("Tinnitus volume at maximum noise. Set to 0 to disable tinnitus.")

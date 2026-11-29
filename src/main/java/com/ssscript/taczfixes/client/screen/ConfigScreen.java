@@ -318,6 +318,7 @@ public class ConfigScreen {
         int_(cat, entry, "fire_noise.max", Config.FIRE_NOISE_MAX);
         int_(cat, entry, "fire_noise.filter_threshold", Config.FIRE_NOISE_FILTER_THRESHOLD);
         dbl_(cat, entry, "fire_noise.filter_strength", Config.FIRE_NOISE_FILTER_STRENGTH);
+        dbl_(cat, entry, "fire_noise.sound_proofing_filter_strength", Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH);
         int_(cat, entry, "fire_noise.tinnitus_threshold", Config.FIRE_NOISE_TINNITUS_THRESHOLD);
         dbl_(cat, entry, "fire_noise.tinnitus_strength", Config.FIRE_NOISE_TINNITUS_STRENGTH);
         int_(cat, entry, "fire_noise.decay_per_tick_severe", Config.FIRE_NOISE_DECAY_PER_TICK_SEVERE);
