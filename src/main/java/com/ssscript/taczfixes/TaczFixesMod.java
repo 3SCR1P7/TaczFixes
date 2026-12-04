@@ -96,6 +96,8 @@ public class TaczFixesMod {
     public static final com.ssscript.taczfixes.common.util.GunEnchantments.Def SEAL_FLARE_ENCHANTMENT = com.ssscript.taczfixes.common.util.GunEnchantments.SEAL_FLARE;
 
     public TaczFixesMod(IEventBus modBus, ModContainer modContainer) {
+        com.ssscript.taczfixes.common.config.ConfigFileMigration.moveAimBlur(
+                net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("taczfixes"));
         for (java.util.Map.Entry<String, net.neoforged.neoforge.common.ModConfigSpec> entry : Config.SPECS.entrySet()) {
             modContainer.registerConfig(ModConfig.Type.COMMON, entry.getValue(),
                     "taczfixes/" + entry.getKey() + ".toml");

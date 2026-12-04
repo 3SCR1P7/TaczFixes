@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.ssscript.taczfixes.common.util.GunLuaHelper;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.animation.statemachine.GunAnimationStateContext;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import org.apache.commons.lang3.tuple.Pair;
 import org.joml.Vector3f;
 import org.luaj.vm2.LuaTable;
+import org.luaj.vm2.LuaValue;
 
 public final class OffhandGunAnimationContext extends GunAnimationStateContext {
     private final ClientOffhandState state;
@@ -70,6 +72,11 @@ public final class OffhandGunAnimationContext extends GunAnimationStateContext {
     public LuaTable getStateMachineParams() {
         LuaTable params = this.display.getStateMachineParam();
         return params == null ? new LuaTable() : params;
+    }
+
+    /** 该状态机绑定的是副手枪械: 双持时为 left, 未双持为 none。 */
+    public LuaValue getDualWieldState() {
+        return GunLuaHelper.dualWieldState(Minecraft.getInstance().player, null, true);
     }
 
     public void popShellFrom(int index) {

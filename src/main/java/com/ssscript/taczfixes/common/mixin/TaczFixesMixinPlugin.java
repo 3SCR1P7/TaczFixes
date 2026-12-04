@@ -54,14 +54,14 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
                 .equals(mixinClassName)) {
             return PROJECTE_PRESENT && GUNSMITHLIB_PRESENT;
         }
-        if ("com.ssscript.taczfixes.common.mixin.MixinEntityKineticBulletCreateCollision".equals(mixinClassName)) {
+        if ("com.ssscript.taczfixes.common.mixin.bullet.MixinEntityKineticBulletCreateCollision".equals(mixinClassName)) {
             return CREATE_PRESENT;
         }
         if (mixinClassName.startsWith("com.ssscript.taczfixes.client.mixin.compat.create.")) {
             return CREATE_PRESENT;
         }
-        if ("com.ssscript.taczfixes.client.mixin.compat.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
-                || "com.ssscript.taczfixes.client.mixin.compat.MixinPlayerAnimatorAdjustment".equals(mixinClassName)) {
+        if ("com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
+                || "com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAdjustment".equals(mixinClassName)) {
             return PLAYER_ANIMATOR_PRESENT;
         }
         if (mixinClassName.contains(".MixinParCool")) {

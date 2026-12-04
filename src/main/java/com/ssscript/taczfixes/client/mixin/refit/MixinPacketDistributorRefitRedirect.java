@@ -6,7 +6,7 @@ import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
-import com.ssscript.taczfixes.common.mixin.MixinClientMessageRefitGunAccessor;
+import com.ssscript.taczfixes.common.mixin.message.MixinClientMessageRefitGunAccessor;
 import com.ssscript.taczfixes.common.network.ClientMessageInstallCustomSlot;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.TaczItemCompat;

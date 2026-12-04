@@ -205,7 +205,7 @@
       // 开火模式id
       // getFireMode()函数同样可以获取到这些开火模式
       "burst2": {
-        // 开火模式类型，可选auto，semi，burst
+        // 开火模式类型，可选auto，semi，burst，brainy。brainy在按下和松开开火键时各开火一次。
         "type": "burst",
         // 如果类型是burst，具体的连发数据。
         // 同tacz的burst_data字段
@@ -231,7 +231,7 @@
         "icon": "tacz:slot/burst2"
       },
       "burst3": {
-        // 开火模式类型，可选auto，semi，burst
+        // 开火模式类型，可选auto，semi，burst，brainy。brainy在按下和松开开火键时各开火一次。
         "type": "burst",
         // 如果类型是burst，具体的连发数据。
         // 同tacz的burst_data字段
@@ -258,6 +258,9 @@
       },
       "auto2": {
         "type": "auto"
+      },
+      "brainy": {
+        "type": "brainy"
       }
     },
     "damage_by_distance": {

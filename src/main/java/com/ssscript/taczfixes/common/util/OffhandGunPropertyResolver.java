@@ -12,7 +12,6 @@ import com.tacz.guns.resource.modifier.custom.RpmModifier;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
@@ -61,12 +60,12 @@ public final class OffhandGunPropertyResolver {
         }
         int roundsPerMinute = gunData.getRoundsPerMinute(fireMode);
         if (cache != null && (modifiedRoundsPerMinute = (Integer) cache.getCache(RpmModifier.ID)) != null) {
-            roundsPerMinute = Mth.clamp(modifiedRoundsPerMinute.intValue(), 1, 1200);
+            roundsPerMinute = Math.max(modifiedRoundsPerMinute.intValue(), 1);
         }
         if (gunData.hasHeatData()) {
             roundsPerMinute = Math.max(1, (int) (roundsPerMinute * gun.lerpRPM(stack)));
         }
-        return 60000 / Math.max(1, roundsPerMinute);
+        return Math.max(60000 / Math.max(1, roundsPerMinute), 1);
     }
 
     public static <T> void applyLuaProperty(LivingEntity shooter, ItemStack stack, IGun gun, ShooterDataHolder dataHolder, AttachmentCacheProperty cache, GunProperty<T> property) {

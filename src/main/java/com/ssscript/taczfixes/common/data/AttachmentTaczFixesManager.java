@@ -9,6 +9,7 @@ import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.resource.pojo.data.attachment.Modifier;
 import com.tacz.guns.resource.modifier.AttachmentPropertyManager;
+import com.tacz.guns.resource.pojo.data.attachment.AttachmentData;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.RecoilMultiplierResolver;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
@@ -494,7 +495,13 @@ public class AttachmentTaczFixesManager {
             hasBullet = true;
         }
         if (!hasFire && !hasExplosion && !hasBullet) {
-            return base;
+            if (base == null) return null;
+            GunTaczFixesData.LightConfig scaledBase = new GunTaczFixesData.LightConfig();
+            scaledBase.fire = scaleFireLight(base.fire, muzzleFlashHiderScale(gunItem));
+            scaledBase.explosion = base.explosion;
+            scaledBase.bullet = base.bullet;
+            return scaledBase.fire == null && scaledBase.explosion == null && scaledBase.bullet == null
+                    ? null : scaledBase;
         }
         GunTaczFixesData.LightConfig result = new GunTaczFixesData.LightConfig();
         result.fire = hasFire ? adjustedLightEntry(base == null ? null : base.fire, fireTime, fireMax, fireMin)
@@ -504,6 +511,7 @@ public class AttachmentTaczFixesManager {
                 : (base == null ? null : base.explosion);
         result.bullet = hasBullet ? adjustedLightEntry(base == null ? null : base.bullet, bulletTime, bulletMax, bulletMin)
                 : (base == null ? null : base.bullet);
+        result.fire = scaleFireLight(result.fire, muzzleFlashHiderScale(gunItem));
         if (result.fire == null && result.explosion == null && result.bullet == null) {
             return null;
         }
@@ -520,7 +528,7 @@ public class AttachmentTaczFixesManager {
             return false;
         }
         AttachmentTaczFixesData data = resolveData(id);
-        return data == null || data.light == null;
+        return (data == null || data.light == null) && isSuppressor(gunItem, gun, id);
     }
 
     private static ResourceLocation muzzleId(ItemStack stack, IGun gun) {
@@ -532,15 +540,40 @@ public class AttachmentTaczFixesManager {
     }
 
     private static boolean isSuppressor(ItemStack stack, IGun gun, @Nullable ResourceLocation id) {
-        if (id == null) return false;
-        var attachment = TimelessAPI.getCommonGunIndex(gun.getGunId(stack))
-                .map(index -> index.getGunData().getExclusiveAttachments().get(id))
-                .orElseGet(() -> TimelessAPI.getCommonAttachmentIndex(id).map(index -> index.getData()).orElse(null));
+        AttachmentData attachment = muzzleData(stack, gun, id);
         if (attachment == null) return false;
         var silence = attachment.getModifier().get(com.tacz.guns.resource.modifier.custom.SilenceModifier.ID);
-        return attachment.getFlashHider() < 1.0F
+        return (attachment.hasFlashHider() && attachment.getFlashHider() < 1.0F)
                 || silence != null && silence.getValue() instanceof it.unimi.dsi.fastutil.Pair<?, ?> pair
                 && Boolean.TRUE.equals(pair.right());
+    }
+
+    private static float muzzleFlashHiderScale(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return 1.0F;
+        AttachmentData data = muzzleData(stack, gun, muzzleId(stack, gun));
+        return data != null && data.hasFlashHider() ? data.getFlashHider() : 1.0F;
+    }
+
+    @Nullable
+    private static AttachmentData muzzleData(ItemStack stack, IGun gun, @Nullable ResourceLocation id) {
+        if (id == null) return null;
+        return TimelessAPI.getCommonGunIndex(gun.getGunId(stack))
+                .map(index -> index.getGunData().getExclusiveAttachments().get(id))
+                .orElseGet(() -> TimelessAPI.getCommonAttachmentIndex(id).map(index -> index.getData()).orElse(null));
+    }
+
+    @Nullable
+    private static GunTaczFixesData.LightEntry scaleFireLight(@Nullable GunTaczFixesData.LightEntry base, float scale) {
+        if (base == null || !Float.isFinite(scale) || scale >= 1.0F) return base;
+        int levelMax = Math.max(0, Math.round((base.level_max == null ? 15 : base.level_max) * Math.max(0.0F, scale)));
+        int levelMin = Math.max(0, Math.round((base.level_min == null ? 0 : base.level_min) * Math.max(0.0F, scale)));
+        GunTaczFixesData.LightEntry result = new GunTaczFixesData.LightEntry();
+        result.time = base.time;
+        result.level_max = levelMax;
+        result.level_min = Math.min(levelMax, levelMin);
+        result.color = base.color;
+        return result;
     }
 
     private static int valueOrZero(@Nullable Integer value) {

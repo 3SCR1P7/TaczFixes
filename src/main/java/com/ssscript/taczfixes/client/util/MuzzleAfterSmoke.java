@@ -15,17 +15,9 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
-import com.tacz.guns.api.DefaultAssets;
-import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
-import com.tacz.guns.api.item.attachment.AttachmentType;
-import com.tacz.guns.api.modifier.JsonProperty;
 import com.tacz.guns.config.client.RenderConfig;
-import com.tacz.guns.resource.index.CommonAttachmentIndex;
-import com.tacz.guns.resource.modifier.custom.SilenceModifier;
-import com.tacz.guns.resource.pojo.data.attachment.AttachmentData;
 import com.tacz.guns.util.time.GunTime;
-import it.unimi.dsi.fastutil.Pair;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -76,12 +68,6 @@ public final class MuzzleAfterSmoke {
         ResourceLocation gunId = gun.getGunId(stack);
         long now = GunTime.nowMillis();
         Trail trail = getTrail(shooter, hand, now);
-        if (suppressesAfterSmoke(stack, gun)) {
-            if (trail != null) {
-                trail.active = false;
-            }
-            return;
-        }
         if (trail == null || !trail.gunId.equals(gunId)) {
             if (trail != null) {
                 trail.active = false;
@@ -202,24 +188,6 @@ public final class MuzzleAfterSmoke {
         return trail;
     }
 
-    private static boolean suppressesAfterSmoke(ItemStack stack, IGun gun) {
-        ResourceLocation installed = gun.getAttachmentId(stack, AttachmentType.MUZZLE);
-        ResourceLocation id = installed == null || DefaultAssets.isEmptyAttachmentId(installed)
-                ? gun.getBuiltInAttachmentId(stack, AttachmentType.MUZZLE) : installed;
-        if (id == null || DefaultAssets.isEmptyAttachmentId(id)) {
-            return false;
-        }
-        AttachmentData data = TimelessAPI.getCommonGunIndex(gun.getGunId(stack))
-                .map(index -> index.getGunData().getExclusiveAttachments().get(id))
-                .orElseGet(() -> TimelessAPI.getCommonAttachmentIndex(id).map(CommonAttachmentIndex::getData).orElse(null));
-        if (data == null) {
-            return false;
-        }
-        JsonProperty<?> silence = data.getModifier().get(SilenceModifier.ID);
-        return data.getFlashHider() <= 0.0F || data.getSmokeHider() <= 0.0F
-                || silence != null && silence.getValue() instanceof Pair<?, ?> pair && Boolean.TRUE.equals(pair.right());
-    }
-
     private static boolean isEnabled() {
         return Config.MUZZLE_AFTER_SMOKE.get() && RenderConfig.RENDER_MUZZLE_SMOKE.get();
     }
@@ -327,7 +295,7 @@ public final class MuzzleAfterSmoke {
                 return List.of();
             }
             IGun gun = IGun.getIGunOrNull(stack);
-            if (gun == null || suppressesAfterSmoke(stack, gun)) {
+            if (gun == null) {
                 active = false;
                 return List.of();
             }

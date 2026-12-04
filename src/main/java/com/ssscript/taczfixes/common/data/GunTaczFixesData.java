@@ -308,6 +308,7 @@ public class GunTaczFixesData {
 
     /** 自定义开火模式。</summary> */
     public static class CustomFireModeConfig {
+        /** 可选 auto、semi、burst、brainy。brainy 在按下和松开开火键时各射击一次。 */
         public String type;
         public BurstConfig burst_data;
         public Map<String, Double> adjust;

@@ -59,7 +59,7 @@ tacz/<枪包>/
 | `dual_wield` | 双持：启用、后坐力/散布倍率、准星聚焦倍率、左右手位置偏移、换弹/移动动画模式、左右手臂定位组 |
 | `jump_inaccuracy` | 滞空散布倍率与涨落速度 |
 | `bullet_ricochet` | 跳弹：角度区间、概率区间、可跳弹方块 tag、伤害倍率、反射角比例、是否含上下表面 |
-| `fire_mode` | 自定义开火模式（id → `type` + `burst_data` + `adjust` + `icon`）；`getFireMode()` 可见 |
+| `fire_mode` | 自定义开火模式（id → `type` + `burst_data` + `adjust` + `icon`）；`type` 支持 `auto`、`semi`、`burst`、`brainy`，其中 `brainy` 在按下和松开开火键时各射击一次 |
 | `damage_by_distance` | 优势射程与距离伤害函数（Lua 表达式，`x` = 飞行距离 - 有效射程，`y` = 伤害倍率） |
 | `allow_animation_zoom` | 加速拉栓/换弹时是否同步加速动画播放 |
 | `bullet_in_barrel` | 换弹额外装填发数：额外装填 `min(换弹前弹药, 值)`；负数减少。仅 `MAGAZINE` 弹匣换弹逐发扣背包，`FUEL` 不额外扣 |

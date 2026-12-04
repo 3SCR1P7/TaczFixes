@@ -12,6 +12,7 @@ import com.tacz.guns.client.animation.statemachine.ItemAnimationStateContext;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.ssscript.taczfixes.client.handler.SteplessZoomHandler;
 import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.common.util.GunLuaHelper;
 import com.ssscript.taczfixes.common.util.ItemNbt;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -19,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import org.luaj.vm2.LuaTable;
+import org.luaj.vm2.LuaValue;
 
 /**
  * 配件动画状态机上下文。
@@ -47,6 +49,8 @@ public class AttachmentAnimationStateContext extends ItemAnimationStateContext {
     private ItemStack attachmentItem = ItemStack.EMPTY;
     private ItemStack gunItem = ItemStack.EMPTY;
     private boolean firstPerson;
+    /** 该实例绑定的枪械是否在副手（双持时区分左右，不影响 equals 键）。 */
+    private boolean offhand;
 
     public AttachmentAnimationStateContext(ResourceLocation attachmentId, LuaTable stateMachineParams) {
         this.attachmentId = attachmentId;
@@ -57,9 +61,20 @@ public class AttachmentAnimationStateContext extends ItemAnimationStateContext {
      * 状态机脚本不要调用此方法。每次渲染前由本模组写入当前渲染的配件/枪械。
      */
     public void setRenderData(ItemStack attachmentItem, ItemStack gunItem, boolean firstPerson, float partialTicks) {
+        setRenderData(attachmentItem, gunItem, firstPerson, false, partialTicks);
+    }
+
+    /**
+     * 状态机脚本不要调用此方法。每次渲染前由本模组写入当前渲染的配件/枪械。
+     *
+     * @param offhand 该枪械是否在副手（双持时区分左右）
+     */
+    public void setRenderData(ItemStack attachmentItem, ItemStack gunItem, boolean firstPerson, boolean offhand,
+                              float partialTicks) {
         this.attachmentItem = attachmentItem == null ? ItemStack.EMPTY : attachmentItem;
         this.gunItem = gunItem == null ? ItemStack.EMPTY : gunItem;
         this.firstPerson = firstPerson;
+        this.offhand = offhand;
         setPartialTicks(partialTicks);
         gunContext.setPartialTicks(partialTicks);
         gunContext.setCurrentGunItem(this.gunItem);
@@ -153,6 +168,83 @@ public class AttachmentAnimationStateContext extends ItemAnimationStateContext {
             return true;
         }
         return isCrawl();
+    }
+
+    // ---------------- 与逻辑机同名的公共查询(状态机脚本里同样可调) ----------------
+
+    /** 主手枪械 id（不是枪械返回 {@code tacz:empty}）。 */
+    public String getMainhandGun() {
+        return GunLuaHelper.handGunId(getShooter(), true);
+    }
+
+    /** 副手枪械 id（不是枪械返回 {@code tacz:empty}）。 */
+    public String getOffhandGun() {
+        return GunLuaHelper.handGunId(getShooter(), false);
+    }
+
+    /** 当前枪械经验等级。 */
+    public int getLevel() {
+        return GunLuaHelper.level(this.gunItem);
+    }
+
+    /** 当前枪械经验值。 */
+    public int getExp() {
+        return GunLuaHelper.exp(this.gunItem);
+    }
+
+    /** 当前枪械耐久。 */
+    public int getDurability() {
+        return GunLuaHelper.durability(this.gunItem);
+    }
+
+    /** 当前枪械耐久上限。 */
+    public int getDurabilityMax() {
+        return GunLuaHelper.durabilityMax(this.gunItem);
+    }
+
+    /** 当前枪械电量（FE）。 */
+    public int getChargePower() {
+        return GunLuaHelper.chargePower(this.gunItem);
+    }
+
+    /** 当前枪械电量上限（FE）。 */
+    public int getChargePowerMax() {
+        return GunLuaHelper.chargePowerMax(this.gunItem);
+    }
+
+    /** 当前枪械附魔列表 {{id, level}, ...}。 */
+    public LuaValue getEnchantments() {
+        return GunLuaHelper.enchantments(this.gunItem);
+    }
+
+    /** 玩家面向 {偏航, 俯仰}。 */
+    public LuaValue getPlayerFacing() {
+        return GunLuaHelper.facing(getShooter());
+    }
+
+    /** 玩家视线指向的方块坐标 {X, Y, Z}。 */
+    public LuaValue getPlayerTarget() {
+        return GunLuaHelper.target(getShooter());
+    }
+
+    /** 玩家坐标 {X, Y, Z}。 */
+    public LuaValue getPlayerPosition() {
+        return GunLuaHelper.position(getShooter());
+    }
+
+    /** 玩家当前按下的按键列表。 */
+    public LuaValue getInput() {
+        return GunLuaHelper.input(getShooter());
+    }
+
+    /** 双持状态："right" / "left" / "none"。 */
+    public LuaValue getDualWieldState() {
+        return GunLuaHelper.dualWieldState(getShooter(), this.gunItem, this.offhand);
+    }
+
+    /** 当前枪械某个自定义槽位上的配件 id（没有返回 {@code tacz:empty}）。 */
+    public String tfGetCustomAttachment(String slotId) {
+        return GunLuaHelper.customAttachment(this.gunItem, slotId);
     }
 
     // ---------------- 以下全部复用 TaCZ GunAnimationStateContext 的实现 ----------------
