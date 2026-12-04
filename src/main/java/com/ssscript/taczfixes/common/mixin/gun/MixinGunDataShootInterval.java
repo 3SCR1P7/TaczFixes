@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 射速附魔统一在 GunData#getShootInterval 的 rpm 源头乘因子。
@@ -39,12 +39,12 @@ public abstract class MixinGunDataShootInterval {
             + "Lcom/tacz/guns/api/item/gun/FireMode;Lnet/minecraft/world/item/ItemStack;)J";
 
     @Inject(method = METHOD, at = @At("HEAD"), remap = false)
-    private void taczfixes$enterShootInterval(CallbackInfo ci) {
+    private void taczfixes$enterShootInterval(CallbackInfoReturnable<Long> cir) {
         ShootIntervalClampScope.enter();
     }
 
     @Inject(method = METHOD, at = @At("RETURN"), remap = false)
-    private void taczfixes$exitShootInterval(CallbackInfo ci) {
+    private void taczfixes$exitShootInterval(CallbackInfoReturnable<Long> cir) {
         ShootIntervalClampScope.exit();
     }
 
