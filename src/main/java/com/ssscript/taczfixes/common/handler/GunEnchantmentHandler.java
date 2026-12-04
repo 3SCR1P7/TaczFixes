@@ -1152,7 +1152,7 @@ public class GunEnchantmentHandler {
             } catch (Throwable ignored) {
                 // 记录失败不影响击杀本身。
             }
-            ((com.ssscript.taczfixes.common.mixin.LivingEntityDieInvoker) target).taczfixes$die(source);
+            ((com.ssscript.taczfixes.common.mixin.entity.MixinEntityDieInvoker) target).taczfixes$die(source);
         }
     }
 

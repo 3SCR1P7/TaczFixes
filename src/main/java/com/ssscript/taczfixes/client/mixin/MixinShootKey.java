@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.client.util.HighRateAutoFire;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.common.data.CustomFireModeManager;
 import com.tacz.guns.client.input.ShootKey;
@@ -28,13 +29,17 @@ public class MixinShootKey {
         CustomFireModeManager.activateFor(mc.player.getMainHandItem());
     }
 
-    @Inject(method = "autoShoot", at = @At("HEAD"), remap = false)
+    @Inject(method = "autoShoot", at = @At("HEAD"), cancellable = true, remap = false)
     private static void taczfixes$activateTick(TickEvent.ClientTickEvent event, CallbackInfo ci) {
         activateForMainHand();
+        if (event.phase == TickEvent.Phase.END && HighRateAutoFire.onClientTick()) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "shootControllerTick", at = @At("HEAD"), remap = false)
     private static void taczfixes$activateController(boolean shoot, CallbackInfoReturnable<Boolean> cir) {
+        HighRateAutoFire.setControllerShootDown(shoot);
         activateForMainHand();
     }
 

@@ -520,8 +520,6 @@
     "config.taczfixes.ui.noise_threshold_hint": "This effect cannot trigger if the threshold is at or above the noise cap.",
     "config.taczfixes.ui.noise_zero_hint": "Set to 0 to disable firing noise buildup.",
     "config.taczfixes.ui.sound_proofing_hint": "Sets low-pass strength at full soundproofing. Set to 0 to disable the soundproofing filter.",
-    "config.taczfixes.ui.reset_group": "Reset group to defaults",
-    "config.taczfixes.ui.reset_description": "Restore defaults for this group. Save to apply the changes.",
     "config.taczfixes.ui.reset": "Reset",
     "config.taczfixes.ui.cancel": "Cancel",
     "config.taczfixes.ui.milliseconds": "ms",

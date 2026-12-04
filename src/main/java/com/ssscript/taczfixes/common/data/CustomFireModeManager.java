@@ -64,25 +64,28 @@ public class CustomFireModeManager {
         ACTIVE.remove();
     }
 
-    /** 规范化激活: 手持枪 NBT 含自定义模式 id 时按 id 激活, 否则清空。 */
-    public static void activateFor(ItemStack stack) {
+    public static GunTaczFixesData.CustomFireModeConfig modeFor(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
-            resetActive();
-            return;
+            return null;
         }
         CompoundTag tag = stack.getTag();
         String id = tag == null ? null : tag.getString("TaczFixesCustomFireMode");
         if (id == null || id.isEmpty()) {
-            resetActive();
-            return;
+            return null;
         }
         IGun gun = IGun.getIGunOrNull(stack);
         ResourceLocation gunId = gun == null ? null : gun.getGunId(stack);
         ResourceLocation dataId = gunId == null ? null : TaczFixesDataManager.resolveDataId(gunId);
-        if (dataId == null) {
+        return dataId == null ? null : mode(dataId, id);
+    }
+
+    /** 规范化激活: 手持枪 NBT 含自定义模式 id 时按 id 激活, 否则清空。 */
+    public static void activateFor(ItemStack stack) {
+        GunTaczFixesData.CustomFireModeConfig mode = modeFor(stack);
+        if (mode == null) {
             resetActive();
             return;
         }
-        setActive(mode(dataId, id));
+        setActive(mode);
     }
 }

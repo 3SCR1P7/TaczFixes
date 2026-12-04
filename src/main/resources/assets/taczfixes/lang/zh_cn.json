@@ -522,8 +522,6 @@
     "config.taczfixes.ui.noise_threshold_hint": "阈值达到或超过噪音上限时，此效果无法触发。",
     "config.taczfixes.ui.noise_zero_hint": "设为 0 可关闭开火噪音累积。",
     "config.taczfixes.ui.sound_proofing_hint": "控制满隔音时的低通滤波强度。设为 0 可关闭隔音造成的滤波。",
-    "config.taczfixes.ui.reset_group": "将本组恢复为默认值",
-    "config.taczfixes.ui.reset_description": "恢复这一组的默认值。选择保存后生效。",
     "config.taczfixes.ui.reset": "恢复",
     "config.taczfixes.ui.cancel": "取消",
     "config.taczfixes.ui.milliseconds": "毫秒",

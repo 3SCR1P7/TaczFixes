@@ -57,14 +57,14 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
             return GD656PEEK_PRESENT;
         }
         // 客户端 peek 兼容 mixin 直接 @Mixin(gd656peek 的 PeekHandler), 同样要按模组存在与否过滤。
-        if ("com.ssscript.taczfixes.client.mixin.compat.MixinPeekHandler".equals(mixinClassName)) {
+        if ("com.ssscript.taczfixes.client.mixin.compat.peek.MixinPeekHandler".equals(mixinClassName)) {
             return GD656PEEK_PRESENT;
         }
         // Arcana 兼容 mixin 依赖 group.taczexpands.*, 未安装时直接跳过。
         if (mixinClassName.contains(".MixinArcana")) {
             return ARCANA_PRESENT;
         }
-        if ("com.ssscript.taczfixes.common.mixin.MixinEntityKineticBulletCreateCollision".equals(mixinClassName)) {
+        if ("com.ssscript.taczfixes.common.mixin.bullet.MixinEntityKineticBulletCreateCollision".equals(mixinClassName)) {
             return CREATE_PRESENT;
         }
         if (mixinClassName.startsWith("com.ssscript.taczfixes.client.mixin.compat.create.")) {
@@ -93,8 +93,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".MixinEmbeddium")) {
             return EMBEDDIUM_PRESENT;
         }
-        if ("com.ssscript.taczfixes.client.mixin.compat.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
-                || "com.ssscript.taczfixes.client.mixin.compat.MixinPlayerAnimatorAdjustment".equals(mixinClassName)) {
+        if ("com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
+                || "com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAdjustment".equals(mixinClassName)) {
             return PLAYER_ANIMATOR_PRESENT;
         }
         return true;

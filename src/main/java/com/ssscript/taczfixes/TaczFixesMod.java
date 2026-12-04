@@ -133,6 +133,8 @@ public class TaczFixesMod {
 
     @SuppressWarnings("removal")
     public TaczFixesMod() {
+        com.ssscript.taczfixes.common.config.ConfigFileMigration.moveAimBlur(
+                net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("taczfixes"));
         for (java.util.Map.Entry<String, net.minecraftforge.common.ForgeConfigSpec> entry : Config.SPECS.entrySet()) {
             ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, entry.getValue(),
                     "taczfixes/" + entry.getKey() + ".toml");

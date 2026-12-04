@@ -1745,7 +1745,7 @@ public class Config {
 
         BUILDER = new ForgeConfigSpec.Builder();
         MUZZLE_AFTER_SMOKE = BUILDER
-                .comment("是否渲染停火后的枪口余烟。需同时开启 TaCZ 的枪口烟雾。默认值：true")
+                .comment("是否渲染停火后的枪口余烟。需同时开启 TaCZ 的枪口烟雾。消音器与消焰器不影响本效果。默认值：true")
                 .define("muzzle_after_smoke", true);
         MOVEMENT_ROLL_MAX_ANGLE = BUILDER
                 .comment("左右移动时枪械桶滚的最大角度。默认值：15.0")
@@ -1837,23 +1837,16 @@ public class Config {
         GUN_ENCHANT_GLINT_STRENGTH = BUILDER
                 .comment("附魔光效强度。默认值：1.0")
                 .defineInRange("enchantment_glint_strength", 1.0, 0.0, 2.0);
+        BUILDER.push("aim_blur");
+        AIM_BLUR_ENABLED = BUILDER.comment("是否启用开镜景深。默认值：false").define("enabled", false);
+        AIM_BLUR_RANGE = BUILDER.comment("景深光圈倍率。默认值：1.0").defineInRange("range", 1.0, 0.0, 2.0);
+        AIM_BLUR_STRENGTH = BUILDER.comment("景深强度（最大模糊半径）。默认值：2.0").defineInRange("strength", 2.0, 0.0, 20.0);
+        AIM_BLUR_FOCUS_TRANSITION = BUILDER.comment("焦点过渡平滑时间（秒）。设为 0 可关闭平滑。默认值：0.1")
+                .defineInRange("focus_transition", 0.1, 0.0, 2.0);
+        BUILDER.pop();
         SPECS.put("visual_effect", BUILDER.build());
 
         BUILDER = new ForgeConfigSpec.Builder();
-        BUILDER.push("aim_blur");
-        AIM_BLUR_ENABLED = BUILDER
-                .comment("是否启用开镜景深。默认值：false")
-                .define("enabled", false);
-        AIM_BLUR_RANGE = BUILDER
-                .comment("景深光圈倍率。默认值：1.0")
-                .defineInRange("range", 1.0, 0.0, 2.0);
-        AIM_BLUR_STRENGTH = BUILDER
-                .comment("景深强度（最大模糊半径）。默认值：2.0")
-                .defineInRange("strength", 2.0, 0.0, 20.0);
-        AIM_BLUR_FOCUS_TRANSITION = BUILDER
-                .comment("焦点过渡平滑时间（秒）。设为 0 可关闭平滑。默认值：0.1")
-                .defineInRange("focus_transition", 0.1, 0.0, 2.0);
-        BUILDER.pop();
         BUILDER.push("suppression");
         SUPPRESSION_ENABLED = BUILDER
                 .comment("是否启用压制效果（子弹从身边飞过时的屏幕边缘模糊与色散）。默认值：true")

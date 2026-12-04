@@ -6,7 +6,6 @@ import com.ssscript.taczfixes.common.util.CompatStatus;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.components.Button;
 import me.shedaniel.clothconfig2.gui.entries.BooleanListEntry;
 import me.shedaniel.clothconfig2.gui.entries.IntegerSliderEntry;
@@ -16,6 +15,7 @@ import me.shedaniel.clothconfig2.api.AbstractConfigListEntry;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
+import me.shedaniel.clothconfig2.api.Requirement;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -36,6 +36,7 @@ public class ConfigScreen {
     private static final String GUN_SPELL_MOD_NAME = "Iron's Spells 'n Spellbooks";
 
     private final Map<ForgeConfigSpec.ConfigValue<?>, AbstractConfigListEntry<?>> fields = new IdentityHashMap<>();
+    private final Map<AbstractConfigListEntry<?>, Requirement> resetRequirements = new IdentityHashMap<>();
     private final Set<ForgeConfigSpec.ConfigValue<?>> missingDependencies = new HashSet<>();
     private final List<ConfigChange<?>> pending = new ArrayList<>();
     private Screen screen;
@@ -107,7 +108,6 @@ public class ConfigScreen {
             bool_(e, entry, "visual_effect.bloom_wide", Config.PBR_BLOOM_WIDE);
             dbl_(e, entry, "visual_effect.bloom_wide_strength", Config.PBR_BLOOM_WIDE_STRENGTH);
             intSlider_(e, entry, "visual_effect.bloom_update_interval", Config.PBR_BLOOM_UPDATE_INTERVAL, 1, 8);
-            e.add(resetAction(e));
         });
         sub(cat, entry, "gun_movement", e -> {
             dbl_(e, entry, "visual_effect.max_movement_roll_angle", Config.MOVEMENT_ROLL_MAX_ANGLE);
@@ -343,8 +343,8 @@ public class ConfigScreen {
 
     private void buildGunSpell(ConfigCategory cat, ConfigEntryBuilder entry) {
         String version = CompatStatus.installedVersion(GUN_SPELL_MOD_ID);
-        var title = cat("gun_spell").copy().append(" · ").append(GUN_SPELL_MOD_NAME);
-        appendModStatus(title, version != null);
+        // 下拉菜单标题保持与其它分组一致(只显示“枪械法术”); 模组安装状态放在悬停提示里。
+        var title = cat("gun_spell");
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         bool_(entries, entry, "gun_spell.enabled", Config.GUN_SPELL_ENABLED);
         int_(entries, entry, "gun_spell.count", Config.GUN_SPELL_COUNT);
@@ -718,14 +718,16 @@ public class ConfigScreen {
     private void sub(ConfigCategory cat, ConfigEntryBuilder entry, String slug, boolean expanded, EntryAdder adder) {
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         adder.add(entries);
-        cat.addEntry(entry.startSubCategory(cat(slug), entries).setExpanded(expanded).build());
+        cat.addEntry(new ResettableSubCategoryEntry(cat(slug), entries, expanded,
+                () -> hasResettableChanges(entries), () -> reset(entries)));
     }
 
     private void sub(List<AbstractConfigListEntry> target, ConfigEntryBuilder entry, String slug,
                             EntryAdder adder) {
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         adder.add(entries);
-        target.add(entry.startSubCategory(cat(slug), entries).build());
+        target.add(new ResettableSubCategoryEntry(cat(slug), entries, false,
+                () -> hasResettableChanges(entries), () -> reset(entries)));
     }
 
     private void bool_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ForgeConfigSpec.BooleanValue value) {
@@ -861,7 +863,9 @@ public class ConfigScreen {
             missingDependencies.add(value);
         }
         String prerequisite = prerequisite(slug);
-        field.setRequirement(() -> modAvailable && !ConfigSync.isServerControlled(value) && enabled(prerequisite));
+        Requirement requirement = () -> modAvailable && !ConfigSync.isServerControlled(value) && enabled(prerequisite);
+        field.setRequirement(requirement);
+        resetRequirements.put(field, requirement);
         field.setEditable(modAvailable && !ConfigSync.isServerControlled(value));
         if (spec != null) {
             field.setErrorSupplier(() -> {
@@ -1005,38 +1009,56 @@ public class ConfigScreen {
                 ? value.get() : (T) field.getValue();
     }
 
-    private ConfigActionEntry resetAction(List<AbstractConfigListEntry> entries) {
-        List<AbstractConfigListEntry> group = List.copyOf(entries);
-        return new ConfigActionEntry(ui("reset_group"), ui("reset"), screen -> {
-            Minecraft minecraft = Minecraft.getInstance();
-            minecraft.setScreen(new ConfirmScreen(accepted -> {
-                if (accepted) {
-                    reset(group);
-                }
-                minecraft.setScreen(screen);
-            }, ui("reset_group"), ui("reset_description"), ui("reset"), ui("cancel")));
-        });
-    }
-
     private void reset(List<AbstractConfigListEntry> entries) {
         for (AbstractConfigListEntry<?> field : entries) {
             if (field instanceof me.shedaniel.clothconfig2.gui.entries.SubCategoryListEntry group) {
                 reset(group.getValue());
-            } else if (fields.entrySet().stream().anyMatch(item -> item.getValue() == field
-                    && !ConfigSync.isServerControlled(item.getKey()))) {
-                field.getDefaultValue().ifPresent(value -> setDraft(field, value));
+            } else if (hasResettableField(field)) {
+                field.getDefaultValue().ifPresent(value -> resetField(field, value));
             }
         }
     }
 
-    private void setDraft(AbstractConfigListEntry<?> field, Object value) {
-        if (field instanceof TextFieldListEntry<?> number) {
-            number.setValue(value.toString());
-        } else if (field instanceof IntegerSliderEntry slider && value instanceof Integer number) {
+    private boolean hasResettableChanges(List<AbstractConfigListEntry> entries) {
+        for (AbstractConfigListEntry<?> field : entries) {
+            if (field instanceof me.shedaniel.clothconfig2.gui.entries.SubCategoryListEntry group) {
+                if (hasResettableChanges(group.getValue())) {
+                    return true;
+                }
+            } else if (hasResettableField(field)
+                    && !Objects.equals(field.getValue(), field.getDefaultValue().orElse(null))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasResettableField(AbstractConfigListEntry<?> field) {
+        Requirement requirement = resetRequirements.get(field);
+        return requirement != null && requirement.check() && field.getDefaultValue().isPresent()
+                && fields.entrySet().stream().anyMatch(item -> item.getValue() == field
+                        && !ConfigSync.isServerControlled(item.getKey())
+                        && !missingDependencies.contains(item.getKey()));
+    }
+
+    private void resetField(AbstractConfigListEntry<?> field, Object defaultValue) {
+        if (field.getValue().equals(defaultValue)) {
+            return;
+        }
+        String resetLabel = Component.translatable("text.cloth-config.reset_value").getString();
+        Optional<Button> resetButton = field.children().stream()
+                .filter(Button.class::isInstance)
+                .map(Button.class::cast)
+                .filter(button -> button.getMessage().getString().equals(resetLabel))
+                .findFirst();
+        if (resetButton.isPresent()) {
+            resetButton.get().onPress();
+            return;
+        }
+        if (field instanceof TextFieldListEntry<?> textField) {
+            textField.setValue(defaultValue.toString());
+        } else if (field instanceof IntegerSliderEntry slider && defaultValue instanceof Integer number) {
             slider.setValue(number);
-        } else if (field instanceof BooleanListEntry toggle && !value.equals(toggle.getValue())) {
-            // Cloth exposes the toggle button as the first child and the reset button as the second.
-            ((Button) toggle.children().get(0)).onPress();
         }
     }
 

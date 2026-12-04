@@ -74,7 +74,7 @@ public final class AttachmentAnimationInstance {
             AttachmentAnimationStateContext context =
                     new AttachmentAnimationStateContext(def.displayId(), def.createParamTable());
             stateMachine.setContext(context);
-            context.setRenderData(attachmentItem, gunItem, key.firstPerson(), 0f);
+            context.setRenderData(attachmentItem, gunItem, key.firstPerson(), key.offhand(), 0f);
             stateMachine.initialize();
             return new AttachmentAnimationInstance(key, def, model, stateMachine, context);
         } catch (Throwable throwable) {
@@ -89,7 +89,7 @@ public final class AttachmentAnimationInstance {
             return;
         }
         this.attachmentItem = attachmentItem == null ? ItemStack.EMPTY : attachmentItem;
-        context.setRenderData(attachmentItem, gunItem, firstPerson, partialTicks);
+        context.setRenderData(attachmentItem, gunItem, firstPerson, this.key.offhand(), partialTicks);
         try {
             if (stateMachine.isInitialized()) {
                 stateMachine.update();
