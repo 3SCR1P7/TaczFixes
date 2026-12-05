@@ -1724,11 +1724,11 @@ public class Config {
                 .comment("是否启用枪管与枪口配件的发热、发红和反射热扰动（需要开启 PBR 反光）。默认值：true")
                 .define("gun_barrel_heat", true);
         GUN_BARREL_HEAT_PER_SHOT = BUILDER
-                .comment("默认每发开火增加的枪管热量。默认值：40")
-                .defineInRange("gun_barrel_heat_per_shot", 40, 0, Integer.MAX_VALUE);
+                .comment("默认每发开火增加的枪管热量。默认值：20")
+                .defineInRange("gun_barrel_heat_per_shot", 20, 0, Integer.MAX_VALUE);
         GUN_BARREL_HEAT_DECAY_PER_TICK = BUILDER
-                .comment("判定停火后每刻减少的默认枪管热量。默认值：25")
-                .defineInRange("gun_barrel_heat_decay_per_tick", 25, 0, Integer.MAX_VALUE);
+                .comment("判定停火后每刻减少的默认枪管热量。默认值：20")
+                .defineInRange("gun_barrel_heat_decay_per_tick", 20, 0, Integer.MAX_VALUE);
         MUZZLE_AFTER_SMOKE = BUILDER
                 .comment("是否渲染停火后的枪口余烟。需同时开启 TaCZ 的枪口烟雾。消音器与消焰器不影响本效果。默认值：true")
                 .define("muzzle_after_smoke", true);
