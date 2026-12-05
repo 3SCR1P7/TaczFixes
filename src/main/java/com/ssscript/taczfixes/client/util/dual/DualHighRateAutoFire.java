@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.util.dual;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.common.data.CustomFireModeManager;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
+import com.ssscript.taczfixes.common.util.ShootIntervalClampScope;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
@@ -146,7 +147,15 @@ public final class DualHighRateAutoFire {
             double intervalMillis = burstData.getMinInterval() * 1000.0D;
             return Double.isFinite(intervalMillis) ? Math.max(1L, Math.round(intervalMillis)) : -1L;
         }
-        return gunData.getShootInterval(player, fireMode, stack);
+        // 射速上限解除依赖 ShootIntervalClampScope: 双持主手在两把枪的毫秒补射线程/嵌套调用里,
+        // 射速计算可能没有外层作用域, 其它模组(如 Arcana)在 getShootInterval 内对 RPM 的
+        // 1200 上限钳制就会重新生效。这里显式包一层, 保证整段开火路径内钳制都处于解除状态。
+        ShootIntervalClampScope.enter();
+        try {
+            return gunData.getShootInterval(player, fireMode, stack);
+        } finally {
+            ShootIntervalClampScope.exit();
+        }
     }
 
     private static boolean isContinuousFireMode(FireMode fireMode, GunData gunData) {
@@ -187,7 +196,14 @@ public final class DualHighRateAutoFire {
         CustomFireModeManager.activateFor(current.stack);
         try {
             if (current.hand == InteractionHand.MAIN_HAND) {
-                ShootResult result = IClientPlayerGunOperator.fromLocalPlayer(player).shoot();
+                // 同上: 开火内部的冷却/射速计算也要覆盖在钳制解除作用域内。
+                ShootIntervalClampScope.enter();
+                ShootResult result;
+                try {
+                    result = IClientPlayerGunOperator.fromLocalPlayer(player).shoot();
+                } finally {
+                    ShootIntervalClampScope.exit();
+                }
                 if (result == ShootResult.SUCCESS) {
                     // 调度线程只做线程安全的状态记录; 动画由 TaCZ 的 doShoot 在主线程触发。
                     DualWieldClient.applyMainHandShotEffects();

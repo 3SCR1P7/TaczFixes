@@ -455,7 +455,7 @@
     "config.taczfixes.entry.visual_effect.bloom_wide": "宽泛光层",
     "config.taczfixes.entry.visual_effect.bloom_update_interval": "泛光更新间隔（帧）",
     "config.taczfixes.entry.visual_effect.bloom_wide_strength": "宽泛光强度",
-    "config.taczfixes.entry.visual_effect.fallback_material": "无 PBR 贴图时的兜底材质",
+    "config.taczfixes.entry.visual_effect.fallback_material": "无 PBR 默认材质",
     "config.taczfixes.entry.visual_effect.default_roughness": "默认粗糙度",
     "config.taczfixes.entry.visual_effect.default_metal": "默认金属度",
     "config.taczfixes.entry.visual_effect.default_reflection": "默认反光强度",
