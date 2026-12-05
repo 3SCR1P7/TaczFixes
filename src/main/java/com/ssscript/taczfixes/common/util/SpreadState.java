@@ -11,8 +11,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * 连发扩散累积状态(服务端命中的散布坡道)。
+ *
+ * <p>双持时主手与副手各有一份状态: 否则同型号两把枪会共用一个 stack, 副手连射会把主手
+ * 的扩散惩罚一起抬高(反之亦然)。手维度由开火上下文判定。</p>
+ */
 public class SpreadState {
-    private static final Map<UUID, Map<ResourceLocation, Entry>> STATES = new ConcurrentHashMap<>();
+    private record Key(UUID playerId, boolean offhand) {
+    }
+
+    private static final Map<Key, Map<ResourceLocation, Entry>> STATES = new ConcurrentHashMap<>();
 
     private static class Entry {
         final WeakReference<LivingEntity> shooter;
@@ -25,25 +34,28 @@ public class SpreadState {
         }
     }
 
-    public static void onShot(LivingEntity shooter, ResourceLocation gunId, InaccuracyParams params) {
+    private SpreadState() {
+    }
+
+    public static void onShot(LivingEntity shooter, boolean offhand, ResourceLocation gunId, InaccuracyParams params) {
         if (shooter == null || gunId == null || params == null) return;
-        Entry entry = STATES.computeIfAbsent(shooter.getUUID(), k -> new ConcurrentHashMap<>())
+        Entry entry = STATES.computeIfAbsent(new Key(shooter.getUUID(), offhand), k -> new ConcurrentHashMap<>())
                 .computeIfAbsent(gunId, k -> new Entry(shooter));
         entry.stacks = Math.min(entry.stacks + 1, params.maxStack);
         entry.lastShotTime = System.currentTimeMillis();
         entry.params = params;
     }
 
-    public static float modifyInaccuracy(LivingEntity shooter, ResourceLocation gunId, InaccuracyParams params, float baseInaccuracy) {
+    public static float modifyInaccuracy(LivingEntity shooter, boolean offhand, ResourceLocation gunId, InaccuracyParams params, float baseInaccuracy) {
         if (shooter == null || gunId == null) return baseInaccuracy;
-        Map<ResourceLocation, Entry> perGun = STATES.get(shooter.getUUID());
+        Map<ResourceLocation, Entry> perGun = STATES.get(new Key(shooter.getUUID(), offhand));
         Entry entry = perGun == null ? null : perGun.get(gunId);
         int currentStacks = entry == null ? 0 : Math.max(0, entry.stacks - 1);
         return applyPenalty(baseInaccuracy, currentStacks, params);
     }
 
-    public static void recordLatestFire(LivingEntity shooter, ResourceLocation gunId) {
-        Map<ResourceLocation, Entry> perGun = STATES.get(shooter.getUUID());
+    public static void recordLatestFire(LivingEntity shooter, boolean offhand, ResourceLocation gunId) {
+        Map<ResourceLocation, Entry> perGun = STATES.get(new Key(shooter.getUUID(), offhand));
         Entry entry = perGun == null ? null : perGun.get(gunId);
         if (entry != null) {
             entry.lastShotTime = System.currentTimeMillis();
@@ -61,13 +73,13 @@ public class SpreadState {
 
     public static void clear(UUID playerId) {
         if (playerId != null) {
-            STATES.remove(playerId);
+            STATES.keySet().removeIf(key -> key.playerId().equals(playerId));
         }
     }
 
     public static void tick() {
         long now = System.currentTimeMillis();
-        Iterator<Map.Entry<UUID, Map<ResourceLocation, Entry>>> players = STATES.entrySet().iterator();
+        Iterator<Map.Entry<Key, Map<ResourceLocation, Entry>>> players = STATES.entrySet().iterator();
         while (players.hasNext()) {
             Map<ResourceLocation, Entry> perGun = players.next().getValue();
             Iterator<Map.Entry<ResourceLocation, Entry>> guns = perGun.entrySet().iterator();

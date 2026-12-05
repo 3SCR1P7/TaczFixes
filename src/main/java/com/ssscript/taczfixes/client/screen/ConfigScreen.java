@@ -498,7 +498,6 @@ public class ConfigScreen {
     private void buildEnchantment(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "enchantment.enabled", Config.GUN_ENCHANTMENT_ENABLED);
         int_(cat, entry, "enchantment.value", Config.GUN_ENCHANTMENT_VALUE);
-        lst_(cat, entry, "enchantment.whitelist", Config.GUN_ENCHANT_WHITELIST);
         bool_(cat, entry, "enchantment.ignore_conflict", Config.GUN_ENCHANT_IGNORE_CONFLICT);
 
         sub(cat, entry, "general", e -> {
@@ -546,6 +545,15 @@ public class ConfigScreen {
         sub(cat, entry, "efficiency", e -> {
             dbl_(e, entry, "enchantment.efficiency_fire_rate_percent_per_level", Config.ENCH_EFFICIENCY_FIRE_RATE_PERCENT_PER_LEVEL);
             dbl_(e, entry, "enchantment.efficiency_bolt_time_reduction_percent_per_level", Config.ENCH_EFFICIENCY_BOLT_TIME_REDUCTION_PERCENT_PER_LEVEL);
+        });
+        sub(cat, entry, "density", e -> {
+            dbl_(e, entry, "enchantment.density_speed_reduction_percent_per_level", Config.ENCH_DENSITY_SPEED_REDUCTION_PERCENT_PER_LEVEL);
+            dbl_(e, entry, "enchantment.density_gravity_per_level", Config.ENCH_DENSITY_GRAVITY_PER_LEVEL);
+            dbl_(e, entry, "enchantment.density_damage_percent_per_level", Config.ENCH_DENSITY_DAMAGE_PERCENT_PER_LEVEL);
+        });
+        sub(cat, entry, "wind_burst", e -> {
+            dbl_(e, entry, "enchantment.wind_burst_chance_percent", Config.ENCH_WIND_BURST_CHANCE_PERCENT);
+            int_(e, entry, "enchantment.wind_burst_cooldown_ms", Config.ENCH_WIND_BURST_COOLDOWN_MS);
         });
         sub(cat, entry, "overload", e -> {
             dbl_(e, entry, "enchantment.damage_percent_per_level", Config.ENCH_OVERLOAD_DAMAGE_PERCENT);

@@ -20,8 +20,11 @@ import java.util.UUID;
 @OnlyIn(Dist.CLIENT)
 public final class CrosshairSpreadRamp {
     private static final long SERVER_TICK_MS = 50L;
-    private static final Map<ResourceLocation, Entry> ENTRIES = new HashMap<>();
+    private static final Map<Key, Entry> ENTRIES = new HashMap<>();
     private static UUID owner;
+
+    private record Key(ResourceLocation gunId, boolean offhand) {
+    }
 
     private static final class Entry {
         int stacks;
@@ -45,16 +48,17 @@ public final class CrosshairSpreadRamp {
         InaccuracyParams params = TaczFixesDataManager.resolveInaccuracyParams(dataId, state, stack, delay);
         if (params == null) return;
         ensureOwner(player);
-        Entry entry = ENTRIES.computeIfAbsent(gunId, key -> new Entry());
+        // 双持主/副手各算各的扩散累积, 同型号两把枪不再共用一份 stack。
+        Entry entry = ENTRIES.computeIfAbsent(new Key(gunId, hand == InteractionHand.OFF_HAND), key -> new Entry());
         entry.stacks = Math.min(entry.stacks + 1, Math.max(0, params.maxStack));
         entry.lastShotTime = System.currentTimeMillis();
         entry.params = params;
     }
 
-    public static float modifyInaccuracy(LocalPlayer player, ResourceLocation gunId, float inaccuracy) {
+    public static float modifyInaccuracy(LocalPlayer player, ResourceLocation gunId, boolean offhand, float inaccuracy) {
         if (player == null || gunId == null) return inaccuracy;
         ensureOwner(player);
-        Entry entry = ENTRIES.get(gunId);
+        Entry entry = ENTRIES.get(new Key(gunId, offhand));
         if (entry == null) return inaccuracy;
         decay(entry, System.currentTimeMillis());
         if (entry.stacks <= 0) return inaccuracy;

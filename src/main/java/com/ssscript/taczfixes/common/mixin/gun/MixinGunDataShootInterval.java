@@ -2,11 +2,8 @@ package com.ssscript.taczfixes.common.mixin.gun;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.ShootIntervalClampScope;
 import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
-import com.ssscript.taczfixes.common.util.GunEnchantmentUtil;
-import com.ssscript.taczfixes.common.util.GunEnchantments;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import net.minecraft.world.entity.LivingEntity;
@@ -85,31 +82,13 @@ public abstract class MixinGunDataShootInterval {
 
     @Unique
     private int taczfixes$scaleRpm(int rpm, ItemStack gunStack) {
-        if (rpm <= 0 || gunStack == null || gunStack.isEmpty() || !GunEnchantmentHelper.isEnabled()) {
+        if (rpm <= 0 || gunStack == null || gunStack.isEmpty()) {
             return rpm;
         }
-        float factor = GunEnchantmentHelper.getEfficiencyFireRateFactor(gunStack);
-        factor *= taczfixes$sealFlareFireRateFactor(gunStack);
+        float factor = GunEnchantmentHelper.getFireRateFactor(gunStack);
         if (Math.abs(factor - 1.0F) <= 0.0001F) {
             return rpm;
         }
         return Math.max(Math.round(rpm * factor), 1);
-    }
-
-    /** 封焰时刻: 过热超过阈值后射速线性下降(1.0 -> 最低射速百分比)。没附魔/没过热时返回 1。 */
-    @Unique
-    private float taczfixes$sealFlareFireRateFactor(ItemStack gunStack) {
-        if (GunEnchantmentUtil.level(gunStack, GunEnchantments.SEAL_FLARE) <= 0) {
-            return 1.0F;
-        }
-        float heat = GunEnchantmentUtil.heatProgress(gunStack);
-        float threshold = (float) (Config.ENCH_SEAL_FLARE_HEAT_THRESHOLD_PERCENT.get() / 100.0D);
-        if (heat <= threshold) {
-            return 1.0F;
-        }
-        float minRate = (float) (Config.ENCH_SEAL_FLARE_MIN_FIRE_RATE_PERCENT.get() / 100.0D);
-        float range = Math.max(1.0F - threshold, 0.0001F);
-        float t = Math.min((heat - threshold) / range, 1.0F);
-        return 1.0F - t * (1.0F - Math.max(minRate, 0.01F));
     }
 }

@@ -31,6 +31,8 @@
     "enchantment.taczfixes.seal_flare":  "封焰时刻",
     "death.attack.taczfixes.cardiac_arrest":  "%1$s死于%2$s导致的心脏骤停",
     "death.attack.taczfixes.abyss_gaze":  "%1$s正在凝视深渊。",
+    "death.attack.taczfixes.bullet_absolute":  "%1$s被%2$s彻底湮灭",
+    "death.attack.taczfixes.bullet_absolute.player":  "%1$s被%2$s用%3$s彻底湮灭",
 
 
     "key.taczfixes.switch_scope":  "切换瞄具",
@@ -125,6 +127,8 @@
     "config.taczfixes.category.multishot":  "多重射击",
     "config.taczfixes.category.riptide":  "激流",
     "config.taczfixes.category.efficiency":  "效率",
+    "config.taczfixes.category.density":  "致密",
+    "config.taczfixes.category.wind_burst":  "风爆",
     "config.taczfixes.category.overload":  "过载",
     "config.taczfixes.category.annihilation":  "湮灭",
     "config.taczfixes.category.stability":  "稳定",
@@ -300,7 +304,6 @@
 
     "config.taczfixes.entry.enchantment.enabled":  "启用枪械附魔",
     "config.taczfixes.entry.enchantment.value":  "枪械附魔能力值",
-    "config.taczfixes.entry.enchantment.whitelist":  "允许的附魔列表",
     "config.taczfixes.entry.enchantment.ignore_conflict":  "允许冲突附魔同时存在",
     "config.taczfixes.entry.enchantment.tokonagi_ticks_per_damage":  "每点伤害冻结 tick 倍率",
     "config.taczfixes.entry.enchantment.poised_reduction_percent_per_level":  "每级减伤百分比",
@@ -337,6 +340,11 @@
     "config.taczfixes.entry.enchantment.riptide_damage_mult":  "子弹伤害倍率/级",
     "config.taczfixes.entry.enchantment.efficiency_fire_rate_percent_per_level":  "射速提升（%）/级",
     "config.taczfixes.entry.enchantment.efficiency_bolt_time_reduction_percent_per_level":  "拉栓时长缩减（%）/级",
+    "config.taczfixes.entry.enchantment.density_speed_reduction_percent_per_level":  "致密：子弹初速降低（%）/级",
+    "config.taczfixes.entry.enchantment.density_gravity_per_level":  "致密：子弹重力增加/级",
+    "config.taczfixes.entry.enchantment.density_damage_percent_per_level":  "致密：子弹伤害提升（%）/级",
+    "config.taczfixes.entry.enchantment.wind_burst_chance_percent":  "风爆：触发概率（%）",
+    "config.taczfixes.entry.enchantment.wind_burst_cooldown_ms":  "风爆：冷却（毫秒）",
     "config.taczfixes.entry.enchantment.damage_percent_per_level":  "伤害提升（%）/级",
     "config.taczfixes.entry.enchantment.annihilation_damage_percent":  "虚空伤害（%）/级",
     "config.taczfixes.entry.enchantment.stability_recoil_reduction_per_level":  "后坐力降低（%）/级",
@@ -693,5 +701,8 @@
     "enchantment.taczfixes.tokonagi.desc": "我现在就发下第一百零一个：我在此发誓——我要特别献给你一处无间地狱",
     "enchantment.taczfixes.ember.desc": "击杀时引发不破坏方块的爆炸并点燃周围实体",
     "enchantment.taczfixes.poised.desc": "蓄力时受到的伤害降低",
-    "enchantment.taczfixes.seal_flare.desc": "过热越高伤害越高；过热过高时点燃目标并降低射速"
+    "enchantment.taczfixes.seal_flare.desc": "过热越高伤害越高；过热过高时点燃目标并降低射速",
+    "enchantment.minecraft.wind_burst.desc": "命中实体时50%概率触发原版风爆效果（冷却2秒）",
+    "enchantment.minecraft.density.desc": "每级：弹速-12%、重力+0.02、伤害+16%",
+    "enchantment.minecraft.breach.desc": "把L/(L+2)比例的子弹伤害转换为绝对伤害，无视一切减伤、限伤与无敌机制"
 }

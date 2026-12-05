@@ -30,8 +30,10 @@ public class MixinGunScriptAPIOverloadConsume {
             return;
         }
         int level = GunEnchantmentHelper.getOverloadLevel(itemStack);
+        // 双持: 超载倍率按手分开, 副手开火不能清掉/覆盖主手的倍率。
+        boolean offhand = com.ssscript.taczfixes.common.util.OffhandShooterManager.isActiveOffhandStack(shooter, itemStack);
         if (level <= 0) {
-            com.ssscript.taczfixes.common.util.OverloadDamage.setFactor(shooter, 1.0F);
+            com.ssscript.taczfixes.common.util.OverloadDamage.setFactor(shooter, offhand, 1.0F);
             return;
         }
         double k = Config.ENCH_OVERLOAD_DAMAGE_PERCENT.get();
@@ -54,7 +56,7 @@ public class MixinGunScriptAPIOverloadConsume {
         if (success > 0) {
             factor = (float) (1.0 + success * k / 100.0);
         }
-        com.ssscript.taczfixes.common.util.OverloadDamage.setFactor(shooter, factor);
+        com.ssscript.taczfixes.common.util.OverloadDamage.setFactor(shooter, offhand, factor);
     }
 
     @Unique

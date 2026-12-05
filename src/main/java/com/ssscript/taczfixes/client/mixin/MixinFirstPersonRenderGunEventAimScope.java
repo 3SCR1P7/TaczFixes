@@ -115,8 +115,14 @@ public class MixinFirstPersonRenderGunEventAimScope {
             require = 0, remap = false)
     private static Matrix4f taczfixes$ironViewOffset(List<BedrockPart> path, Vector3f mountOffset, int viewIndex,
                                                      Operation<Matrix4f> original,
-                                                     @Local(argsOnly = true) ItemStack gunStack) {
+                                                     @Local(argsOnly = true) ItemStack gunStack,
+                                                     @Local(argsOnly = true) com.tacz.guns.client.model.BedrockGunModel model) {
         Matrix4f matrix = original.call(path, mountOffset, viewIndex);
+        // 激活自定义瞄具槽时, 把"标准挂载点 -> 自定义槽"的刚体修正折叠进 TaCZ 的瞄准矩阵:
+        // 之后开镜位移/进度/组合瞄具切视图的旋转+位移都由 TaCZ 自己的逻辑驱动。
+        Matrix4f custom = com.ssscript.taczfixes.client.util.CustomSlotAimMatrix
+                .applyToPositioningMatrix(model, gunStack, matrix);
+        if (custom != null) return custom;
         if (mountOffset != null || gunStack == null || gunStack.isEmpty()) return matrix;
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return matrix;

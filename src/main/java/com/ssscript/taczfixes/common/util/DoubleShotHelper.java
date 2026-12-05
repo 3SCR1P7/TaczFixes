@@ -47,11 +47,15 @@ public class DoubleShotHelper {
         float damageMultiplier = ((com.ssscript.taczfixes.common.mixin.bullet.MixinEntityKineticBulletAccessor) bullet)
                 .taczfixes$getShotDamageMultiplier();
         Level world = shooter.level();
+        float speedFactor = GunEnchantmentHelper.getDensitySpeedFactor(gunItem);
         TimelessAPI.getCommonGunIndex(gunId).ifPresent(index -> {
             EntityKineticBullet extra = new EntityKineticBullet(world, shooter, gunItem, ammoId, gunId,
                     gunDisplayId, isTracer, index.getGunData(), index.getBulletData());
             extra.setShotDamageMultiplier(damageMultiplier);
             extra.shootFromRotation(shooter, pitch, yaw, 0.0F, processedSpeed, inaccuracy);
+            if (speedFactor != 1.0f) {
+                extra.setDeltaMovement(extra.getDeltaMovement().scale(speedFactor));
+            }
             world.addFreshEntity(extra);
         });
     }

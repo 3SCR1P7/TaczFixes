@@ -15,7 +15,15 @@ public class MixinEnchantmentGunCompatible {
     @Inject(method = "areCompatible", at = @At("HEAD"), cancellable = true)
     private static void taczfixes$allowGunConflicts(Holder<Enchantment> first, Holder<Enchantment> second,
                                                     CallbackInfoReturnable<Boolean> cir) {
-        if (Config.GUN_ENCHANT_IGNORE_CONFLICT.get() && GunEnchantmentHelper.isGunEnchanting()) {
+        if (!GunEnchantmentHelper.isGunEnchanting()) {
+            return;
+        }
+        if (Config.GUN_ENCHANT_IGNORE_CONFLICT.get()) {
+            cir.setReturnValue(true);
+            return;
+        }
+        // 风爆/致密/破甲 三者在枪械上互不冲突(原版里致密与破甲同属 exclusive_set/damage)。
+        if (GunEnchantmentHelper.isMaceGunCompatible(first, second)) {
             cir.setReturnValue(true);
         }
     }

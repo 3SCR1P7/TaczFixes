@@ -15,7 +15,8 @@ public class MixinHeatBarOverlayCustomHud {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$hideHeatBar(GuiGraphics graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (CustomHudManager.isApricityRendering()) {
+        // 副手自定义 HUD 不接管主手过热条。
+        if (CustomHudManager.isApricityRendering() && !CustomHudManager.isApricityOffhand()) {
             ci.cancel();
         }
     }

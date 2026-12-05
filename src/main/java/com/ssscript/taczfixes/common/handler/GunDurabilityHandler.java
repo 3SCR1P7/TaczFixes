@@ -333,6 +333,16 @@ public class GunDurabilityHandler {
      */
     private static int mergeEnchantmentsVanilla(ItemStack left, ItemStack right, ItemStack result,
                                                 boolean instabuild) {
+        GunEnchantmentHelper.setGunEnchanting(true);
+        try {
+            return mergeEnchantmentsVanillaInternal(left, right, result, instabuild);
+        } finally {
+            GunEnchantmentHelper.setGunEnchanting(false);
+        }
+    }
+
+    private static int mergeEnchantmentsVanillaInternal(ItemStack left, ItemStack right, ItemStack result,
+                                                        boolean instabuild) {
         ItemEnchantments.Mutable map = new ItemEnchantments.Mutable(
                 EnchantmentHelper.getEnchantmentsForCrafting(result));
         boolean compatible = false;

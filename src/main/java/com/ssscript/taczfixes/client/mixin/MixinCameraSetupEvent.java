@@ -180,14 +180,11 @@ public class MixinCameraSetupEvent {
         com.ssscript.taczfixes.client.util.RecoilStacking.push(pitchSplineFunction, yawSplineFunction, shootTimeStamp);
     }
 
-    /** 后坐力叠加: 接管原生相机后坐力, 改为累加所有图层的正向增量。 */
+    /** 后坐力叠加: 接管原生相机后坐力, 改为累加所有图层(含副手开火压入的图层)。 */
     @Inject(method = "applyCameraRecoil", at = @At("HEAD"), cancellable = true, remap = false)
     private static void taczfixes$applyStackedRecoil(ViewportEvent.ComputeCameraAngles event, CallbackInfo ci) {
-        if (!Config.RECOIL_STACKING.get()) {
-            return;
-        }
-        if (com.tacz.guns.compat.shouldersurfing.ShoulderSurfingCompat.isInstalled()) {
-            // ShoulderSurfing 会接管相机, 保持原生行为避免冲突
+        // ShoulderSurfing 会接管相机, 保持原生行为避免冲突
+        if (!com.ssscript.taczfixes.client.util.RecoilStacking.handlesCamera()) {
             return;
         }
         com.ssscript.taczfixes.client.util.RecoilStacking.apply(Minecraft.getInstance().player);

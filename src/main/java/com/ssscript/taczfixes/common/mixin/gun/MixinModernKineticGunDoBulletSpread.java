@@ -36,6 +36,7 @@ public class MixinModernKineticGunDoBulletSpread {
         }
         float factor = GunEnchantmentHelper.getRiptideSpeedFactor(shooter);
         factor *= GunEnchantmentHelper.getCoilSpeedFactor(gunItem);
+        factor *= GunEnchantmentHelper.getDensitySpeedFactor(gunItem);
         if (factor != 1.0f) {
             Vec3 motion = projectile.getDeltaMovement();
             projectile.setDeltaMovement(motion.scale(factor));

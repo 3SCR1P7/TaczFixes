@@ -40,6 +40,7 @@ public final class ScopeSwitchState {
     public static void clear() {
         ACTIVE.clear();
         aimingProgressValue = 0f;
+        CustomSlotAimMatrix.reset();
     }
 
     public static String getActiveSlot(ItemStack gun) {

@@ -37,8 +37,16 @@ public class GunEnchantmentTooltipHandler {
             Holder<Enchantment> holder = entry.getKey();
             int level = entry.getValue();
             ResourceLocation id = holder.unwrapKey().map(key -> key.location()).orElse(null);
-            if (id == null || !TaczFixesMod.MOD_ID.equals(id.getNamespace())) {
+            if (id == null) {
                 continue;
+            }
+            boolean ownEnchant = TaczFixesMod.MOD_ID.equals(id.getNamespace());
+            if (!ownEnchant) {
+                // 风爆/致密/破甲 是原版附魔, 只在枪械上展示本模组的枪械版效果说明。
+                if (!GunEnchantmentHelper.isMaceGunEnchantment(id)
+                        || !(stack.getItem() instanceof com.tacz.guns.api.item.IGun)) {
+                    continue;
+                }
             }
             String descriptionKey = "enchantment." + id.getNamespace() + "." + id.getPath() + ".desc";
             if (!I18n.exists(descriptionKey)) {

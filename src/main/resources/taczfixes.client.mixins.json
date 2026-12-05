@@ -151,7 +151,6 @@
         "MixinGunHudOverlayCustomHud",
         "renderer.MixinGunItemRendererWrapper",
         "renderer.MixinGunItemRendererWrapperAccessor",
-        "renderer.MixinGunItemRendererWrapperMuzzleShift",
         "renderer.MixinGunItemRendererWrapperSlotGlint",
         "renderer.MixinGunItemRendererWrapperTransparency",
         "MixinGunSlotTextureGlint",

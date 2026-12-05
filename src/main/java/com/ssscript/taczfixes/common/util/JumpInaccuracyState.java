@@ -13,8 +13,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * 跳跃散布倍率的逐玩家状态。
+ *
+ * <p>双持时主/副手各有一份状态: 两把枪的 {@code jump_inaccuracy} 配置可以不同,
+ * 若共用一份状态, 副手开火会把主手的滞空倍率推进/复位, 两只手的数值会互相污染。</p>
+ */
 public class JumpInaccuracyState {
-    private static final Map<UUID, Entry> STATES = new ConcurrentHashMap<>();
+    private static final Map<Key, Entry> STATES = new ConcurrentHashMap<>();
+
+    private record Key(UUID playerId, boolean offhand) {
+    }
 
     private static class Entry {
         final WeakReference<LivingEntity> shooter;
@@ -31,14 +40,14 @@ public class JumpInaccuracyState {
 
     /** 每tick为所有记录在案的射手更新倍率。滞空时向multiplier逼近，落地后向1逼近。multiplier<1时方向相反。 */
     public static void tick() {
-        for (Map.Entry<UUID, Entry> pair : STATES.entrySet()) {
+        for (Map.Entry<Key, Entry> pair : STATES.entrySet()) {
             Entry entry = pair.getValue();
             LivingEntity shooter = entry.shooter.get();
             if (shooter == null || !shooter.isAlive()) {
                 STATES.remove(pair.getKey());
                 continue;
             }
-            ItemStack gunItem = shooter.getMainHandItem();
+            ItemStack gunItem = pair.getKey().offhand() ? shooter.getOffhandItem() : shooter.getMainHandItem();
             ResourceLocation heldDataId = resolveDataId(gunItem);
             ResourceLocation dataId = heldDataId != null ? heldDataId : entry.dataId;
             if (dataId == null) continue;
@@ -54,17 +63,39 @@ public class JumpInaccuracyState {
         }
     }
 
-    /** 开火时应用当前滞空散布倍率，并记录射手与该枪械的关联。 */
+    /** 开火时应用当前滞空散布倍率，并记录射手与该枪械的关联(按手分开)。 */
     public static float apply(ResourceLocation dataId, ItemStack gunItem, LivingEntity shooter, float inaccuracy) {
         if (shooter == null || dataId == null) return inaccuracy;
         GunTaczFixesData.JumpInaccuracyConfig cfg = resolveConfig(dataId, gunItem);
         if (!isValid(cfg)) return inaccuracy;
-        Entry entry = STATES.computeIfAbsent(shooter.getUUID(), k -> new Entry(shooter));
+        boolean offhand = usesOffhand(shooter, gunItem);
+        Entry entry = STATES.computeIfAbsent(new Key(shooter.getUUID(), offhand), k -> new Entry(shooter));
         entry.dataId = dataId;
         double lower = Math.min(1.0, cfg.multiplier);
         double upper = Math.max(1.0, cfg.multiplier);
         double factor = Math.min(Math.max(entry.factor, lower), upper);
         return (float) (inaccuracy * factor);
+    }
+
+    /** 本次开火用的是不是副手枪(副手处理上下文里 getMainHandItem 会被重定向, 所以先比副手)。 */
+    private static boolean usesOffhand(LivingEntity shooter, ItemStack gunItem) {
+        if (gunItem == null || gunItem.isEmpty()) {
+            return false;
+        }
+        ItemStack offhand = shooter.getOffhandItem();
+        if (gunItem == offhand) {
+            return true;
+        }
+        if (gunItem == shooter.getMainHandItem()) {
+            return false;
+        }
+        IGun gun = IGun.getIGunOrNull(gunItem);
+        IGun offhandGun = IGun.getIGunOrNull(offhand);
+        if (gun == null || offhandGun == null) {
+            return false;
+        }
+        ResourceLocation gunId = gun.getGunId(gunItem);
+        return gunId != null && gunId.equals(offhandGun.getGunId(offhand));
     }
 
     private static GunTaczFixesData.JumpInaccuracyConfig resolveConfig(ResourceLocation dataId, ItemStack gunItem) {

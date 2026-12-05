@@ -11,18 +11,33 @@ import com.tacz.guns.resource.modifier.custom.RecoilModifier;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.tacz.guns.resource.pojo.data.gun.GunRecoil;
 import com.tacz.guns.resource.pojo.data.gun.GunRecoilKeyFrame;
+import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.util.math.MathUtil;
+import com.tacz.guns.util.time.GunTime;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.client.util.ClientCeaseFireTiming;
+import com.ssscript.taczfixes.client.util.RecoilKnockback;
+import com.ssscript.taczfixes.client.util.RecoilStacking;
+import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
+import com.ssscript.taczfixes.common.data.GunTaczFixesData;
+import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
+import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
+import com.ssscript.taczfixes.common.util.RecoilMultiplierResolver;
+import com.ssscript.taczfixes.common.util.RecoilMultiplierStorage;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
@@ -64,6 +79,8 @@ public final class OffhandCameraController {
     private static final Set<String> WARNED_INVALID_RECOIL_TRACKS = ConcurrentHashMap.newKeySet();
     private static final long CAMERA_TRACK_ACTIVE_WINDOW_MS = 100;
     private static long shootTimestamp = -1;
+    /** 上一发副手开火时间(GunTime), 用于"首发/连发后坐力倍率"窗口判断。 */
+    private static long lastShotTimestamp = -1L;
     private static Quaternionf firstPersonShotCameraRotation = new Quaternionf();
     private static boolean firstPersonShotCameraRotationValid;
     private static long firstPersonShotCameraCaptureTimestamp = -1L;
@@ -91,6 +108,11 @@ public final class OffhandCameraController {
             beginRecoilTimeline(0.0f, 0.0f);
             return;
         }
+        // 开火击退与主手一致(每发一次); 必须在倍率 advance 之前调用, peek 才能读到当前这一发的连发计数。
+        RecoilKnockback.apply(player, stack, gun, gunData, InteractionHand.OFF_HAND);
+        long now = GunTime.nowMillis();
+        float[] recoilMultipliers = resolveRecoilMultipliers(player, stack, gun, gunId, lastShotTimestamp, now);
+        lastShotTimestamp = now;
         float aimingRecoilModifier = 1.0f;
         if (!player.isSwimming() && player.getPose() == Pose.SWIMMING) {
             aimingRecoilModifier = 1.0f * gunData.getCrawlRecoilMultiplier();
@@ -109,10 +131,15 @@ public final class OffhandCameraController {
         } catch (RuntimeException exception) {
             TaczFixesMod.LOGGER.warn("Failed to resolve offhand recoil modifiers; using base gun recoil", exception);
         }
-        float pitchModifier = DualRecoilMultiplier.applyOffhand(player, pitchBaseModifier);
-        float yawModifier = DualRecoilMultiplier.applyOffhand(player, yawBaseModifier);
+        float pitchModifier = DualRecoilMultiplier.applyOffhand(player, pitchBaseModifier * recoilMultipliers[0]);
+        float yawModifier = DualRecoilMultiplier.applyOffhand(player, yawBaseModifier * recoilMultipliers[1]);
         pitchSplineFunction = buildOffhandRecoilSpline(recoil.getPitch(), pitchModifier, gunId, "pitch");
         yawSplineFunction = buildOffhandRecoilSpline(recoil.getYaw(), yawModifier, gunId, "yaw");
+        // 后坐力叠加: 副手每一发也作为独立图层压入与主手共用的叠加栈;
+        // 开启叠加时相机后坐力统一由 RecoilStacking 应用, 这里不再自己抬高视角(避免叠加两份)。
+        if (RecoilStacking.handlesCamera()) {
+            RecoilStacking.push(pitchSplineFunction, yawSplineFunction, GunTime.nowMillis());
+        }
         beginRecoilTimeline(estimateRecoilPeak(recoil.getPitch(), pitchModifier, MAX_MODEL_PITCH_DEGREES), estimateRecoilPeak(recoil.getYaw(), yawModifier, MAX_MODEL_YAW_DEGREES));
     }
 
@@ -122,6 +149,70 @@ public final class OffhandCameraController {
         previousYaw = 0.0d;
         pendingModelPitch = modelPitch;
         pendingModelYaw = modelYaw;
+    }
+
+    /**
+     * 副手版的后坐力倍率链, 算法与主手(MixinCameraSetupEvent)一致:
+     * 枪械/配件 data 的 {@code recoil_multiplier}(按连发计数) → 首发/连发倍率配置
+     * → 稳定附魔 → lua {@code api:setRecoilMultiplier}。
+     *
+     * <p>主手这些倍率都挂在客户端 {@code GunFireEvent} 上, 副手没有该事件, 所以在这里独立计算。</p>
+     *
+     * @param previousShotTimestamp 上一发副手开火时间(GunTime), 用于首发/连发窗口判断; -1 表示没有上一发
+     */
+    private static float[] resolveRecoilMultipliers(LocalPlayer player, ItemStack stack, IGun gun,
+                                                    ResourceLocation gunId, long previousShotTimestamp, long now) {
+        float pitch = 1.0f;
+        float yaw = 1.0f;
+        FireMode mode = gun.getFireMode(stack);
+        ResourceLocation dataId = TaczFixesDataManager.resolveDataId(gunId);
+        GunTaczFixesData.RecoilConfig perGun = TaczFixesDataManager.resolveRecoil(dataId, mode);
+        List<GunTaczFixesData.RecoilConfig> recoilConfigs = new ArrayList<>();
+        if (RecoilMultiplierResolver.isActive(perGun)) {
+            recoilConfigs.add(perGun);
+        }
+        List<GunTaczFixesData.RecoilConfig> attachmentConfigs =
+                AttachmentTaczFixesManager.resolveRecoilList(stack, mode);
+        if (attachmentConfigs != null) {
+            recoilConfigs.addAll(attachmentConfigs);
+        }
+        long window = perGun != null && perGun.window != null
+                ? perGun.window : ClientCeaseFireTiming.delay(player, InteractionHand.OFF_HAND, stack, gun);
+        if (!recoilConfigs.isEmpty()) {
+            float[] multipliers = RecoilMultiplierResolver.advance(
+                    RecoilMultiplierResolver.Scope.OFF_HAND, recoilConfigs, System.currentTimeMillis(), window);
+            pitch *= multipliers[0];
+            yaw *= multipliers[1];
+        } else {
+            RecoilMultiplierResolver.advance(RecoilMultiplierResolver.Scope.OFF_HAND, null,
+                    System.currentTimeMillis(), window);
+            boolean useConfigMultipliers = Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED.get()
+                    && (mode == FireMode.AUTO || mode == FireMode.BURST)
+                    && !Config.RECOIL_FIRE_RATE_DISABLED_GUNS.get().contains(gunId.toString());
+            if (useConfigMultipliers) {
+                long elapsed = now - previousShotTimestamp;
+                if (previousShotTimestamp >= 0L && elapsed >= 0L && elapsed < window) {
+                    pitch *= Config.RECOIL_FIRE_RATE_FACTOR.get().floatValue();
+                    yaw *= Config.RECOIL_FIRE_RATE_FACTOR.get().floatValue();
+                } else {
+                    pitch *= Config.RECOIL_FIRE_RATE_PAUSE_FACTOR_PITCH.get().floatValue();
+                    yaw *= Config.RECOIL_FIRE_RATE_PAUSE_FACTOR_YAW.get().floatValue();
+                }
+            }
+        }
+        int stability = GunEnchantmentHelper.getLevel(stack, TaczFixesMod.STABILITY_ENCHANTMENT.get());
+        if (stability > 0) {
+            float stabilityFactor = Math.max(
+                    1.0f - (float) (Config.ENCH_STABILITY_RECOIL_REDUCTION_PER_LEVEL.get() / 100.0 * stability), 0.0f);
+            pitch *= stabilityFactor;
+            yaw *= stabilityFactor;
+        }
+        float stackMultiplier = RecoilMultiplierStorage.get(stack);
+        if (stackMultiplier != 1.0f) {
+            pitch *= stackMultiplier;
+            yaw *= stackMultiplier;
+        }
+        return new float[]{pitch, yaw};
     }
 
     private static PolynomialSplineFunction buildOffhandRecoilSpline(GunRecoilKeyFrame[] keyFrames, float modifier, ResourceLocation gunId, String trackName) {
@@ -243,6 +334,9 @@ public final class OffhandCameraController {
         if (player == null || shootTimestamp < 0) {
             return;
         }
+        // 后坐力叠加开启时, 相机后坐力(含副手图层)由 RecoilStacking 统一应用;
+        // 这里只推进时间轴, 保证中途开关叠加时不会把整段曲线一次性补上。
+        boolean stackedCamera = RecoilStacking.handlesCamera();
         long elapsedMillis = System.currentTimeMillis() - shootTimestamp;
         if (pitchSplineFunction != null && pitchSplineFunction.isValidPoint(elapsedMillis)) {
             double pitch = pitchSplineFunction.value(elapsedMillis);
@@ -251,12 +345,14 @@ public final class OffhandCameraController {
                 return;
             }
             float delta = (float) (pitch - previousPitch);
-            try {
-            if (!ShoulderSurfingBridge.applyPitch(delta)) {
-                player.setXRot(player.getXRot() - delta);
+            if (!stackedCamera) {
+                try {
+                    if (!ShoulderSurfingBridge.applyPitch(delta)) {
+                        player.setXRot(player.getXRot() - delta);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
             }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-        }
             previousPitch = pitch;
         }
         if (yawSplineFunction != null && yawSplineFunction.isValidPoint(elapsedMillis)) {
@@ -266,12 +362,14 @@ public final class OffhandCameraController {
                 return;
             }
             float delta2 = (float) (yaw - previousYaw);
-            try {
-            if (!ShoulderSurfingBridge.applyYaw(delta2)) {
-                player.setYRot(player.getYRot() - delta2);
+            if (!stackedCamera) {
+                try {
+                    if (!ShoulderSurfingBridge.applyYaw(delta2)) {
+                        player.setYRot(player.getYRot() - delta2);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
             }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-        }
             previousYaw = yaw;
         }
     }

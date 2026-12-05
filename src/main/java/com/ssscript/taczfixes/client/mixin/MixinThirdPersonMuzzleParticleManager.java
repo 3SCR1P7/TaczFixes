@@ -25,30 +25,43 @@ public abstract class MixinThirdPersonMuzzleParticleManager {
     @Inject(method = "onShoot", at = @At("HEAD"))
     private static void taczfixes$recordAfterSmokeShot(LivingEntity shooter, ItemStack stack, CallbackInfo callback) {
         MuzzleAfterSmoke.onShoot(shooter, stack);
+        // 远端玩家也记录一次, 供第三人称火光按手过滤。
+        com.ssscript.taczfixes.client.util.dual.ThirdPersonFlashHandTracker.record(shooter, stack);
     }
 
     @Inject(method = "resetTimestamps", at = @At("HEAD"))
     private static void taczfixes$clearAfterSmoke(CallbackInfo callback) {
         MuzzleAfterSmoke.clear();
+        com.ssscript.taczfixes.client.util.dual.ThirdPersonFlashHandTracker.clear();
     }
 
     @Inject(method = "onMuzzleRendered", at = @At("HEAD"), cancellable = true, remap = false)
     private static void dualWield$gateThirdPersonFlashByHand(LivingEntity entity, Matrix4f muzzleMatrix, CallbackInfo callback) {
         MuzzleAfterSmoke.onThirdPersonMuzzleRendered(entity, muzzleMatrix);
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || entity != player || !DualWieldClient.isDualMode(player)) {
+        if (player == null) {
             return;
         }
         DualRenderContext.HandPhase phase = DualRenderContext.getPhase();
         if (phase != DualRenderContext.HandPhase.MAIN && phase != DualRenderContext.HandPhase.OFFHAND) {
             return;
         }
-        DualRenderContext.HandPhase firingHand = DualWieldClient.getThirdPersonFlashHand();
-        if (firingHand == DualRenderContext.HandPhase.NONE || !DualWieldClient.isThirdPersonFlashHandFresh(1000L)) {
+        if (entity == player) {
+            if (!DualWieldClient.isDualMode(player)) {
+                return;
+            }
+            DualRenderContext.HandPhase firingHand = DualWieldClient.getThirdPersonFlashHand();
+            if (firingHand == DualRenderContext.HandPhase.NONE || !DualWieldClient.isThirdPersonFlashHandFresh(1000L)) {
+                return;
+            }
+            // 正在渲染的手不是最近开火的那只手时, 不生成第三人称枪口火焰
+            if (phase != firingHand) {
+                callback.cancel();
+            }
             return;
         }
-        // 正在渲染的手不是最近开火的那只手时, 不生成第三人称枪口火焰
-        if (phase != firingHand) {
+        // 远端玩家: 用 GunFireEvent 带来的开火枪械和双手比对, 只让开火那只手的模型冒火光。
+        if (com.ssscript.taczfixes.client.util.dual.ThirdPersonFlashHandTracker.shouldSkipFlash(entity, phase)) {
             callback.cancel();
         }
     }

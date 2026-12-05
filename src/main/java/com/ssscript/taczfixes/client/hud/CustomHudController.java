@@ -158,6 +158,7 @@ public final class CustomHudController {
             lastSnapshot = snapshot;
         }
         CustomHudManager.setApricityRendering(true);
+        CustomHudManager.setApricityOffhand(active.offhand);
     }
 
     private void handleResourceReload() {
@@ -174,6 +175,7 @@ public final class CustomHudController {
             backend.close();
         }
         CustomHudManager.setApricityRendering(false);
+        CustomHudManager.setApricityOffhand(false);
     }
 
     private void markFailed() {
@@ -244,7 +246,7 @@ public final class CustomHudController {
             if (ammoTypeName.isEmpty()) ammoTypeName = ammoTypeId;
         }
 
-        FireMode fireMode = IGun.getMainHandFireMode(player);
+        FireMode fireMode = gun.getFireMode(stack);
         String mode = fireMode == null ? "semi" : switch (fireMode) {
             case AUTO -> "auto";
             case BURST -> "burst";
@@ -273,17 +275,22 @@ public final class CustomHudController {
         boolean crawling = operator != null && operator.isCrawl();
 
         boolean reloading = false;
-        try {
-            IGunOperator gunOperator = IGunOperator.fromLivingEntity(player);
-            ReloadState reloadState = gunOperator == null ? null : gunOperator.getSynReloadState();
-            reloading = reloadState != null && reloadState.getStateType() != null
-                    && reloadState.getStateType().isReloading();
-        } catch (Throwable ignored) {
-        }
         boolean offhandReloading = false;
         try {
             offhandReloading = OffhandDisplayManager.getClientState().isReloading();
         } catch (Throwable ignored) {
+        }
+        if (active.offhand) {
+            // 副手自定义 HUD: 换弹状态取副手自己的, 主手换弹与本 HUD 无关。
+            reloading = offhandReloading;
+        } else {
+            try {
+                IGunOperator gunOperator = IGunOperator.fromLivingEntity(player);
+                ReloadState reloadState = gunOperator == null ? null : gunOperator.getSynReloadState();
+                reloading = reloadState != null && reloadState.getStateType() != null
+                        && reloadState.getStateType().isReloading();
+            } catch (Throwable ignored) {
+            }
         }
 
         boolean sprinting = player.isSprinting();

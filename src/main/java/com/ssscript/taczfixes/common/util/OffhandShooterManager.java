@@ -172,6 +172,32 @@ public final class OffhandShooterManager {
         return entity.getOffhandItem();
     }
 
+    /**
+     * 该枪械 stack 是否属于当前正在处理的副手上下文。
+     *
+     * <p>副手上下文内 {@code getMainHandItem()} 会被重定向为副手物品, 所以这里只和副手上下文比较,
+     * 用于区分"这一发是副手打的还是主手打的"(后坐力/扩散/超载等按手分离的逻辑共用)。</p>
+     */
+    public static boolean isActiveOffhandStack(LivingEntity entity, ItemStack stack) {
+        if (entity == null || stack == null || stack.isEmpty()) {
+            return false;
+        }
+        ItemStack active = getActiveOffhandGunStack(entity);
+        if (active.isEmpty()) {
+            return false;
+        }
+        if (active == stack) {
+            return true;
+        }
+        IGun activeGun = IGun.getIGunOrNull(active);
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (activeGun == null || gun == null) {
+            return false;
+        }
+        ResourceLocation activeId = activeGun.getGunId(active);
+        return activeId != null && activeId.equals(gun.getGunId(stack));
+    }
+
     public static void registerExternalContext(LivingEntity entity, ShooterDataHolder dataHolder) {
         if (entity == null || dataHolder == null) {
             return;
@@ -536,6 +562,10 @@ public final class OffhandShooterManager {
 
     private static OffhandShooter getValidated(ServerPlayer player) {
         if (player == null || player.isSpectator() || player.isDeadOrDying() || !isOffhandGunContext(player)) {
+            return null;
+        }
+        // 服务端权威校验双持资格: 客户端只做显示/预测判定, 改包客户端不能绕过禁用枪/允许类型规则。
+        if (!DualWieldEligibility.isDualWielding(player)) {
             return null;
         }
         OffhandShooter shooter = SHOOTERS.get(player.getUUID());

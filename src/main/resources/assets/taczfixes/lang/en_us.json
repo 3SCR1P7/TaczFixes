@@ -31,6 +31,8 @@
     "enchantment.taczfixes.seal_flare": "Seal Flare",
     "death.attack.taczfixes.cardiac_arrest": "%1$s died of cardiac arrest caused by %2$s",
     "death.attack.taczfixes.abyss_gaze": "%1$s is gazing into the abyss.",
+    "death.attack.taczfixes.bullet_absolute": "%1$s was annihilated by %2$s",
+    "death.attack.taczfixes.bullet_absolute.player": "%1$s was annihilated by %2$s using %3$s",
 
     "key.taczfixes.switch_scope": "Switch Scope",
     "key.categories.taczfixes": "TaCZ Fixes",
@@ -123,6 +125,8 @@
     "config.taczfixes.category.multishot": "Multishot",
     "config.taczfixes.category.riptide": "Riptide",
     "config.taczfixes.category.efficiency": "Efficiency",
+    "config.taczfixes.category.density": "Density",
+    "config.taczfixes.category.wind_burst": "Wind Burst",
     "config.taczfixes.category.overload": "Overload",
     "config.taczfixes.category.annihilation": "Annihilation",
     "config.taczfixes.category.stability": "Stability",
@@ -299,7 +303,6 @@
 
     "config.taczfixes.entry.enchantment.enabled": "Enable Gun Enchantments",
     "config.taczfixes.entry.enchantment.value": "Gun Enchantability",
-    "config.taczfixes.entry.enchantment.whitelist": "Allowed Enchantments",
     "config.taczfixes.entry.enchantment.ignore_conflict": "Allow Conflicting Enchantments",
     "config.taczfixes.entry.enchantment.tokonagi_ticks_per_damage": "Freeze Ticks per Damage",
     "config.taczfixes.entry.enchantment.poised_reduction_percent_per_level": "Damage Reduction % per Level",
@@ -336,6 +339,11 @@
     "config.taczfixes.entry.enchantment.riptide_damage_mult": "Bullet Damage Multiplier per Level",
     "config.taczfixes.entry.enchantment.efficiency_fire_rate_percent_per_level": "Fire Rate Increase (%/level)",
     "config.taczfixes.entry.enchantment.efficiency_bolt_time_reduction_percent_per_level": "Bolt Time Reduction (%/level)",
+    "config.taczfixes.entry.enchantment.density_speed_reduction_percent_per_level": "Density: Bullet Speed Reduction (%/level)",
+    "config.taczfixes.entry.enchantment.density_gravity_per_level": "Density: Bullet Gravity Increase (/level)",
+    "config.taczfixes.entry.enchantment.density_damage_percent_per_level": "Density: Bullet Damage Increase (%/level)",
+    "config.taczfixes.entry.enchantment.wind_burst_chance_percent": "Wind Burst: Trigger Chance (%)",
+    "config.taczfixes.entry.enchantment.wind_burst_cooldown_ms": "Wind Burst: Cooldown (ms)",
     "config.taczfixes.entry.enchantment.damage_percent_per_level": "Damage Increase (%/level)",
     "config.taczfixes.entry.enchantment.annihilation_damage_percent": "Void Damage (%/level)",
     "config.taczfixes.entry.enchantment.stability_recoil_reduction_per_level": "Recoil Reduction (%/level)",
@@ -687,5 +695,8 @@
     "enchantment.taczfixes.tokonagi.desc": "Hits imprison the target in Avici hellfire and freeze it",
     "enchantment.taczfixes.ember.desc": "Gun kills cause a non-destructive explosion that sets nearby entities on fire",
     "enchantment.taczfixes.poised.desc": "Take less damage while charging",
-    "enchantment.taczfixes.seal_flare.desc": "Higher heat means higher damage; overheated shots ignite the target and slow fire rate"
+    "enchantment.taczfixes.seal_flare.desc": "Higher heat means higher damage; overheated shots ignite the target and slow fire rate",
+    "enchantment.minecraft.wind_burst.desc": "50% chance on hit to trigger a vanilla wind burst (2s cooldown)",
+    "enchantment.minecraft.density.desc": "Bullet speed -12%, gravity +0.02, damage +16% per level",
+    "enchantment.minecraft.breach.desc": "Converts L/(L+2) of bullet damage into absolute damage that ignores all damage reduction, damage caps and invulnerability"
 }

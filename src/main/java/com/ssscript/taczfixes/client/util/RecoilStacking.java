@@ -19,6 +19,12 @@ public final class RecoilStacking {
     private RecoilStacking() {
     }
 
+    /** 叠加是否接管相机后坐力。ShoulderSurfing 会接管相机, 此时保持主/副手各自的原有行为。 */
+    public static boolean handlesCamera() {
+        return com.ssscript.taczfixes.common.config.Config.RECOIL_STACKING.get()
+                && !com.tacz.guns.compat.shouldersurfing.ShoulderSurfingCompat.isInstalled();
+    }
+
     public static void reset() {
         LAYERS.clear();
     }

@@ -525,31 +525,56 @@ public abstract class MixinModernKineticGunScriptAPI {
 
     @Unique
     private BooleanSupplier dualWield$wrapManualGenerationTask(BooleanSupplier task) {
-        long generation = OffhandShooterManager.captureManualAsyncTaskGeneration(this.dataHolder, this.itemStack);
-        if (generation == Long.MIN_VALUE) {
+        if (!OffhandShooterManager.isOffhandData(this.dataHolder)) {
             return task;
         }
+        long generation = OffhandShooterManager.captureManualAsyncTaskGeneration(this.dataHolder, this.itemStack);
+        if (generation == Long.MIN_VALUE) {
+            // 非手动枪(BURST/AUTO 连发)也要在异步周期任务里压入副手上下文:
+            // TaCZ 的连发 lambda 与 GunScriptGuard 都会读 getMainHandItem(), 不压上下文时
+            // 主手空手/换枪就会让副手连发在第 2 发前中断。
+            return dualWield$wrapOffhandContextOnly(task);
+        }
         return () -> {
+            if (!OffhandShooterManager.isCurrentOffhandContext(this.shooter, this.dataHolder)) {
+                return false;
+            }
             if (!OffhandShooterManager.isManualAsyncTaskGenerationCurrent(this.shooter, this.dataHolder, this.itemStack, generation)) {
                 return false;
             }
             OffhandShooterManager.pushActiveData(this.dataHolder);
             try {
-                boolean asBoolean = task.getAsBoolean();
+                return task.getAsBoolean();
+            } finally {
                 OffhandShooterManager.popActiveData();
-                return asBoolean;
-            } catch (Throwable th) {
+            }
+        };
+    }
+
+    /** 非手动枪的副手异步任务: 只校验"仍是当前副手上下文", 并在执行期压入副手上下文。 */
+    @Unique
+    private BooleanSupplier dualWield$wrapOffhandContextOnly(BooleanSupplier task) {
+        return () -> {
+            if (!OffhandShooterManager.isCurrentOffhandContext(this.shooter, this.dataHolder)) {
+                return false;
+            }
+            OffhandShooterManager.pushActiveData(this.dataHolder);
+            try {
+                return task.getAsBoolean();
+            } finally {
                 OffhandShooterManager.popActiveData();
-                throw th;
             }
         };
     }
 
     @Unique
     private BooleanSupplier dualWield$wrapManualSafeAsyncTask(BooleanSupplier task, int cycles) {
+        if (!OffhandShooterManager.isOffhandData(this.dataHolder)) {
+            return task;
+        }
         long generation = OffhandShooterManager.captureManualAsyncTaskGeneration(this.dataHolder, this.itemStack);
         if (generation == Long.MIN_VALUE) {
-            return task;
+            return dualWield$wrapOffhandContextOnly(task);
         }
         OffhandShooterManager.recordManualSafeAsyncTask(this.dataHolder, this.itemStack, generation);
         AtomicInteger completedInvocations = new AtomicInteger();

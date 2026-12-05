@@ -65,7 +65,8 @@ public class MultishotHelper {
         ResourceLocation gunDisplayId = bullet.getGunDisplayId();
         boolean isTracer = bullet.isTracerAmmo();
         float damageMultiplier = ((MixinEntityKineticBulletAccessor) bullet).taczfixes$getShotDamageMultiplier();
-        float speedFactor = GunEnchantmentHelper.getRiptideSpeedFactor(shooter);
+        float speedFactor = GunEnchantmentHelper.getRiptideSpeedFactor(shooter)
+                * GunEnchantmentHelper.getDensitySpeedFactor(gunItem);
         Level world = shooter.level();
 
         float spreadDegrees = Config.ENCH_MULTISHOT_SPREAD_ANGLE.get().floatValue();

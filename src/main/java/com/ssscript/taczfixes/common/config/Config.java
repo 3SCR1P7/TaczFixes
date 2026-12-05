@@ -195,7 +195,6 @@ public class Config {
 
     public static final ModConfigSpec.BooleanValue GUN_ENCHANTMENT_ENABLED;
     public static final ModConfigSpec.IntValue GUN_ENCHANTMENT_VALUE;
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> GUN_ENCHANT_WHITELIST;
     public static final ModConfigSpec.BooleanValue GUN_ENCHANT_IGNORE_CONFLICT;
     public static final ModConfigSpec.DoubleValue ENCH_POWER_BULLET_MULT;
     public static final ModConfigSpec.DoubleValue ENCH_SMITE_BULLET_MULT;
@@ -226,6 +225,11 @@ public class Config {
     public static final ModConfigSpec.DoubleValue ENCH_QUICK_CHARGE_TIME_REDUCTION;
     public static final ModConfigSpec.DoubleValue ENCH_EFFICIENCY_FIRE_RATE_PERCENT_PER_LEVEL;
     public static final ModConfigSpec.DoubleValue ENCH_EFFICIENCY_BOLT_TIME_REDUCTION_PERCENT_PER_LEVEL;
+    public static final ModConfigSpec.DoubleValue ENCH_DENSITY_SPEED_REDUCTION_PERCENT_PER_LEVEL;
+    public static final ModConfigSpec.DoubleValue ENCH_DENSITY_GRAVITY_PER_LEVEL;
+    public static final ModConfigSpec.DoubleValue ENCH_DENSITY_DAMAGE_PERCENT_PER_LEVEL;
+    public static final ModConfigSpec.DoubleValue ENCH_WIND_BURST_CHANCE_PERCENT;
+    public static final ModConfigSpec.IntValue ENCH_WIND_BURST_COOLDOWN_MS;
     public static final ModConfigSpec.DoubleValue ENCH_OVERLOAD_DAMAGE_PERCENT;
     public static final ModConfigSpec.DoubleValue ENCH_ANNIHILATION_DAMAGE_PERCENT;
     public static final ModConfigSpec.DoubleValue ENCH_STABILITY_RECOIL_REDUCTION_PER_LEVEL;
@@ -962,58 +966,6 @@ public class Config {
         GUN_ENCHANTMENT_VALUE = BUILDER
                 .comment("枪械的附魔能力值。默认值：25")
                 .defineInRange("enchantment_value", 25, 1, 100);
-        GUN_ENCHANT_WHITELIST = BUILDER
-                .comment("允许的附魔列表。")
-                .defineList("whitelist", List.of(
-                        "minecraft:sharpness",
-                        "minecraft:smite",
-                        "minecraft:bane_of_arthropods",
-                        "minecraft:knockback",
-                        "minecraft:fire_aspect",
-                        "minecraft:looting",
-                        "minecraft:fortune",
-                        "minecraft:efficiency",
-                        "minecraft:silk_touch",
-                        "minecraft:sweeping_edge",
-                        "minecraft:power",
-                        "minecraft:punch",
-                        "minecraft:flame",
-                        "minecraft:infinity",
-                        "minecraft:loyalty",
-                        "minecraft:impaling",
-                        "minecraft:channeling",
-                        "minecraft:piercing",
-                        "minecraft:multishot",
-                        "minecraft:riptide",
-                        "minecraft:quick_charge",
-                        "minecraft:unbreaking",
-                        "minecraft:mending",
-                        "minecraft:vanishing_curse",
-                        "taczfixes:overload",
-                        "taczfixes:annihilation",
-                        "taczfixes:stability",
-                        "taczfixes:anti_gravity",
-                        "taczfixes:electromagnetic_coil",
-                        "taczfixes:standard_ammo",
-                        "taczfixes:neurotoxin",
-                        "taczfixes:chain_explosion",
-                        "taczfixes:preemptive_strike",
-                        "taczfixes:collector",
-                        "taczfixes:explosion_expert",
-                        "taczfixes:life_leech",
-                        "taczfixes:sniper_elite",
-                        "taczfixes:pandora_paradox",
-                        "taczfixes:smart_scope",
-                        "taczfixes:deep_learning",
-                        "taczfixes:equalizer",
-                        "taczfixes:random",
-                        "taczfixes:decapitation",
-                        "taczfixes:charge",
-                        "taczfixes:scarlet_death",
-                        "taczfixes:tokonagi",
-                        "taczfixes:ember",
-                        "taczfixes:poised",
-                        "taczfixes:seal_flare"), it -> it instanceof String);
         GUN_ENCHANT_IGNORE_CONFLICT = BUILDER
                 .comment("是否允许冲突附魔同时存在。",
                         "默认值：true")
@@ -1305,6 +1257,27 @@ public class Config {
         ENCH_SEAL_FLARE_IGNITE_TICKS = BUILDER
                 .comment("封焰时刻：过热阈值以上射击点燃目标的时长(tick)。默认值：80")
                 .defineInRange("seal_flare_ignite_ticks", 80, 0, 1200);
+        BUILDER.pop();
+
+        BUILDER.push("density");
+        ENCH_DENSITY_SPEED_REDUCTION_PERCENT_PER_LEVEL = BUILDER
+                .comment("致密：每级降低的子弹初速百分比。默认值：12")
+                .defineInRange("density_speed_reduction_percent_per_level", 12.0, 0.0, 100.0);
+        ENCH_DENSITY_GRAVITY_PER_LEVEL = BUILDER
+                .comment("致密：每级增加的子弹重力。默认值：0.02")
+                .defineInRange("density_gravity_per_level", 0.02, 0.0, 10.0);
+        ENCH_DENSITY_DAMAGE_PERCENT_PER_LEVEL = BUILDER
+                .comment("致密：每级提升的子弹伤害百分比。默认值：16")
+                .defineInRange("density_damage_percent_per_level", 16.0, 0.0, 1000.0);
+        BUILDER.pop();
+
+        BUILDER.push("wind_burst");
+        ENCH_WIND_BURST_CHANCE_PERCENT = BUILDER
+                .comment("风爆：命中实体时触发原版风爆效果的概率(百分比)。默认值：50")
+                .defineInRange("wind_burst_chance_percent", 50.0, 0.0, 100.0);
+        ENCH_WIND_BURST_COOLDOWN_MS = BUILDER
+                .comment("风爆：触发后的冷却时间(毫秒)，按玩家计算。默认值：2000")
+                .defineInRange("wind_burst_cooldown_ms", 2000, 0, 600000);
         BUILDER.pop();
         BUILDER.pop();
         SPECS.put("gun_enchantment", BUILDER.build());

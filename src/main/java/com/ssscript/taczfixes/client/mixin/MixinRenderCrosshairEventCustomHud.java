@@ -53,7 +53,8 @@ public class MixinRenderCrosshairEventCustomHud {
 
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true, remap = false)
     private static void taczfixes$hideTaczCrosshair(GuiGraphics graphics, Window window, CallbackInfo ci) {
-        if (CustomHudManager.isApricityRendering()) {
+        // 副手自定义 HUD 没有接管主手准星, 保留准星绘制。
+        if (CustomHudManager.isApricityRendering() && !CustomHudManager.isApricityOffhand()) {
             ci.cancel();
             return;
         }

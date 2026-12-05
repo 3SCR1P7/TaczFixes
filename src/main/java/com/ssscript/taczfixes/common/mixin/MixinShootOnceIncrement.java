@@ -33,7 +33,8 @@ public class MixinShootOnceIncrement {
         long delay = TaczFixesDataManager.usesConfiguredSpreadRecovery(dataId)
                 ? CeaseFireTiming.delay(shooter, gunItem, gun, true) : 0L;
         InaccuracyParams params = TaczFixesDataManager.resolveInaccuracyParams(dataId, state, gunItem, delay);
-        SpreadState.onShot(shooter, dataId, params);
+        boolean offhand = com.ssscript.taczfixes.common.util.OffhandShooterManager.isActiveOffhandStack(shooter, gunItem);
+        SpreadState.onShot(shooter, offhand, dataId, params);
         MultishotHelper.onShotStart();
         com.ssscript.taczfixes.common.util.DoubleShotHelper.onShotStart();
     }

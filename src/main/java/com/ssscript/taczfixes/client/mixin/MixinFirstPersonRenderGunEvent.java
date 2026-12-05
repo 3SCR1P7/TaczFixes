@@ -4,13 +4,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.client.util.CustomScopeViewShift;
+
 import com.ssscript.taczfixes.client.util.ScopeSwitchState;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.client.model.BedrockGunModel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.item.ItemDisplayContext;
+
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,12 +24,11 @@ public class MixinFirstPersonRenderGunEvent {
         ScopeSwitchState.aimingProgressValue = aimingProgress;
     }
 
-    /** 自定义槽瞄具开镜偏移: 整枪定位完成后压入, 由 GunItemRendererWrapper.cacheMuzzlePosition 弹出,
-     *  使枪口粒子绑定/模型渲染/枪口位置缓存都包含同一偏移。
-     *  同时: dual_wield 的 mirror 字段改为镜像整个第一人称枪械模型(仅双持主手渲染阶段)。 */
+    /** 双持主手的前后偏移: 整枪定位完成后再平移, 使枪口粒子/模型/枪口位置缓存一致。
+     *  自定义槽瞄具的开镜定位已折叠进 TaCZ 的定位矩阵, 这里不再压入额外偏移。 */
     @Inject(method = "applyFirstPersonGunTransform", at = @At("RETURN"), remap = false)
-    private static void taczfixes$pushCustomScopeViewShift(LocalPlayer player, ItemStack stack, PoseStack poseStack,
-                                                           BedrockGunModel model, float partialTick, CallbackInfo ci) {
+    private static void taczfixes$pushDualWieldForwardOffset(LocalPlayer player, ItemStack stack, PoseStack poseStack,
+                                                             BedrockGunModel model, float partialTick, CallbackInfo ci) {
         if (model == null) return;
 
         if (DualWieldClient.isDualMode(player)) {
@@ -38,7 +37,6 @@ public class MixinFirstPersonRenderGunEvent {
                             stack, Config.DUAL_WIELD_FORWARD_OFFSET_PISTOL.get(), Config.DUAL_WIELD_FORWARD_OFFSET_OTHER.get()));
             poseStack.translate(0.0d, 0.0d, -forwardOffset);
         }
-        CustomScopeViewShift.apply(poseStack, model, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
     }
 
 
