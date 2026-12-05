@@ -49,7 +49,6 @@ public class ClientMessageGunPosAlter {
         float clamped = Math.max(range[0], Math.min(range[1], message.value));
         if (Float.isNaN(clamped) || Float.isInfinite(clamped)) clamped = 0.0F;
         PosAlterStorage.set(gunStack, message.slotKey, clamped);
-        player.inventoryMenu.broadcastChanges();
     }
 
     private static boolean isValidSlotKey(ItemStack gunStack, String slotKey) {

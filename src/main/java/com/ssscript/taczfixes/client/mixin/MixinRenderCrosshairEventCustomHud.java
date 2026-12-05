@@ -30,6 +30,11 @@ public class MixinRenderCrosshairEventCustomHud {
         throw new AssertionError();
     }
 
+    @Shadow(remap = false)
+    private static void renderHitMarker(GuiGraphics graphics, Window window) {
+        throw new AssertionError();
+    }
+
     /**
      * TACZ only replaces the crosshair when the main hand holds a gun. When the
      * gun is in the offhand, draw the same TACZ crosshair instead of vanilla's.
@@ -51,6 +56,7 @@ public class MixinRenderCrosshairEventCustomHud {
             return;
         }
         event.setCanceled(true);
+        renderHitMarker(event.getGuiGraphics(), event.getWindow());
         renderCrosshair(event.getGuiGraphics(), event.getWindow());
         ci.cancel();
     }
