@@ -81,6 +81,6 @@ public final class OffhandNetworkHandler {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         DualWieldEligibility.clearClientRules();
         OffhandDisplayManager.clear();
-        com.ssscript.taczfixes.client.util.ScopeSwitchState.clear();
+        com.ssscript.taczfixes.client.util.refit.ScopeSwitchState.clear();
     }
 }

@@ -2,7 +2,7 @@ package com.ssscript.taczfixes.client.mixin;
 
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;

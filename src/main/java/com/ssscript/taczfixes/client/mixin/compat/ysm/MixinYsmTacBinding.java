@@ -2,7 +2,7 @@ package com.ssscript.taczfixes.client.mixin.compat.ysm;
 
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.resource.index.CommonGunIndex;
-import com.ssscript.taczfixes.common.compat.YsmDualWieldCompat;
+import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

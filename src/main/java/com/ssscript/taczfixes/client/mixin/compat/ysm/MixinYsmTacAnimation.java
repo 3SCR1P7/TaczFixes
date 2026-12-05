@@ -1,8 +1,8 @@
 package com.ssscript.taczfixes.client.mixin.compat.ysm;
 
 import com.tacz.guns.resource.index.CommonGunIndex;
-import com.ssscript.taczfixes.common.compat.YsmCompatibilityDiagnostics;
-import com.ssscript.taczfixes.common.compat.YsmDualWieldCompat;
+import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
+import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;

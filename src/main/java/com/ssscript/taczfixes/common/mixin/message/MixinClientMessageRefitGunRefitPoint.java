@@ -52,9 +52,9 @@ public class MixinClientMessageRefitGunRefitPoint {
             net.minecraft.resources.ResourceLocation previousId = gun.getAttachmentId(gunStack, realType);
             ItemStack copy = attachmentStack.copy();
             com.tacz.guns.util.VirtualOemAttachment.mark(copy);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.markGenerated(copy);
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.markGenerated(copy);
             gun.installAttachment(gunStack, copy);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.triggerChangeAttachment(sender,
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.triggerChangeAttachment(sender,
                     com.tacz.guns.api.DefaultAssets.isEmptyAttachmentId(previousId) ? null : previousId.toString(),
                     attachment.getAttachmentId(attachmentStack).toString());
             com.tacz.guns.resource.modifier.AttachmentPropertyManager.postChangeEvent(sender, gunStack);

@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.renderer;
 
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAttachment;

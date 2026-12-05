@@ -2,9 +2,9 @@ package com.ssscript.taczfixes.client.mixin.refit;
 
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
-import com.ssscript.taczfixes.client.util.CustomSlotButton;
-import com.ssscript.taczfixes.client.util.CustomSlotEntry;
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotButton;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotEntry;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
@@ -30,7 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 
 @Mixin(com.tacz.guns.client.gui.GunRefitScreen.class)
-public abstract class MixinGunRefitScreenCustomSlot extends Screen implements com.ssscript.taczfixes.client.util.RefitInventoryLayout {
+public abstract class MixinGunRefitScreenCustomSlot extends Screen implements com.ssscript.taczfixes.client.util.refit.RefitInventoryLayout {
 
     protected MixinGunRefitScreenCustomSlot(LocalPlayer player) {
         super(Component.literal(""));
@@ -55,7 +55,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
         ResourceLocation gunId = igun.getGunId(gunStack);
         Map<String, CustomSlotDefinition> slots = CustomSlotManager.getSlots(gunStack);
         boolean hiddenDefault = CustomSlotManager.isHiddenUnavailableDefault(gunId);
-        if (slots.isEmpty() && !hiddenDefault && !com.ssscript.taczfixes.client.util.RefitSlotLayout.scaled()) {
+        if (slots.isEmpty() && !hiddenDefault && !com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.scaled()) {
             // 无自定义槽、全局未开启隐藏默认槽且槽位尺寸为默认时保持 tacz 原生布局
             return;
         }
@@ -111,7 +111,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
             }
         }
 
-        int slotSize = com.ssscript.taczfixes.client.util.RefitSlotLayout.size();
+        int slotSize = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size();
         int y = 10;
         int col = 0;
         int selectedX = 0;
@@ -127,7 +127,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
                     this.renderables.remove(defSlot);
                     this.children().remove(defSlot);
                 } else {
-                    int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.slotX(this.width, col);
+                    int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.slotX(this.width, col);
                     defSlot.setX(x);
                     defSlot.setY(y);
                     defSlot.setWidth(slotSize);
@@ -136,7 +136,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
                         selectedDefaultX = x;
                         for (Renderable r : new java.util.ArrayList<>(this.renderables)) {
                             if (r instanceof RefitUnloadButton unload && !ownUnloadButtons.contains(unload)) {
-                                unload.setX(x + com.ssscript.taczfixes.client.util.RefitSlotLayout.scaled(5));
+                                unload.setX(x + com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.scaled(5));
                                 unload.setY(y + slotSize + 2);
                             }
                         }
@@ -145,7 +145,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
                 }
             }
             for (CustomSlotEntry se : grouped.get(t)) {
-                int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.slotX(this.width, col);
+                int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.slotX(this.width, col);
                 CustomSlotButton button = createCustomSlotButton(x, y, se, gunStack);
                 if (button != null) {
                     if (se.id.equals(CustomSlotGuiState.get())) {
@@ -159,7 +159,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
             }
         }
         for (CustomSlotEntry se : customList) {
-            int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.slotX(this.width, col);
+            int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.slotX(this.width, col);
             CustomSlotButton button = createCustomSlotButton(x, y, se, gunStack);
             if (button != null) {
                 if (se.id.equals(CustomSlotGuiState.get())) {
@@ -201,7 +201,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
         if (hasSelected && selected != null && !CustomSlotStorage.get(gunStack, selected).isEmpty()) {
             String unloadSlot = selected;
             RefitUnloadButton unload = new RefitUnloadButton(
-                    selectedX + com.ssscript.taczfixes.client.util.RefitSlotLayout.scaled(5),
+                    selectedX + com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.scaled(5),
                     selectedY + slotSize + 2,
                     btn -> com.ssscript.taczfixes.common.network.NetworkHandler.CHANNEL
                             .sendToServer(new com.ssscript.taczfixes.common.network.ClientMessageUnloadCustomSlot(unloadSlot)));
@@ -278,7 +278,7 @@ public abstract class MixinGunRefitScreenCustomSlot extends Screen implements co
             }
             ((com.tacz.guns.client.gui.GunRefitScreen) (Object) this).m_7856_();
         });
-        int size = com.ssscript.taczfixes.client.util.RefitSlotLayout.size();
+        int size = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size();
         button.setWidth(size);
         button.setHeight(size);
         if (entry.unavailable) {

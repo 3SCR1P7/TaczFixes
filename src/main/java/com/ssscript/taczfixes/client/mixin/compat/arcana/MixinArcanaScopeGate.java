@@ -1,8 +1,8 @@
 package com.ssscript.taczfixes.client.mixin.compat.arcana;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
-import com.ssscript.taczfixes.client.util.ScopeViewHelper;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeViewHelper;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.DefaultAssets;

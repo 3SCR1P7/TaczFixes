@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.model.attachment;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.tacz.guns.client.gui.components.refit.GunAttachmentSlot;
 import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;

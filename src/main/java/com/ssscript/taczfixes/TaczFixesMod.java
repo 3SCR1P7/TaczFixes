@@ -3,7 +3,7 @@ package com.ssscript.taczfixes;
 import com.ssscript.taczfixes.common.config.Config;
 
 import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
-import com.ssscript.taczfixes.common.loot.BarterPickFunction;
+import com.ssscript.taczfixes.common.util.BarterPickFunction;
 import com.ssscript.taczfixes.common.util.GunEnchantments;
 import com.ssscript.taczfixes.common.handler.GunAnvilHandler;
 import com.ssscript.taczfixes.common.handler.GunLevelHandler;
@@ -157,7 +157,7 @@ public class TaczFixesMod {
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.StaminaHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.ChargeCapabilityHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunSmithTableEnergyHandler());
-        MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.ArcanaSkillBridge());
+        MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
         if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
@@ -225,7 +225,7 @@ public class TaczFixesMod {
 
     private void onRegisterClientReloadListeners(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event) {
         event.registerReloadListener(new com.ssscript.taczfixes.client.util.ClientDisplayDataReloadListener());
-        event.registerReloadListener(new com.ssscript.taczfixes.client.attachment.AttachmentAnimationReloadListener());
+        event.registerReloadListener(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationReloadListener());
         event.registerReloadListener(new com.ssscript.taczfixes.common.data.AdapterNativeDataReloadListener());
         event.registerReloadListener((barrier, resourceManager, preparationsProfiler, reloadProfiler, backgroundExecutor, gameExecutor) ->
                 java.util.concurrent.CompletableFuture.completedFuture(null).thenCompose(barrier::wait)
@@ -249,7 +249,7 @@ public class TaczFixesMod {
                     com.ssscript.taczfixes.client.render.PbrRenderer::onRenderLevelStage);
             // 迷彩切换后让渲染侧按物品实例的缓存失效, 改装界面里立即看到效果
             com.ssscript.taczfixes.common.util.GunColorStorage.setCamoChangeListener(com.ssscript.taczfixes.client.util.camo.DynamicCamo::invalidate);
-            MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.attachment.AttachmentAnimationCameraHandler());
+            MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationCameraHandler());
             MinecraftForge.EVENT_BUS.register(new SteplessZoomHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.ScopeSwitchHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.ConfigKeyHandler());

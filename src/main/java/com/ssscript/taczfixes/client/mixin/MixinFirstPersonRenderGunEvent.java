@@ -5,7 +5,7 @@ import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.common.config.Config;
 
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.client.model.BedrockGunModel;
 import net.minecraft.client.Minecraft;

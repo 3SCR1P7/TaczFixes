@@ -4,7 +4,10 @@
     "attributes": ["Position", "UV0"],
     "samplers": [
         { "name": "Sampler0" },
-        { "name": "Sampler1" }
+        { "name": "Sampler1" },
+        { "name": "Sampler2" }
     ],
-    "uniforms": []
+    "uniforms": [
+        { "name": "SkyCaptureMode", "type": "int", "count": 1, "values": [0] }
+    ]
 }

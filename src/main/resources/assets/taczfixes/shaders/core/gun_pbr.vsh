@@ -26,13 +26,14 @@ out vec3 viewPosition;
 out vec3 viewNormal;
 out float skyExposure;
 flat out int illuminatedGroup;
+flat out float barrelHeat;
 
 void main() {
     vec4 position = ModelViewMat * vec4(Position, 1.0);
     gl_Position = ProjMat * position;
     viewPosition = position.xyz;
     viewNormal = normalize(transpose(inverse(mat3(ModelViewMat))) * Normal);
-    skyExposure = clamp(float(UV2.y) / 240.0, 0.0, 1.0);
+    skyExposure = clamp(float(UV2.y & ~15) / 240.0, 0.0, 1.0);
     // 1.20.1 的 <fog.glsl> 只有 fog_distance(mat4, vec3, int) 这一种签名
     // (1.21.1 起才加入 fog_distance(vec3, int)), 这里保留矩阵参数形式。
     vertexDistance = fog_distance(ModelViewMat, IViewRotMat * Position, FogShape);
@@ -41,6 +42,8 @@ void main() {
     // 打包光照最低位 = 发光组标记。原版路径由 MixinBedrockPartPbr 写入,
     // 加速路径由 MixinAcceleratedBufferBuilderPbr 在每次部件绘制前写入。
     illuminatedGroup = UV2.x & 1;
+    int heat = ((UV2.y & 15) << 3) | ((UV2.x >> 1) & 7);
+    barrelHeat = float(heat) / 127.0;
     lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
     overlayColor = texelFetch(Sampler1, UV1, 0);
     texCoord0 = UV0;

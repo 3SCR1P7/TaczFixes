@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.compat.arcana;
 
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.resources.ResourceLocation;

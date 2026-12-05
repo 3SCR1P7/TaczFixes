@@ -88,6 +88,13 @@ public class TaczFixesDataManager {
                 .orElse(gunId);
     }
 
+    @Nullable
+    public static GunTaczFixesData.MuzzleHeatConfig getMuzzleHeat(ResourceLocation gunId) {
+        ResourceLocation dataId = resolveDataId(gunId);
+        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        return data == null ? null : data.muzzle_heat;
+    }
+
     public static Double getLimbFactor(ResourceLocation dataId) {
         GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
         return data == null ? null : data.limb_factor;

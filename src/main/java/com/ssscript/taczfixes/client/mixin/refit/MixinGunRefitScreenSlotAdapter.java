@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.refit;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.common.network.ClientMessageSetCustomSlotAdapter;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;

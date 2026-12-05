@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.handler;
 
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.client.KeyMapping;

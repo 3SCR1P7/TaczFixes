@@ -3,7 +3,7 @@ package com.ssscript.taczfixes.client.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.ssscript.taczfixes.client.util.RangefinderDrawBudget;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.client.resource.pojo.display.gun.RangefinderManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;

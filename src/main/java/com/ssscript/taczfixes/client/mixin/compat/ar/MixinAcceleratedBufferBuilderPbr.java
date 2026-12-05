@@ -5,6 +5,7 @@ import com.github.argon4w.acceleratedrendering.core.buffers.accelerated.renderer
 import com.llamalad7.mixinextras.sugar.Local;
 import com.ssscript.taczfixes.client.render.BeamPbrRouting;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.compat.ar.AcceleratedBeamRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +28,7 @@ public abstract class MixinAcceleratedBufferBuilderPbr {
             return light;
         }
         if (renderer instanceof BedrockPart part) {
+            light = GunBarrelHeat.packedLight(part, light);
             for (BedrockPart node = part; node != null; node = node.getParent()) {
                 if (node.illuminated) {
                     PbrRenderer.markEmissionSource();

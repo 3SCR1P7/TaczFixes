@@ -1,8 +1,8 @@
 package com.ssscript.taczfixes.client.handler;
 
 import com.ssscript.taczfixes.client.util.AimingStaminaClientState;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
-import com.ssscript.taczfixes.client.util.ScopeViewHelper;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeViewHelper;
 import com.ssscript.taczfixes.common.config.Config;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;

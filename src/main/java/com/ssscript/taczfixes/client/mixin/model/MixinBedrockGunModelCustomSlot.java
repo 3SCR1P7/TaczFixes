@@ -3,11 +3,11 @@ package com.ssscript.taczfixes.client.mixin.model;
 import com.ssscript.taczfixes.client.util.ClientArGate;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
-import com.ssscript.taczfixes.client.util.CustomSlotAimMatrix;
-import com.ssscript.taczfixes.client.util.CustomSlotMount;
-import com.ssscript.taczfixes.client.util.StandbySlotBuffer;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotAimMatrix;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotMount;
+import com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer;
 import com.ssscript.taczfixes.client.util.LensDepthWriter;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.item.IAttachment;
@@ -167,7 +167,7 @@ public abstract class MixinBedrockGunModelCustomSlot {
                         poseStack.translate(0.0F, -1.5F, 0.0F);
                     }
                     applyNodePathTransform(actNode, poseStack);
-                    com.ssscript.taczfixes.client.util.StandbySlotBuffer.applyPosAlter(actNode, gun, poseStack, active);
+                    com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer.applyPosAlter(actNode, gun, poseStack, active);
                     LensDepthWriter.writeLensDepth(actItem, gun, poseStack, displayContext, light, overlay);
                     poseStack.popPose();
                 }
@@ -187,7 +187,7 @@ public abstract class MixinBedrockGunModelCustomSlot {
                     CustomSlotMount.sourceChain(self, gun, entry.getValue()),
                     !entry.getValue().source().isEmpty()));
         }
-        com.ssscript.taczfixes.client.util.StandbySlotBuffer.setPending(standby);
+        com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer.setPending(standby);
     }
 
     private static void applyNodePathTransform(com.tacz.guns.client.model.bedrock.BedrockPart node,

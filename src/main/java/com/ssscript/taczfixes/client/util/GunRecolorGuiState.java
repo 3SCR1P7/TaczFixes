@@ -1,5 +1,12 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.client.util.recolor.RecolorActionButton;
+import com.ssscript.taczfixes.client.util.recolor.RecolorCamoButton;
+import com.ssscript.taczfixes.client.util.recolor.RecolorClusterButton;
+import com.ssscript.taczfixes.client.util.recolor.RecolorPanelBackground;
+import com.ssscript.taczfixes.client.util.recolor.RecolorPanelWidget;
+import com.ssscript.taczfixes.client.util.recolor.RecolorSlider;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.common.network.ClientMessageGunColor;
 import com.ssscript.taczfixes.common.network.NetworkHandler;

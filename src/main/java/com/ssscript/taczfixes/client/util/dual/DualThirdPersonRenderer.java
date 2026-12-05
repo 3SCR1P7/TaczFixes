@@ -11,6 +11,7 @@ import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.tacz.guns.client.resource.pojo.TransformScale;
 import com.tacz.guns.client.resource.pojo.display.gun.GunTransform;
 import com.ssscript.taczfixes.client.mixin.MixinGunDisplayInstanceAccessor;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import java.util.List;
@@ -72,11 +73,16 @@ public final class DualThirdPersonRenderer {
             OffhandCameraController.applyModelRecoil(poseStack, stack, true);
         }
         // TaCZ 只支持右手第三人称枪械渲染; 左手位置由外层姿态提供, 这里固定用右手上下文。
-        Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, packedLight, packedOverlay, poseStack, buffer, entity.level(), entity.getId());
-        if (previousPhase == DualRenderContext.HandPhase.NONE) {
-            DualRenderContext.clear();
-        } else {
-            DualRenderContext.setPhase(previousPhase);
+        LivingEntity previousHolder = GunBarrelHeat.setRenderHolder(entity);
+        try {
+            Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, packedLight, packedOverlay, poseStack, buffer, entity.level(), entity.getId());
+        } finally {
+            GunBarrelHeat.setRenderHolder(previousHolder);
+            if (previousPhase == DualRenderContext.HandPhase.NONE) {
+                DualRenderContext.clear();
+            } else {
+                DualRenderContext.setPhase(previousPhase);
+            }
         }
         return true;
     }

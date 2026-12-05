@@ -530,7 +530,7 @@ public class AttachmentTaczFixesManager {
         return (data == null || data.light == null) && isSuppressor(gunItem, gun, id);
     }
 
-    private static ResourceLocation muzzleId(ItemStack stack, IGun gun) {
+    public static ResourceLocation muzzleId(ItemStack stack, IGun gun) {
         ResourceLocation id = gun.getAttachmentId(stack, AttachmentType.MUZZLE);
         if (id == null || DefaultAssets.isEmptyAttachmentId(id)) {
             id = gun.getBuiltInAttachmentId(stack, AttachmentType.MUZZLE);

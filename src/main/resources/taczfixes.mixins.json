@@ -6,8 +6,8 @@
     "compatibilityLevel": "JAVA_17",
     "refmap": "taczfixes.refmap.json",
     "mixins": [
-        "MixinAbstractGunDoBulletSpread",
-        "MixinAbstractGunStandardAmmo",
+        "gun.MixinAbstractGunDoBulletSpread",
+        "gun.MixinAbstractGunStandardAmmo",
         "MixinAnvilMenuGunConflict",
         "attachment.MixinAttachmentCachePropertyAdapter",
         "attachment.MixinAttachmentCachePropertyCustomSlot",

@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.shader;
 
 import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,6 +23,7 @@ public abstract class MixinBedrockPartPbr {
     @ModifyVariable(method = COMPILE, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
     private int taczfixes$pbrMarkIlluminated(int packedLight) {
         if (!PbrRenderer.enabled()) return packedLight;
+        packedLight = GunBarrelHeat.packedLight((BedrockPart) (Object) this, packedLight);
         for (BedrockPart part = (BedrockPart) (Object) this; part != null; part = part.getParent()) {
             if (part.illuminated) {
                 PbrRenderer.markEmissionSource();
