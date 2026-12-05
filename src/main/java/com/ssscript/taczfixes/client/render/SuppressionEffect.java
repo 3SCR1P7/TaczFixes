@@ -30,9 +30,9 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
 import java.io.IOException;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -58,12 +58,14 @@ public final class SuppressionEffect {
     private static long lastFrameNanos;
     /** 生成瞬间(spawn 数据未就绪)已进入检测范围、等待按真实 gunId 判定的子弹。
      *  此刻实体 id 尚未赋值(ClientboundAddEntity 先设位置后 setId), 因此按对象身份跟踪。 */
-    private static final Set<EntityKineticBullet> pendingBullets =
-            Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Map<EntityKineticBullet, PendingBulletPass> pendingBullets = new IdentityHashMap<>();
     /** 已触发过压制效果的子弹 id: 每颗子弹只触发一次。 */
     private static final Set<Integer> triggeredBullets = new HashSet<>();
     private static final int TRIGGERED_LIMIT = 4096;
     private static final int PENDING_LIMIT = 128;
+
+    private record PendingBulletPass(Vec3 from, Vec3 to) {
+    }
 
     /** 单次触发使用的完整参数: 全局配置 + 枪械 data(taczfixes.suppression)逐项覆盖。 */
     private record Params(boolean enabled, double detectionRange,
@@ -108,7 +110,7 @@ public final class SuppressionEffect {
         if (player == null || mc.level == null || bullet.level() != mc.level || mc.isPaused()) return;
 
         // 数据上限: 每颗子弹只触发一次; 挂起中的子弹不重复处理
-        if (pendingBullets.contains(bullet)) return;
+        if (pendingBullets.containsKey(bullet)) return;
         int id = bullet.getId();
         if (id != 0 && triggeredBullets.contains(id)) return;
         if (triggeredBullets.size() > TRIGGERED_LIMIT) triggeredBullets.clear();
@@ -119,8 +121,9 @@ public final class SuppressionEffect {
             // 生成瞬间的位置同步早于 spawn 数据(gunId/owner): 先按对象挂起,
             // 等 readSpawnData 结束(数据就绪的准确时刻)再用真实 gunId 判定并触发。
             double baseRange = Config.SUPPRESSION_DETECTION_RANGE.get();
-            if (distanceToSegmentSqr(player.getEyePosition(1.0f), from, to) > baseRange * baseRange) return;
-            pendingBullets.add(bullet);
+            Vec3 eyePosition = player.getEyePosition(1.0f);
+            if (eyePosition.distanceToSqr(closestPointOnSegment(eyePosition, from, to)) > baseRange * baseRange) return;
+            pendingBullets.put(bullet, new PendingBulletPass(from, to));
             return;
         }
         Params params = resolveParams(gunId);
@@ -134,17 +137,19 @@ public final class SuppressionEffect {
         double range = params.detectionRange()
                 * (heavy ? Config.SUPPRESSION_SNIPER_RPG_RANGE_MULTIPLIER.get() : 1.0);
         if (range <= 0.0) return;
-        double distSqr = distanceToSegmentSqr(player.getEyePosition(1.0f), from, to);
+        Vec3 eyePosition = player.getEyePosition(1.0f);
+        double distSqr = eyePosition.distanceToSqr(closestPointOnSegment(eyePosition, from, to));
         if (distSqr > range * range) return;
         if (id != 0 && triggeredBullets.add(id)) {
-            trigger(heavy, params);
+            trigger(heavy, params, from, to, eyePosition, range);
         }
     }
 
     /** readSpawnData 完成(枪械数据已就绪)时由 mixin 调用: 处理生成瞬间已进入检测范围的挂起子弹。 */
     public static void onBulletDataReady(EntityKineticBullet bullet) {
         if (!bullet.level().isClientSide()) return;
-        if (!pendingBullets.remove(bullet)) return;
+        PendingBulletPass pending = pendingBullets.remove(bullet);
+        if (pending == null) return;
         int id = bullet.getId();
         if (id != 0) triggeredBullets.add(id);
         ResourceLocation gunId = bullet.getGunId();
@@ -153,11 +158,16 @@ public final class SuppressionEffect {
         if (!params.enabled()) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player != null) {
-            Entity owner = bullet.getOwner();
-            if (!Config.SUPPRESSION_INCLUDE_OWN_BULLETS.get() && (owner == null || owner == player)) return;
-        }
-        trigger(isHeavy(gunId), params);
+        if (player == null) return;
+        Entity owner = bullet.getOwner();
+        if (!Config.SUPPRESSION_INCLUDE_OWN_BULLETS.get() && (owner == null || owner == player)) return;
+        boolean heavy = isHeavy(gunId);
+        double range = params.detectionRange()
+                * (heavy ? Config.SUPPRESSION_SNIPER_RPG_RANGE_MULTIPLIER.get() : 1.0);
+        if (range <= 0.0) return;
+        Vec3 eyePosition = player.getEyePosition(1.0f);
+        if (eyePosition.distanceToSqr(closestPointOnSegment(eyePosition, pending.from(), pending.to())) > range * range) return;
+        trigger(heavy, params, pending.from(), pending.to(), eyePosition, range);
     }
 
     private static boolean isHeavy(ResourceLocation gunId) {
@@ -200,15 +210,21 @@ public final class SuppressionEffect {
     }
 
     /** 点到线段的最短距离的平方(子弹观测位置之间的扫掠路径)。 */
-    private static double distanceToSegmentSqr(Vec3 point, Vec3 from, Vec3 to) {
+    private static Vec3 closestPointOnSegment(Vec3 point, Vec3 from, Vec3 to) {
         Vec3 dir = to.subtract(from);
         double lenSqr = dir.lengthSqr();
-        if (lenSqr < 1.0e-6) return point.distanceToSqr(to);
+        if (lenSqr < 1.0e-6) return to;
         double t = Mth.clamp(point.subtract(from).dot(dir) / lenSqr, 0.0, 1.0);
-        return point.distanceToSqr(from.add(dir.scale(t)));
+        return from.add(dir.scale(t));
     }
 
-    private static void trigger(boolean heavy, Params params) {
+    private static void trigger(boolean heavy, Params params, Vec3 from, Vec3 to,
+                                Vec3 eyePosition, double detectionRange) {
+        Vec3 closestPoint = closestPointOnSegment(eyePosition, from, to);
+        float feedbackStrength = detectionRange > 0.0D
+                ? (float) Mth.clamp(1.0D - eyePosition.distanceTo(closestPoint) / detectionRange, 0.0D, 1.0D)
+                : 0.0F;
+        SuppressionFeedback.trigger(closestPoint, eyePosition, feedbackStrength);
         boolean idle = blurRemainingMs <= 0.0 && abRemainingMs <= 0.0 && darkenRemainingMs <= 0.0;
         double exposure = params.exposureDuration();
         double blur = params.blurDuration();

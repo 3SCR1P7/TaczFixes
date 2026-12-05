@@ -71,6 +71,7 @@
 
     "config.taczfixes.category.auto_craft": "Auto Craft",
     "config.taczfixes.category.suppression": "Suppression",
+    "config.taczfixes.category.suppression_hearing": "Hearing Effects",
     "config.taczfixes.category.heavy_weapons": "Heavy Weapons",
     "config.taczfixes.category.visual_effect": "Visual Effects",
     "config.taczfixes.category.default_pbr": "Default PBR",
@@ -496,6 +497,14 @@
     "config.taczfixes.entry.aim_blur.focus_transition": "Focus Transition Time (s)",
 
     "config.taczfixes.entry.suppression.enabled": "Enable Suppression",
+    "config.taczfixes.entry.suppression.camera_shake_enabled": "Camera Shake",
+    "config.taczfixes.entry.suppression.camera_shake_strength": "Camera Shake Strength",
+    "config.taczfixes.entry.suppression.camera_shake_duration_ms": "Camera Shake Duration (ms)",
+    "config.taczfixes.entry.suppression.hearing_enabled": "Hearing Effects",
+    "config.taczfixes.entry.suppression.hearing_filter_strength": "Hearing Filter Strength",
+    "config.taczfixes.entry.suppression.hearing_filter_duration_ms": "Hearing Filter Duration (ms)",
+    "config.taczfixes.entry.suppression.hearing_tinnitus_strength": "Near-Miss Tinnitus Strength",
+    "config.taczfixes.entry.suppression.hearing_tinnitus_duration_ms": "Near-Miss Tinnitus Duration (ms)",
     "config.taczfixes.entry.suppression.exposure_strength": "Chromatic Aberration Strength",
     "config.taczfixes.entry.suppression.exposure_duration_ms": "Chromatic Aberration Duration (ms)",
     "config.taczfixes.entry.suppression.blur_strength": "Blur Strength",

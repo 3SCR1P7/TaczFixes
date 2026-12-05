@@ -31,7 +31,15 @@ public final class NoiseState {
     private static volatile float filterIntensity;
     private static volatile float soundProofingFilterIntensity;
     private static volatile float soundProofingVolumeMultiplier = 1.0F;
+    private static volatile float suppressionFilterIntensity;
     private static float ringVolume;
+    private static float fireNoiseRingVolume;
+    private static float suppressionRingPeak;
+    private static float suppressionFilterPeak;
+    private static long suppressionRingStartedAt;
+    private static long suppressionFilterStartedAt;
+    private static long suppressionRingDurationMs;
+    private static long suppressionFilterDurationMs;
 
     private NoiseState() {
     }
@@ -101,7 +109,14 @@ public final class NoiseState {
         double soundProofing = soundProofing(player);
         soundProofingFilterIntensity = (float) (soundProofing * Config.FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH.get());
         soundProofingVolumeMultiplier = (float) (1.0D - 0.5D * soundProofing);
+        if (Config.SUPPRESSION_ENABLED.get() && Config.SUPPRESSION_HEARING_ENABLED.get()) {
+            updateSuppressionHearing(System.nanoTime());
+        } else {
+            clearSuppressionHearing();
+        }
         if (minecraft.isPaused() || value <= 0.0D) {
+            updateRingingVolume();
+            ensureRingingSound(minecraft);
             return;
         }
 
@@ -125,11 +140,7 @@ public final class NoiseState {
         }
         updateIntensity(max);
 
-        var soundManager = minecraft.getSoundManager();
-        if (ringVolume > 0.0F && (ringing == null || !soundManager.isActive(ringing))) {
-            ringing = new RingingSound();
-            soundManager.play(ringing);
-        }
+        ensureRingingSound(minecraft);
     }
 
     public static float filterIntensity() {
@@ -144,6 +155,45 @@ public final class NoiseState {
         return soundProofingVolumeMultiplier;
     }
 
+    public static float suppressionFilterIntensity() {
+        return suppressionFilterIntensity;
+    }
+
+    public static void onSuppressionHearing(float strength) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (!Config.SUPPRESSION_HEARING_ENABLED.get() || player == null || !player.isAlive()) {
+            return;
+        }
+        if (!minecraft.isSameThread()) {
+            minecraft.execute(() -> onSuppressionHearing(strength));
+            return;
+        }
+
+        updateOwner(player);
+        long now = System.nanoTime();
+        updateSuppressionHearing(now);
+        double protection = soundProofing(player);
+        float protectedStrength = (float) (strength * (1.0D - 0.8D * protection));
+
+        long filterDuration = Config.SUPPRESSION_HEARING_FILTER_DURATION_MS.get();
+        if (filterDuration > 0L) {
+            suppressionFilterPeak = Math.max(suppressionFilterIntensity,
+                    protectedStrength * Config.SUPPRESSION_HEARING_FILTER_STRENGTH.get().floatValue());
+            suppressionFilterStartedAt = now;
+            suppressionFilterDurationMs = filterDuration;
+        }
+
+        long ringDuration = Config.SUPPRESSION_HEARING_TINNITUS_DURATION_MS.get();
+        if (ringDuration > 0L) {
+            suppressionRingPeak = Math.max(currentSuppressionRing(now),
+                    protectedStrength * Config.SUPPRESSION_HEARING_TINNITUS_STRENGTH.get().floatValue());
+            suppressionRingStartedAt = now;
+            suppressionRingDurationMs = ringDuration;
+        }
+        updateSuppressionHearing(now);
+    }
+
     public static void reset() {
         if (ringing != null) {
             Minecraft.getInstance().getSoundManager().stop(ringing);
@@ -154,6 +204,10 @@ public final class NoiseState {
         mainStopAt = offhandStopAt = nearbyStopAt = 0L;
         filterIntensity = soundProofingFilterIntensity = ringVolume = 0.0F;
         soundProofingVolumeMultiplier = 1.0F;
+        suppressionFilterIntensity = 0.0F;
+        fireNoiseRingVolume = suppressionRingPeak = suppressionFilterPeak = 0.0F;
+        suppressionRingStartedAt = suppressionFilterStartedAt = 0L;
+        suppressionRingDurationMs = suppressionFilterDurationMs = 0L;
     }
 
     private static void updateOwner(LocalPlayer player) {
@@ -176,8 +230,51 @@ public final class NoiseState {
     private static void updateIntensity(int max) {
         filterIntensity = Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()
                 * intensity(Config.FIRE_NOISE_FILTER_THRESHOLD.get(), max);
-        ringVolume = Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
+        fireNoiseRingVolume = Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
                 * intensity(Config.FIRE_NOISE_TINNITUS_THRESHOLD.get(), max);
+        updateRingingVolume();
+    }
+
+    private static void updateSuppressionHearing(long now) {
+        suppressionFilterIntensity = currentSuppressionFilter(now);
+        updateRingingVolume();
+    }
+
+    private static void clearSuppressionHearing() {
+        suppressionFilterIntensity = 0.0F;
+        suppressionRingPeak = suppressionFilterPeak = 0.0F;
+        suppressionRingStartedAt = suppressionFilterStartedAt = 0L;
+        suppressionRingDurationMs = suppressionFilterDurationMs = 0L;
+        updateRingingVolume();
+    }
+
+    private static float currentSuppressionFilter(long now) {
+        return decay(suppressionFilterPeak, suppressionFilterStartedAt, suppressionFilterDurationMs, now);
+    }
+
+    private static float currentSuppressionRing(long now) {
+        return decay(suppressionRingPeak, suppressionRingStartedAt, suppressionRingDurationMs, now);
+    }
+
+    private static float decay(float peak, long startedAt, long durationMs, long now) {
+        if (peak <= 0.0F || durationMs <= 0L || startedAt == 0L) {
+            return 0.0F;
+        }
+        double elapsedMs = Math.max(0L, now - startedAt) / 1.0E6D;
+        return (float) (peak * Math.max(0.0D, 1.0D - elapsedMs / durationMs));
+    }
+
+    private static void updateRingingVolume() {
+        ringVolume = Math.max(fireNoiseRingVolume, suppressionRingPeak <= 0.0F
+                ? 0.0F : currentSuppressionRing(System.nanoTime()));
+    }
+
+    private static void ensureRingingSound(Minecraft minecraft) {
+        var soundManager = minecraft.getSoundManager();
+        if (ringVolume > 0.0F && (ringing == null || !soundManager.isActive(ringing))) {
+            ringing = new RingingSound();
+            soundManager.play(ringing);
+        }
     }
 
     private static float intensity(int threshold, int max) {
