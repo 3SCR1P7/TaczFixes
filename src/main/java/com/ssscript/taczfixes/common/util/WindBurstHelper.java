@@ -25,11 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 风爆：命中实体时按概率触发原版「风爆」附魔的爆炸效果。
  *
- * <p>参数与 {@code data/minecraft/enchantment/wind_burst.json} 完全一致:
+ * <p>参数与 {@code data/minecraft/enchantment/wind_burst.json} 一致:
  * 半径 3.5、击退倍率按等级取 1.2 / 1.75 / 2.2(超过 3 级走 1.5 + 0.35×(级-1))、
  * 触发方块交互、风弹爆炸免疫方块标签、gust_emitter_small/large 粒子与
- * entity.wind_charge.wind_burst 音效。爆炸在射手位置生成且不造成伤害,
- * 因此效果就是把射手弹起、并把周围实体推开(和原版一致)。</p>
+ * entity.wind_charge.wind_burst 音效。爆炸在**命中实体所在位置**生成且不造成伤害,
+ * 因此效果就是把目标及其周围实体弹起/推开。</p>
  *
  * <p>原版风爆要求玩家处于下落状态, 枪械无法满足, 因此这里仅在命中实体时判定;
  * 冷却按玩家计, 触发成功后才开始冷却。</p>
@@ -43,7 +43,7 @@ public final class WindBurstHelper {
     private WindBurstHelper() {
     }
 
-    public static void tryTrigger(EntityKineticBullet bullet, LivingEntity shooter) {
+    public static void tryTrigger(EntityKineticBullet bullet, LivingEntity shooter, Vec3 hitPos) {
         if (!GunEnchantmentHelper.isEnabled() || !(shooter.level() instanceof ServerLevel serverLevel)) {
             return;
         }
@@ -66,15 +66,14 @@ public final class WindBurstHelper {
             long expireBefore = now - Math.max(cooldown, 60000L);
             LAST_TRIGGER.entrySet().removeIf(entry -> entry.getValue() < expireBefore);
         }
-        trigger(serverLevel, shooter, enchantLevel);
+        trigger(serverLevel, enchantLevel, hitPos);
     }
 
-    private static void trigger(ServerLevel level, LivingEntity shooter, int enchantLevel) {
+    private static void trigger(ServerLevel level, int enchantLevel, Vec3 pos) {
         Optional<HolderSet<Block>> immuneBlocks = BuiltInRegistries.BLOCK
                 .getTag(BlockTags.BLOCKS_WIND_CHARGE_EXPLOSIONS).map(tag -> tag);
         ExplosionDamageCalculator calculator = new SimpleExplosionDamageCalculator(
                 true, false, Optional.of(KNOCKBACK_MULTIPLIER.calculate(enchantLevel)), immuneBlocks);
-        Vec3 pos = shooter.position();
         level.explode(null, null, calculator, pos.x, pos.y, pos.z, RADIUS, false,
                 Level.ExplosionInteraction.TRIGGER,
                 ParticleTypes.GUST_EMITTER_SMALL, ParticleTypes.GUST_EMITTER_LARGE,

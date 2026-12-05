@@ -34,7 +34,7 @@ public class MixinEntityKineticBulletBreach {
         EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
         GunBulletEnchants enchants = (GunBulletEnchants) (Object) this;
         if (bullet.getOwner() instanceof LivingEntity shooter) {
-            WindBurstHelper.tryTrigger(bullet, shooter);
+            WindBurstHelper.tryTrigger(bullet, shooter, parts.hitPart().position());
         }
         float ratio = enchants.taczfixes$breachAbsoluteRatio();
         if (ratio <= 0.0F || damage <= 0.0F) {

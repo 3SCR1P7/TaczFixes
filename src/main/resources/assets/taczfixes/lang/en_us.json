@@ -31,8 +31,6 @@
     "enchantment.taczfixes.seal_flare": "Seal Flare",
     "death.attack.taczfixes.cardiac_arrest": "%1$s died of cardiac arrest caused by %2$s",
     "death.attack.taczfixes.abyss_gaze": "%1$s is gazing into the abyss.",
-    "death.attack.taczfixes.bullet_absolute": "%1$s was annihilated by %2$s",
-    "death.attack.taczfixes.bullet_absolute.player": "%1$s was annihilated by %2$s using %3$s",
 
     "key.taczfixes.switch_scope": "Switch Scope",
     "key.categories.taczfixes": "TaCZ Fixes",
@@ -695,8 +693,5 @@
     "enchantment.taczfixes.tokonagi.desc": "Hits imprison the target in Avici hellfire and freeze it",
     "enchantment.taczfixes.ember.desc": "Gun kills cause a non-destructive explosion that sets nearby entities on fire",
     "enchantment.taczfixes.poised.desc": "Take less damage while charging",
-    "enchantment.taczfixes.seal_flare.desc": "Higher heat means higher damage; overheated shots ignite the target and slow fire rate",
-    "enchantment.minecraft.wind_burst.desc": "50% chance on hit to trigger a vanilla wind burst (2s cooldown)",
-    "enchantment.minecraft.density.desc": "Bullet speed -12%, gravity +0.02, damage +16% per level",
-    "enchantment.minecraft.breach.desc": "Converts L/(L+2) of bullet damage into absolute damage that ignores all damage reduction, damage caps and invulnerability"
+    "enchantment.taczfixes.seal_flare.desc": "Higher heat means higher damage; overheated shots ignite the target and slow fire rate"
 }
