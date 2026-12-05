@@ -300,7 +300,6 @@
 
     "config.taczfixes.entry.enchantment.enabled":  "启用枪械附魔",
     "config.taczfixes.entry.enchantment.value":  "枪械附魔能力值",
-    "config.taczfixes.entry.enchantment.whitelist":  "允许的附魔列表",
     "config.taczfixes.entry.enchantment.ignore_conflict":  "允许冲突附魔同时存在",
     "config.taczfixes.entry.enchantment.power_bullet_mult":  "力量：每级子弹伤害倍率",
     "config.taczfixes.entry.enchantment.smite_bullet_mult":  "亡灵杀手：每级子弹伤害倍率",

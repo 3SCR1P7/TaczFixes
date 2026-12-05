@@ -18,7 +18,8 @@ public class MixinGunHudOverlayCustomHud {
     private void taczfixes$hideTaczHud(ForgeGui gui, GuiGraphics graphics, float partialTick,
                                        int width, int height, CallbackInfo ci) {
         if (!RenderConfig.GUN_HUD_ENABLE.get()) return;
-        if (CustomHudManager.isApricityRendering()) {
+        // 只有主手设置了自定义 HUD 时, 该页面才接管原生 HUD; 副手自定义 HUD 不吞主手原生 HUD。
+        if (CustomHudManager.isApricityRendering() && !CustomHudManager.isApricityOffhand()) {
             ci.cancel();
         }
     }

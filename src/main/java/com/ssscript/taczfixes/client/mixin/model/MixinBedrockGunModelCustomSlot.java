@@ -3,7 +3,7 @@ package com.ssscript.taczfixes.client.mixin.model;
 import com.ssscript.taczfixes.client.util.ClientArGate;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
-import com.ssscript.taczfixes.client.util.CustomScopeViewShift;
+import com.ssscript.taczfixes.client.util.CustomSlotAimMatrix;
 import com.ssscript.taczfixes.client.util.CustomSlotMount;
 import com.ssscript.taczfixes.client.util.StandbySlotBuffer;
 import com.ssscript.taczfixes.client.util.LensDepthWriter;
@@ -139,7 +139,7 @@ public abstract class MixinBedrockGunModelCustomSlot {
                             .ifPresent(name -> this.adapterToRender.add(name));
                 }
             }
-            ItemStack standardScope = CustomScopeViewShift.readStandardScope(gun);
+            ItemStack standardScope = CustomSlotAimMatrix.readStandardScope(gun);
             if (standardScope.isEmpty()) {
                 standardScope = igun.getBuiltinAttachment(gun, AttachmentType.SCOPE);
             }
@@ -159,7 +159,7 @@ public abstract class MixinBedrockGunModelCustomSlot {
                 }
                 com.tacz.guns.client.model.bedrock.BedrockPart actNode =
                         CustomSlotMount.nodeFor(self, activeEntry, active);
-                if (actNode != null && CustomScopeViewShift.isScopeAttachment(actItem)) {
+                if (actNode != null && CustomSlotAimMatrix.isScopeAttachment(actItem)) {
                     poseStack.pushPose();
                     CustomSlotMount.apply(poseStack, CustomSlotMount.sourceChain(self, gun, activeEntry),
                             gun, displayContext, light, overlay);

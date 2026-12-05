@@ -162,7 +162,6 @@
         "renderer.MixinGunItemRendererWrapperAccessor",
         "renderer.MixinGunItemRendererWrapperSlotGlint",
         "renderer.MixinGunItemRendererWrapperTransparency",
-        "renderer.MixinGunItemRendererWrapperMuzzleShift",
         "MixinGunSlotTextureGlint",
         "MixinGunLevelUpToast",
         "MixinGunPropertyDiagrams",

@@ -8,8 +8,8 @@ import org.joml.Vector3f;
 
 @OnlyIn(Dist.CLIENT)
 public final class DualMuzzleFlashState {
-    private static DualRenderContext.HandPhase latestHand = DualRenderContext.HandPhase.NONE;
-    private static long latestTimestamp = -1;
+    private static volatile DualRenderContext.HandPhase latestHand = DualRenderContext.HandPhase.NONE;
+    private static volatile long latestTimestamp = -1;
     private static final Vector3f MAIN_MUZZLE = new Vector3f();
     private static final Vector3f OFFHAND_MUZZLE = new Vector3f();
     private static boolean mainMuzzleValid;

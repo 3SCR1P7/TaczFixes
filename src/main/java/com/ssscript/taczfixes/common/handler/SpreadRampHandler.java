@@ -18,7 +18,9 @@ public class SpreadRampHandler {
         if (gun != null) {
             var id = TaczFixesDataManager.resolveDataId(gun.getGunId(stack));
             if (id != null && TaczFixesDataManager.usesConfiguredSpreadRecovery(id)) {
-                SpreadState.recordLatestFire(event.getShooter(), id);
+                boolean offhand = com.ssscript.taczfixes.common.util.OffhandShooterManager.isActiveOffhandStack(
+                        event.getShooter(), stack);
+                SpreadState.recordLatestFire(event.getShooter(), offhand, id);
             }
         }
     }

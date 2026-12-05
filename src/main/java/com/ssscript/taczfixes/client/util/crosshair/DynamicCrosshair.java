@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
@@ -219,8 +220,20 @@ public final class DynamicCrosshair {
         InaccuracyType type = InaccuracyType.getInaccuracyType(player);
         Map<InaccuracyType, Float> table = null;
         IGunOperator operator = IGunOperator.fromLivingEntity(player);
+        ClientGunIndex index = (ClientGunIndex) TimelessAPI.getClientGunIndex(gun.getGunId(stack)).orElse(null);
+        GunData data = index == null ? null : index.getGunData();
         AttachmentCacheProperty cache = stack == player.getMainHandItem() && operator != null
                 ? operator.getCacheProperty() : null;
+        if (cache == null && data != null && stack == player.getOffhandItem()
+                && DualWieldEligibility.isDualWielding(player)) {
+            // 副手: 必须用副手独立构建的配件缓存, 否则装了改散布配件的枪准星会和实际散布不一致。
+            try {
+                cache = OffhandDisplayManager.getClientState()
+                        .getAttachmentCacheForRecoil(player, stack, gun, data);
+            } catch (RuntimeException ignored) {
+                cache = null;
+            }
+        }
         if (cache != null) {
             try {
                 table = cache.getCache(GunProperties.INACCURACY);
@@ -228,12 +241,8 @@ public final class DynamicCrosshair {
                 table = null;
             }
         }
-        if (table == null) {
-            ClientGunIndex index = (ClientGunIndex) TimelessAPI.getClientGunIndex(gun.getGunId(stack)).orElse(null);
-            GunData data = index == null ? null : index.getGunData();
-            if (data != null) {
-                table = data.getInaccuracy();
-            }
+        if (table == null && data != null) {
+            table = data.getInaccuracy();
         }
         if (table == null || table.isEmpty()) {
             return 1.0f;
@@ -255,7 +264,8 @@ public final class DynamicCrosshair {
             }
         }
         base *= jumpFactor;
-        base = CrosshairSpreadRamp.modifyInaccuracy(player, gun.getGunId(stack), base);
+        base = CrosshairSpreadRamp.modifyInaccuracy(player, gun.getGunId(stack),
+                stack == player.getOffhandItem(), base);
         return Mth.clamp(base / REFERENCE_HIP_INACCURACY, 0.0f, MAX_RATIO);
     }
 

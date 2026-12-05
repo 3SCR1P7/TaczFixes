@@ -16,6 +16,63 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 public class GunEnchantmentHelper {
+    /** 固定对枪械可用的附魔(白名单配置已移除, 不再允许自定义)。 */
+    private static final List<String> GUN_ENCHANTMENTS = List.of(
+            "minecraft:sharpness",
+            "minecraft:smite",
+            "minecraft:bane_of_arthropods",
+            "minecraft:knockback",
+            "minecraft:fire_aspect",
+            "minecraft:looting",
+            "minecraft:fortune",
+            "minecraft:efficiency",
+            "minecraft:silk_touch",
+            "minecraft:sweeping_edge",
+            "minecraft:power",
+            "minecraft:punch",
+            "minecraft:flame",
+            "minecraft:infinity",
+            "minecraft:loyalty",
+            "minecraft:impaling",
+            "minecraft:channeling",
+            "minecraft:piercing",
+            "minecraft:multishot",
+            "minecraft:riptide",
+            "minecraft:quick_charge",
+            "minecraft:unbreaking",
+            "minecraft:mending",
+            "minecraft:vanishing_curse",
+            "taczfixes:overload",
+            "taczfixes:annihilation",
+            "taczfixes:stability",
+            "taczfixes:anti_gravity",
+            "taczfixes:electromagnetic_coil",
+            "taczfixes:standard_ammo",
+            "taczfixes:neurotoxin",
+            "taczfixes:chain_explosion",
+            "taczfixes:preemptive_strike",
+            "taczfixes:collector",
+            "taczfixes:explosion_expert",
+            "taczfixes:life_leech",
+            "taczfixes:sniper_elite",
+            "taczfixes:pandora_paradox",
+            "taczfixes:smart_scope",
+            "taczfixes:deep_learning",
+            "taczfixes:equalizer",
+            "taczfixes:random",
+            "taczfixes:decapitation",
+            "taczfixes:charge",
+            "taczfixes:abyssgazer",
+            "taczfixes:double_shot",
+            "taczfixes:focused_ammo",
+            "taczfixes:arcana_eden",
+            "taczfixes:patience",
+            "taczfixes:scarlet_death",
+            "taczfixes:tokonagi",
+            "taczfixes:ember",
+            "taczfixes:poised",
+            "taczfixes:seal_flare");
+
     private GunEnchantmentHelper() {
     }
 
@@ -28,11 +85,7 @@ public class GunEnchantmentHelper {
             return false;
         }
         ResourceLocation key = ForgeRegistries.ENCHANTMENTS.getKey(enchantment);
-        if (key == null) {
-            return false;
-        }
-        List<? extends String> whitelist = Config.GUN_ENCHANT_WHITELIST.get();
-        return whitelist.contains(key.toString());
+        return key != null && GUN_ENCHANTMENTS.contains(key.toString());
     }
 
     public static int getLevel(ItemStack stack, Enchantment enchantment) {
@@ -212,6 +265,35 @@ public class GunEnchantmentHelper {
             return 1.0f;
         }
         return 1.0f + (float) (Config.ENCH_EFFICIENCY_FIRE_RATE_PERCENT_PER_LEVEL.get() / 100.0 * level);
+    }
+
+    /**
+     * 射速因子: 效率附魔 × 封焰时刻过热降速。
+     *
+     * <p>{@code GunData#getShootInterval} 与副手射速解析({@link OffhandGunPropertyResolver})
+     * 共用同一份计算, 保证主手/副手吃到同样的射速附魔。</p>
+     */
+    public static float getFireRateFactor(ItemStack gun) {
+        if (gun == null || gun.isEmpty() || !isEnabled()) {
+            return 1.0f;
+        }
+        return getEfficiencyFireRateFactor(gun) * getSealFlareFireRateFactor(gun);
+    }
+
+    /** 封焰时刻: 过热进度超过阈值后射速线性下降(1.0 -> 最低射速百分比)。没附魔/没过热时返回 1。 */
+    public static float getSealFlareFireRateFactor(ItemStack gun) {
+        if (GunEnchantmentUtil.level(gun, TaczFixesMod.SEAL_FLARE_ENCHANTMENT) <= 0) {
+            return 1.0f;
+        }
+        float heat = GunEnchantmentUtil.heatProgress(gun);
+        float threshold = (float) (Config.ENCH_SEAL_FLARE_HEAT_THRESHOLD_PERCENT.get() / 100.0D);
+        if (heat <= threshold) {
+            return 1.0f;
+        }
+        float minRate = (float) (Config.ENCH_SEAL_FLARE_MIN_FIRE_RATE_PERCENT.get() / 100.0D);
+        float range = Math.max(1.0f - threshold, 0.0001f);
+        float t = Math.min((heat - threshold) / range, 1.0f);
+        return 1.0f - t * (1.0f - Math.max(minRate, 0.01f));
     }
 
     public static float getEfficiencyBoltTimeFactor(ItemStack gun) {

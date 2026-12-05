@@ -71,6 +71,11 @@ public final class OffhandGunHudOverlay implements IGuiOverlay {
         if (!((Boolean) RenderConfig.GUN_HUD_ENABLE.get()).booleanValue()) {
             return;
         }
+        // 副手枪配了 ApricityUI 自定义 HUD 时, 固定位置的原生副手 HUD 让位给自定义页面。
+        if (com.ssscript.taczfixes.client.hud.CustomHudManager.isApricityRendering()
+                && com.ssscript.taczfixes.client.hud.CustomHudManager.isApricityOffhand()) {
+            return;
+        }
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (!(player instanceof IClientPlayerGunOperator) || !DualWieldClient.isDualMode(player) || (gun = IGun.getIGunOrNull((stack = player.getOffhandItem()))) == null) {

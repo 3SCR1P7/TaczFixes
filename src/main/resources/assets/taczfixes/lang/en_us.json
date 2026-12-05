@@ -298,7 +298,6 @@
 
     "config.taczfixes.entry.enchantment.enabled": "Enable Gun Enchantments",
     "config.taczfixes.entry.enchantment.value": "Gun Enchantability",
-    "config.taczfixes.entry.enchantment.whitelist": "Allowed Enchantments",
     "config.taczfixes.entry.enchantment.ignore_conflict": "Allow Conflicting Enchantments",
     "config.taczfixes.entry.enchantment.power_bullet_mult": "Power: Bullet Damage Multiplier per Level",
     "config.taczfixes.entry.enchantment.smite_bullet_mult": "Smite: Bullet Damage Multiplier per Level",

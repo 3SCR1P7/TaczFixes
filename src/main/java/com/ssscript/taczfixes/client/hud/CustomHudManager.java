@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.hud;
 
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
+import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -25,7 +26,7 @@ public final class CustomHudManager {
         APRICITY
     }
 
-    /** 当前主手枪与自定义 HUD 的解析结果。 */
+    /** 当前生效的自定义 HUD 所属枪械(优先主手, 主手没有时回落副手)。 */
     public static final class ActiveGun {
         public final LocalPlayer player;
         public final ItemStack stack;
@@ -33,36 +34,49 @@ public final class CustomHudManager {
         public final ResourceLocation gunId;
         public final ResourceLocation hudId;
         public final String config;
+        /** true 表示这个自定义 HUD 属于副手枪(双持且主手没有配置自定义 HUD)。 */
+        public final boolean offhand;
 
         private ActiveGun(LocalPlayer player, ItemStack stack, IGun gun,
-                          ResourceLocation gunId, ResourceLocation hudId, String config) {
+                          ResourceLocation gunId, ResourceLocation hudId, String config, boolean offhand) {
             this.player = player;
             this.stack = stack;
             this.gun = gun;
             this.gunId = gunId;
             this.hudId = hudId;
             this.config = config;
+            this.offhand = offhand;
         }
 
         public String key() {
-            return gunId + "|" + config;
+            return gunId + "|" + config + (offhand ? "|offhand" : "|mainhand");
         }
     }
 
     private static final Map<ResourceLocation, Boolean> HTML_EXISTS = new HashMap<>();
 
     private static volatile boolean apricityRendering;
+    /** 正在渲染的自定义 HUD 是否属于副手枪。 */
+    private static volatile boolean apricityOffhand;
     private static volatile boolean apricityFailed;
 
     private CustomHudManager() {
     }
 
-    /** 当前主手配置了自定义 HUD 的枪械, 未配置/旧格式/AUI 未安装返回 null。 */
+    /** 当前配置了自定义 HUD 的枪械(优先主手), 未配置/旧格式/AUI 未安装返回 null。 */
     public static ActiveGun activeGun() {
         if (!ApricityHudSupport.isAvailable()) return null;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return null;
-        ItemStack stack = player.getMainHandItem();
+        ActiveGun main = resolve(player, player.getMainHandItem(), false);
+        if (main != null) return main;
+        // 副手: 仅双持时支持, 主手没有自定义 HUD 才用副手的。
+        ItemStack offhand = player.getOffhandItem();
+        if (offhand.isEmpty() || !DualWieldEligibility.isDualWielding(player)) return null;
+        return resolve(player, offhand, true);
+    }
+
+    private static ActiveGun resolve(LocalPlayer player, ItemStack stack, boolean offhand) {
         IGun gun = IGun.getIGunOrNull(stack);
         if (gun == null) return null;
         ResourceLocation gunId = gun.getGunId(stack);
@@ -73,7 +87,7 @@ public final class CustomHudManager {
         String config = data.custom_hud.trim();
         ResourceLocation hudId = parseHudId(config);
         if (hudId == null) return null;
-        return new ActiveGun(player, stack, gun, gunId, hudId, config);
+        return new ActiveGun(player, stack, gun, gunId, hudId, config, offhand);
     }
 
     /** 只有 ApricityUI 已安装且对应 HTML 存在时才启用 AUI HUD。 */
@@ -91,6 +105,14 @@ public final class CustomHudManager {
         apricityRendering = rendering;
     }
 
+    public static boolean isApricityOffhand() {
+        return apricityOffhand;
+    }
+
+    public static void setApricityOffhand(boolean offhand) {
+        apricityOffhand = offhand;
+    }
+
     public static boolean isApricityFailed() {
         return apricityFailed;
     }
@@ -102,6 +124,7 @@ public final class CustomHudManager {
     public static void clear() {
         HTML_EXISTS.clear();
         apricityRendering = false;
+        apricityOffhand = false;
         apricityFailed = false;
     }
 

@@ -63,6 +63,12 @@ public final class OffhandGunPropertyResolver {
         if (cache != null && (modifiedRoundsPerMinute = (Integer) cache.getCache(RpmModifier.ID)) != null) {
             roundsPerMinute = Math.max(modifiedRoundsPerMinute.intValue(), 1);
         }
+        // 射速附魔(效率 / 封焰时刻)与主手一致: 在 rpm 源头乘因子, 再做过热插值,
+        // 因为 GunData#getShootInterval 里的这笔计算不会经过副手射速解析。
+        float fireRateFactor = GunEnchantmentHelper.getFireRateFactor(stack);
+        if (Math.abs(fireRateFactor - 1.0f) > 0.0001f) {
+            roundsPerMinute = Math.max(Math.round(roundsPerMinute * fireRateFactor), 1);
+        }
         if (gunData.hasHeatData()) {
             roundsPerMinute = Math.max(1, (int) (roundsPerMinute * gun.lerpRPM(stack)));
         }

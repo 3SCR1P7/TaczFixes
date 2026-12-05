@@ -190,7 +190,8 @@ public final class ClientOffhandState {
         return cache;
     }
 
-    AttachmentCacheProperty getAttachmentCacheForRecoil(LocalPlayer player, ItemStack stack, IGun gun, GunData data) {
+    /** 副手独立构建的配件缓存(与主手 operator.getCacheProperty() 对应), 供后坐力/准星等读取。 */
+    public AttachmentCacheProperty getAttachmentCacheForRecoil(LocalPlayer player, ItemStack stack, IGun gun, GunData data) {
         return getOrRebuildAttachmentCache(player, stack, gun, data, gun.getFireMode(stack));
     }
 

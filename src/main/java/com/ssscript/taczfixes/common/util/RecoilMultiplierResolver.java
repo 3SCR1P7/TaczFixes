@@ -7,11 +7,26 @@ import java.util.List;
 import java.util.Map;
 
 public class RecoilMultiplierResolver {
-    private static final Map<GunTaczFixesData.RecoilConfig, Channel> CHANNELS = new HashMap<>();
+    /**
+     * 倍率通道所属的手。
+     *
+     * <p>主手与副手必须分开计数: 双持两把枪可能共用同一份枪械/配件 data 里的
+     * {@code recoil_multiplier} 配置对象, 若共用一个通道, 每次 {@link #advance} 的
+     * {@code retainAll} 都会把另一只手的计数清掉, 连发倍率就永远停在第一发。</p>
+     */
+    public enum Scope {
+        MAIN_HAND,
+        OFF_HAND
+    }
+
+    private static final Map<ChannelKey, Channel> CHANNELS = new HashMap<>();
 
     private static class Channel {
         int shotCount;
         long lastShotTime;
+    }
+
+    private record ChannelKey(Scope scope, GunTaczFixesData.RecoilConfig config) {
     }
 
     private RecoilMultiplierResolver() {
@@ -24,16 +39,24 @@ public class RecoilMultiplierResolver {
     }
 
     public static float[] advance(List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
+        return advance(Scope.MAIN_HAND, configs, now, defaultWindow);
+    }
+
+    /**
+     * 线程安全: 双持毫秒补射会在调度线程调用 {@link #peek}(主手击退), 而 {@code advance}
+     * 在主线程(客户端 GunFireEvent / 副手开火)执行, 两者会并发访问通道表。
+     */
+    public static synchronized float[] advance(Scope scope, List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
         if (configs == null || configs.isEmpty()) {
-            CHANNELS.clear();
+            CHANNELS.keySet().removeIf(key -> key.scope() == scope);
             return new float[]{1.0f, 1.0f};
         }
-        CHANNELS.keySet().retainAll(configs);
+        CHANNELS.keySet().removeIf(key -> key.scope() == scope && !configs.contains(key.config()));
         float pitch = 1.0f;
         float yaw = 1.0f;
         for (GunTaczFixesData.RecoilConfig config : configs) {
             if (!isActive(config)) continue;
-            Channel channel = CHANNELS.computeIfAbsent(config, k -> new Channel());
+            Channel channel = CHANNELS.computeIfAbsent(new ChannelKey(scope, config), k -> new Channel());
             long window = config.window != null ? config.window : defaultWindow;
             long elapsed = now - channel.lastShotTime;
             channel.shotCount = (elapsed < 0 || elapsed >= window) ? 1 : channel.shotCount + 1;
@@ -46,6 +69,10 @@ public class RecoilMultiplierResolver {
     }
 
     public static float[] peek(List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
+        return peek(Scope.MAIN_HAND, configs, now, defaultWindow);
+    }
+
+    public static synchronized float[] peek(Scope scope, List<GunTaczFixesData.RecoilConfig> configs, long now, long defaultWindow) {
         if (configs == null || configs.isEmpty()) {
             return new float[]{1.0f, 1.0f};
         }
@@ -53,7 +80,7 @@ public class RecoilMultiplierResolver {
         float yaw = 1.0f;
         for (GunTaczFixesData.RecoilConfig config : configs) {
             if (!isActive(config)) continue;
-            Channel channel = CHANNELS.get(config);
+            Channel channel = CHANNELS.get(new ChannelKey(scope, config));
             long window = config.window != null ? config.window : defaultWindow;
             long elapsed = now - (channel == null ? 0 : channel.lastShotTime);
             int count = (channel == null || elapsed < 0 || elapsed >= window) ? 1 : channel.shotCount + 1;

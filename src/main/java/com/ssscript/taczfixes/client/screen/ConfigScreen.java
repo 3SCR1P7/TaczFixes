@@ -500,7 +500,6 @@ public class ConfigScreen {
     private void buildEnchantment(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "enchantment.enabled", Config.GUN_ENCHANTMENT_ENABLED);
         int_(cat, entry, "enchantment.value", Config.GUN_ENCHANTMENT_VALUE);
-        lst_(cat, entry, "enchantment.whitelist", Config.GUN_ENCHANT_WHITELIST);
         bool_(cat, entry, "enchantment.ignore_conflict", Config.GUN_ENCHANT_IGNORE_CONFLICT);
 
         sub(cat, entry, "general", e -> {

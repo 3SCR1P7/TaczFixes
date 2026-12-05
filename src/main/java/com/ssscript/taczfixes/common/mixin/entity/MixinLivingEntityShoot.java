@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.common.mixin.entity;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.ssscript.taczfixes.common.data.CustomFireModeManager;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
+import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.util.BrainyShotContext;
 import com.ssscript.taczfixes.common.util.BurstBlockHelper;
 import com.ssscript.taczfixes.common.util.OffhandGunPropertyResolver;
@@ -13,6 +14,7 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.entity.shooter.LivingEntityShoot;
 import com.tacz.guns.entity.shooter.ShooterDataHolder;
+import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -129,9 +131,20 @@ public class MixinLivingEntityShoot {
         long interval = OffhandGunPropertyResolver.getShootInterval(stack, gun, gunData, fireMode, this.data.cacheProperty);
         if (interval < 0) {
             callback.setReturnValue(-1L);
-        } else {
-            long elapsed = timestamp - this.data.shootTimestamp;
-            callback.setReturnValue(Long.valueOf(Math.max((interval - elapsed) - 5, 0L)));
+            return;
         }
+        long elapsed = timestamp - this.data.shootTimestamp;
+        long coolDown = Math.max((interval - elapsed) - 5, 0L);
+        // 栓动枪"拉栓前冷却"按配件 manual_action_time 缩减。主手走 RETURN 注入
+        // (MixinLivingEntityShootBoltCooldown), 副手在本 HEAD 注入里提前返回, 需要手动应用同一倍率。
+        if (coolDown > 0L && gunData.getBolt() == Bolt.MANUAL_ACTION) {
+            double manualActionFactor = AttachmentTaczFixesManager.getManualActionTimeFactor(stack);
+            if (manualActionFactor <= 0.0d) {
+                coolDown = 0L;
+            } else if (manualActionFactor != 1.0d) {
+                coolDown = Math.max(0L, (long) (coolDown / manualActionFactor));
+            }
+        }
+        callback.setReturnValue(coolDown);
     }
 }

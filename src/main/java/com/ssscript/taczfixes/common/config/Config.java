@@ -197,7 +197,6 @@ public class Config {
 
     public static final ForgeConfigSpec.BooleanValue GUN_ENCHANTMENT_ENABLED;
     public static final ForgeConfigSpec.IntValue GUN_ENCHANTMENT_VALUE;
-    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> GUN_ENCHANT_WHITELIST;
     public static final ForgeConfigSpec.BooleanValue GUN_ENCHANT_IGNORE_CONFLICT;
     public static final ForgeConfigSpec.DoubleValue ENCH_POWER_BULLET_MULT;
     public static final ForgeConfigSpec.DoubleValue ENCH_SMITE_BULLET_MULT;
@@ -1032,58 +1031,6 @@ public class Config {
         GUN_ENCHANTMENT_VALUE = BUILDER
                 .comment("枪械的附魔能力值。默认值：25")
                 .defineInRange("enchantment_value", 25, 1, 100);
-        GUN_ENCHANT_WHITELIST = BUILDER
-                .comment("允许的附魔列表。")
-                .defineList("whitelist", List.of(
-                        "minecraft:sharpness",
-                        "minecraft:smite",
-                        "minecraft:bane_of_arthropods",
-                        "minecraft:knockback",
-                        "minecraft:fire_aspect",
-                        "minecraft:looting",
-                        "minecraft:fortune",
-                        "minecraft:efficiency",
-                        "minecraft:silk_touch",
-                        "minecraft:sweeping_edge",
-                        "minecraft:power",
-                        "minecraft:punch",
-                        "minecraft:flame",
-                        "minecraft:infinity",
-                        "minecraft:loyalty",
-                        "minecraft:impaling",
-                        "minecraft:channeling",
-                        "minecraft:piercing",
-                        "minecraft:multishot",
-                        "minecraft:riptide",
-                        "minecraft:quick_charge",
-                        "minecraft:unbreaking",
-                        "minecraft:mending",
-                        "minecraft:vanishing_curse",
-                        "taczfixes:overload",
-                        "taczfixes:annihilation",
-                        "taczfixes:stability",
-                        "taczfixes:anti_gravity",
-                        "taczfixes:electromagnetic_coil",
-                        "taczfixes:standard_ammo",
-                        "taczfixes:neurotoxin",
-                        "taczfixes:chain_explosion",
-                        "taczfixes:preemptive_strike",
-                        "taczfixes:collector",
-                        "taczfixes:explosion_expert",
-                        "taczfixes:life_leech",
-                        "taczfixes:sniper_elite",
-                        "taczfixes:pandora_paradox",
-                        "taczfixes:smart_scope",
-                        "taczfixes:deep_learning",
-                        "taczfixes:equalizer",
-                        "taczfixes:random",
-                        "taczfixes:decapitation",
-                        "taczfixes:charge",
-                        "taczfixes:scarlet_death",
-                        "taczfixes:tokonagi",
-                        "taczfixes:ember",
-                        "taczfixes:poised",
-                        "taczfixes:seal_flare"), it -> it instanceof String);
         GUN_ENCHANT_IGNORE_CONFLICT = BUILDER
                 .comment("是否允许冲突附魔同时存在。",
                         "默认值：true")

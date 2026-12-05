@@ -9,6 +9,7 @@ import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.model.functional.MuzzleFlashRender;
 import com.tacz.guns.client.model.functional.ShellRender;
+import com.tacz.guns.client.particle.MuzzleParticleManager;
 import com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.resource.GunDisplayInstance;
@@ -95,6 +96,9 @@ public final class DualFirstPersonRenderer {
                     : 0.0d;
             poseStack.translate(0.0d, 0.0d, -ForwardOffsetSmoothing.offhand(forwardOffset));
             DualFocusAimState.applyFirstPersonOffhandLowReady(poseStack, partialTick);
+            // 副手模型开火后坐/抖动: 主手由 TaCZ FirstPersonRenderGunEvent 的 shoot sway 提供,
+            // 副手没有对应事件, 这里用 OffhandCameraController 的 spline 模型后坐补偿接上。
+            OffhandCameraController.applyModelRecoil(poseStack, stack, false);
             DualRenderContext.captureOffhandModelBase(model, poseStack.last().pose());
             MuzzleFlashRender.isSelf = true;
             ShellRender.isSelf = true;
@@ -107,8 +111,10 @@ public final class DualFirstPersonRenderer {
             com.ssscript.taczfixes.client.util.GunRecolorManager.pushRenderStack(stack);
             recolorPushed = true;
             RenderType renderType = display.enablesTransparency() ? RenderType.entityTranslucent(display.getModelTexture()) : RenderType.entityCutout(display.getModelTexture());
+            // 与主手一致: 枪口闪光期间副手枪模型自身也会被照亮。
+            int modelLight = MuzzleParticleManager.getFirstPersonModelLight(stack, light);
             charmsFrame = CharmsOffhandRenderCompat.beginFrame(stack, ItemDisplayContext.FIRST_PERSON_LEFT_HAND, bufferSource, light, OverlayTexture.NO_OVERLAY, partialTick);
-            model.render(poseStack, stack, ItemDisplayContext.FIRST_PERSON_LEFT_HAND, renderType, light, OverlayTexture.NO_OVERLAY);
+            model.render(poseStack, stack, ItemDisplayContext.FIRST_PERSON_LEFT_HAND, renderType, modelLight, OverlayTexture.NO_OVERLAY);
 
             com.ssscript.taczfixes.client.util.GunRecolorManager.popRenderStack();
             recolorPushed = false;
@@ -118,7 +124,6 @@ public final class DualFirstPersonRenderer {
             OffhandCameraController.captureFirstPersonShotCamera(player, stack, model);
             if (model.getMuzzleFlashPosPath() == null || model.getMuzzleFlashPosPath().isEmpty()) {
                 DualMuzzleFlashState.invalidateMuzzle(DualRenderContext.HandPhase.OFFHAND);
-                com.ssscript.taczfixes.client.util.CustomScopeViewShift.pop(poseStack);
             } else {
                 Vector3f previousMuzzle = new Vector3f(GunItemRendererWrapper.muzzleRenderOffset);
                 try {

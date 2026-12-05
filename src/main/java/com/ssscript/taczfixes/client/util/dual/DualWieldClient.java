@@ -39,6 +39,7 @@ import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.tacz.guns.resource.pojo.data.gun.GunDefaultMeleeData;
 import com.tacz.guns.resource.pojo.data.gun.GunMeleeData;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.common.util.BrainyShotContext;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.ssscript.taczfixes.common.util.OffhandItemCombat;
@@ -99,6 +100,8 @@ public final class DualWieldClient {
     private static boolean lastRightShootSuccess;
     private static boolean controllerShootDown;
     private static boolean controllerAimDown;
+    /** 本 tick 的聚焦瞄准状态; 毫秒补射用它还原"哪只手由哪个键开火"的映射。 */
+    private static volatile boolean highRateFocusTarget;
     private static boolean waitShootReleaseAfterFocusChange;
     private static boolean waitAimReleaseAfterFocusChange;
     private static boolean focusAimToggle;
@@ -218,6 +221,18 @@ public final class DualWieldClient {
         controllerAimDown = isDown;
     }
 
+    static boolean isControllerShootDown() {
+        return controllerShootDown;
+    }
+
+    static boolean isControllerAimDown() {
+        return controllerAimDown;
+    }
+
+    static boolean isHighRateFocusTarget() {
+        return highRateFocusTarget;
+    }
+
     private static boolean lastSyncedOffhandShootState = false;
 
     /** 同步副手开火键状态到服务端 (Arcana 技能桥接的 ON_CLICK / ON_AUTO_SHOOT)。 */
@@ -256,6 +271,8 @@ public final class DualWieldClient {
             controllerShootDown = false;
             controllerAimDown = false;
             syncOffhandShootState(false);
+            DualHighRateAutoFire.reset();
+            DualBrainyFire.reset();
             return;
         }
         if (!dual) {
@@ -306,6 +323,8 @@ public final class DualWieldClient {
             waitShootReleaseAfterFocusChange = false;
             waitAimReleaseAfterFocusChange = false;
             syncOffhandShootState(false);
+            DualHighRateAutoFire.reset();
+            DualBrainyFire.reset();
             return;
         }
         boolean dualStarted = !dualWasActive;
@@ -356,6 +375,8 @@ public final class DualWieldClient {
                 controllerAimDown = false;
                 resetFocusAimImmediately(player);
                 syncOffhandShootState(false);
+                DualHighRateAutoFire.reset();
+                DualBrainyFire.reset();
                 return;
             }
         }
@@ -390,6 +411,8 @@ public final class DualWieldClient {
                 lastOffhandShieldRaised = false;
                 NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandShieldState(false));
             }
+            DualHighRateAutoFire.reset();
+            DualBrainyFire.reset();
             return;
         }
         boolean physicalShootDown = ShootKey.SHOOT_KEY.isDown() || controllerShootDown;
@@ -434,6 +457,7 @@ public final class DualWieldClient {
         focusInputChangedThisTick = focusRequested != lastFocusRequested;
         lastFocusRequested = focusRequested;
         boolean focusTarget = focusRequested && hasMainGun && canUseFocusAim(player, operator, leftState, leftGun, rightGun, DualFocusAimState.isActive());
+        highRateFocusTarget = focusTarget;
         boolean focusChanged = DualFocusAimState.tick(focusTarget);
         if (focusChanged) {
             handleFocusAimBoundary(player, operator, leftState, rightGun, physicalShootDown, physicalAimDown);
@@ -501,7 +525,16 @@ public final class DualWieldClient {
             lastDualMainStack = player.getMainHandItem().copy();
             lastDualOffhandStack = player.getOffhandItem().copy();
             syncOffhandShootState(false);
+            DualHighRateAutoFire.reset();
+            DualBrainyFire.reset();
             return;
+        }
+        // 高射速武器(间隔 < 1 tick)在双持下也要能一 tick 内多开火: 交给毫秒补射会话接管。
+        // 放在开火代码之前, 这样后面任何一步抛异常都不会跳过会话汇报(否则补射会在 200ms 后过期停摆)。
+        DualHighRateAutoFire.onDualTick(player, rightGun, leftGun, rightDown, leftDown);
+        if (hasOffhandGun && DualHighRateAutoFire.isActive(InteractionHand.OFF_HAND)) {
+            // 预热副手射速缓存: 毫秒补射在调度线程读冷却, 避免那里并发重建配件属性缓存。
+            leftState.getShootInterval(player, leftGun);
         }
         LocalPlayerSprint.stopSprint = focusTarget || desiredAim || leftDown || rightDown || leftState.isReloading() || leftState.isBolting();
         if (hasOffhandGun && !focusTarget) {
@@ -514,26 +547,17 @@ public final class DualWieldClient {
         if (cancelingLeftReload) {
             leftState.resetCharge();
         }
-        if (hasOffhandGun && leftChargeReady && ((leftContinuous || !lastLeftShootSuccess) && shootOffhand(player, leftGun, leftState.getChargeProgress()))) {
+        if (hasOffhandGun && !DualHighRateAutoFire.isActive(InteractionHand.OFF_HAND) && leftChargeReady && ((leftContinuous || !lastLeftShootSuccess) && shootOffhand(player, leftGun, leftState.getChargeProgress()))) {
             lastLeftShootSuccess = true;
         }
         boolean rightContinuous = hasMainGun && canContinuouslyShoot(rightGun);
         boolean rightShouldCharge = hasMainGun && rightDown && (rightContinuous || !lastRightShootSuccess);
         boolean rightChargeReady = hasMainGun && operator.chargeShoot(rightShouldCharge);
-        if (rightChargeReady && (rightContinuous || !lastRightShootSuccess)) {
+        if (!DualHighRateAutoFire.isActive(InteractionHand.MAIN_HAND) && rightChargeReady && (rightContinuous || !lastRightShootSuccess)) {
             ShootResult result = operator.shoot();
             if (result == ShootResult.SUCCESS) {
-                DualReloadAnimationManager.clearHand(InteractionHand.MAIN_HAND);
                 lastRightShootSuccess = true;
-                DualMuzzleFlashState.record(DualRenderContext.HandPhase.MAIN);
-                markThirdPersonFlashHand(DualRenderContext.HandPhase.MAIN);
-                GunDisplayInstance mainDisplay = (GunDisplayInstance) TimelessAPI.getGunDisplay(rightGun).orElse(null);
-                if (mainDisplay != null) {
-                    LuaAnimationStateMachine<GunAnimationStateContext> mainMachine = mainDisplay.getAnimationStateMachine();
-                    if (mainMachine != null && mainMachine.isInitialized()) {
-                        mainMachine.trigger("shoot");
-                    }
-                }
+                applyMainHandShotEffects();
             }
         }
         if ((!leftDown && lastLeftDown) || (!rightDown && lastRightDown)) {
@@ -550,6 +574,9 @@ public final class DualWieldClient {
         lastRightDown = rightDown;
         lastDualMainStack = player.getMainHandItem().copy();
         lastDualOffhandStack = player.getOffhandItem().copy();
+        // brainy 自定义开火模式的"松手补一枪"在双持下由这里补上(单持走 HighRateAutoFire)。
+        // 放在每 tick 开火之后: 松手那一帧先让正常开火流程收尾, 避免和正常射击重复。
+        DualBrainyFire.onDualTick(player, rightGun, leftGun, rightDown, leftDown);
     }
 
     private static boolean canUseFocusAim(LocalPlayer player, IClientPlayerGunOperator operator, ClientOffhandState leftState, ItemStack leftGun, ItemStack rightGun, boolean alreadyActive) {
@@ -666,6 +693,8 @@ public final class DualWieldClient {
         lastRightDown = false;
         lastLeftShootSuccess = false;
         lastRightShootSuccess = false;
+        // 开火键映射切换不是真实的"松开", 不能触发 brainy 的松手补射。
+        DualBrainyFire.reset();
         focusAimToggle = false;
         lastFocusAimPhysicalDown = false;
         boolean requireRelease = shouldWaitForFocusBoundaryRelease();
@@ -1265,7 +1294,56 @@ public final class DualWieldClient {
         return true;
     }
 
+    /**
+     * 主手开火成功后的双持专属表现(每 tick 开火、毫秒补射、brainy 松手补射共用)。
+     *
+     * <p>毫秒补射会话在调度线程调用本方法, 所以这里只允许线程安全的状态记录;
+     * 任何会改动画控制器/状态机的操作(清理换弹覆盖动画)都必须回主线程执行,
+     * 否则会和渲染线程的 {@code AnimationController.update()} 并发, 抛
+     * ConcurrentModificationException / LuaError 直接崩客户端, 并让之后的双持射击状态卡死。</p>
+     */
+    static void applyMainHandShotEffects() {
+        DualMuzzleFlashState.record(DualRenderContext.HandPhase.MAIN);
+        markThirdPersonFlashHand(DualRenderContext.HandPhase.MAIN);
+        clearReloadOverlay(InteractionHand.MAIN_HAND);
+    }
+
+    /** 换弹覆盖动画会修改 AnimationController, 只能在主线程做; 调度线程调用时转交主线程。 */
+    static void clearReloadOverlay(InteractionHand hand) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.isSameThread()) {
+            DualReloadAnimationManager.clearHand(hand);
+            return;
+        }
+        try {
+            minecraft.execute(() -> DualReloadAnimationManager.clearHand(hand));
+        } catch (RuntimeException exception) {
+            TaczFixesMod.LOGGER.warn("Failed to defer reload overlay clear", exception);
+        }
+    }
+
+    /** 毫秒补射会话使用的副手开火入口, 复用正常 tick 的副手开火流程。 */
+    static boolean highRateShootOffhand(LocalPlayer player, ItemStack stack) {
+        return shootOffhand(player, stack, OffhandDisplayManager.getClientState().getChargeProgress());
+    }
+
+    /**
+     * brainy 自定义开火模式的副手松手补射入口。
+     *
+     * <p>与单持一致: 这一次补射不受当前冷却限制, 并给服务端带上松手标记
+     * ({@link BrainyShotContext}), 由服务端按同一规则放行冷却。</p>
+     */
+    static boolean releaseShootOffhand(LocalPlayer player, ItemStack stack) {
+        ClientOffhandState state = OffhandDisplayManager.getClientState();
+        float chargeProgress = BrainyShotContext.markChargeProgress(state.getChargeProgress());
+        return shootOffhand(player, stack, chargeProgress, true);
+    }
+
     private static boolean shootOffhand(LocalPlayer player, ItemStack stack, float chargeProgress) {
+        return shootOffhand(player, stack, chargeProgress, false);
+    }
+
+    private static boolean shootOffhand(LocalPlayer player, ItemStack stack, float chargeProgress, boolean brainyRelease) {
         UUID sourceStackId;
         GunData gunData;
         if (offhandShotPending || (sourceStackId = DualWieldStackId.get(stack)) == null) {
@@ -1273,12 +1351,14 @@ public final class DualWieldClient {
         }
         IGun gun = IGun.getIGunOrNull(stack);
         ClientGunIndex gunIndex = gun == null ? null : (ClientGunIndex) TimelessAPI.getClientGunIndex(gun.getGunId(stack)).orElse(null);
+        // 毫秒补射时本方法在调度线程执行, getOrCreate 内部保证非主线程只取已建好的显示、不创建。
         GunDisplayInstance display = OffhandDisplayManager.getOrCreate(stack);
         if (gun == null || gunIndex == null || display == null) {
             return false;
         }
         ClientOffhandState state = OffhandDisplayManager.getClientState();
-        long coolDown = state.getShootCoolDown(player, stack);
+        // brainy 松手补射: 跳过本次补射的冷却(服务端靠松手标记放行), 立刻发包。
+        long coolDown = brainyRelease ? 0L : state.getShootCoolDown(player, stack);
         if (state.isDrawing() || state.isReloading() || state.isBolting() || state.isManualShotAwaitingChamberSync() || state.isServerManualActionBoltReady() || !state.canBeginBoltCycle() || coolDown >= 50 || isGlobalShootInputBlocked(player) || IGunOperator.fromLivingEntity(player).getSynSprintTime() > 0.0f || offhandSprintTimeS > 0.0f || (gunData = gunIndex.getGunData()) == null) {
             return false;
         }
@@ -1326,7 +1406,7 @@ public final class DualWieldClient {
             tryStartOffhandBolt(player, stack, state);
             return false;
         }
-        DualReloadAnimationManager.clearHand(InteractionHand.OFF_HAND);
+        clearReloadOverlay(InteractionHand.OFF_HAND);
         scheduleOffhandInitialShot(player, stack, sourceStackId, gunData, coolDown, chargeProgress, ammo, bolt == Bolt.MANUAL_ACTION);
         state.consumeChargeAfterShot(stack, gunData);
         DynamicCrosshair.onShot(player, stack);
@@ -1783,6 +1863,8 @@ public final class DualWieldClient {
     }
 
     private static void playShootSound(LocalPlayer player, ItemStack stack, GunDisplayInstance display, GunData data) {
+        // 与主手一致: 开火前打断检视音, 否则检视中立刻开火时检视音会继续播。
+        SoundPlayManager.stopPlayGunSound(display, com.tacz.guns.sound.SoundManager.INSPECT_SOUND);
         AttachmentCacheProperty cache = new AttachmentCacheProperty();
         cache.eval(stack, data);
         Pair<Integer, Boolean> silence = (Pair) cache.getCache(SilenceModifier.ID);

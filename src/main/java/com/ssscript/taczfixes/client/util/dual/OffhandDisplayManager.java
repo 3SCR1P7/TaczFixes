@@ -100,6 +100,11 @@ public final class OffhandDisplayManager {
     }
 
     public static GunDisplayInstance getOrCreate(ItemStack stack) {
+        if (!Minecraft.getInstance().isSameThread()) {
+            // 非主线程(毫秒补射调度线程)绝不创建/初始化枪械显示: 创建会建立 Lua 状态机与动画控制器,
+            // 与渲染线程并发会崩客户端。这里只返回已经建好的实例。
+            return getActiveFor(stack);
+        }
         if (isPuttingAway() && !sameLogicalStack(activeStack, stack)) {
             return null;
         }
@@ -109,6 +114,19 @@ public final class OffhandDisplayManager {
             return null;
         }
         return ensureDisplay(stack, true);
+    }
+
+    /**
+     * 只返回已经建好的副手显示实例, 绝不创建。
+     *
+     * <p>创建/初始化枪械显示会建立 Lua 状态机和动画控制器, 只能在主线程做;
+     * 毫秒补射会话在调度线程运行, 用本方法代替 {@link #getOrCreate(ItemStack)}。</p>
+     */
+    public static GunDisplayInstance getActiveFor(ItemStack stack) {
+        if (display == null || stack == null || stack.isEmpty() || activeStack == null) {
+            return null;
+        }
+        return sameLogicalStack(activeStack, stack) ? display : null;
     }
 
     private static GunDisplayInstance ensureDisplay(ItemStack stack, boolean playDraw) {
@@ -231,6 +249,17 @@ public final class OffhandDisplayManager {
     }
 
     public static void triggerNative(String input) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) {
+            // 毫秒补射会在调度线程走副手开火流程(可能顺带拉栓), Lua 状态机只能在主线程触发,
+            // 否则与渲染线程的 update() 并发, 抛 ConcurrentModificationException / LuaError 崩客户端。
+            try {
+                minecraft.execute(() -> triggerNative(input));
+            } catch (RuntimeException exception) {
+                TaczFixesMod.LOGGER.warn("Failed to defer offhand animation trigger {}", input, exception);
+            }
+            return;
+        }
         LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
         if (!"inspect".equals(input) && display != null) {
             DualInspectAnimationFilter.clearOffhandInspect(display.getGunModel());

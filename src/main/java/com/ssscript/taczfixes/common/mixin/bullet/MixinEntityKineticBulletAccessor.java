@@ -12,4 +12,7 @@ public interface MixinEntityKineticBulletAccessor {
 
     @Accessor(value = "ammoId", remap = false)
     void taczfixes$setAmmoId(ResourceLocation ammoId);
+
+    @Accessor(value = "gunId", remap = false)
+    ResourceLocation taczfixes$getGunId();
 }
