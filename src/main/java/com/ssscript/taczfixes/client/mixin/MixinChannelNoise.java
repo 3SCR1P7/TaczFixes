@@ -25,6 +25,7 @@ public abstract class MixinChannelNoise {
     @Unique private int taczfixes$filterType;
     @Unique private float taczfixes$appliedNoise;
     @Unique private float taczfixes$appliedSoundProofing;
+    @Unique private float taczfixes$appliedSuppression;
     @Unique private boolean taczfixes$filterAttached;
     @Unique private boolean taczfixes$filterUnavailable;
     @Unique private boolean taczfixes$bandPassUnavailable;
@@ -39,18 +40,22 @@ public abstract class MixinChannelNoise {
 
     @Inject(method = {"play", "updateStream"}, at = @At("HEAD"))
     private void taczfixes$updateAudioEffects(CallbackInfo ci) {
-        if (taczfixes$appliedVolumeMultiplier != NoiseState.soundProofingVolumeMultiplier()) {
+        float volumeMultiplier = NoiseState.soundProofingVolumeMultiplier();
+        if (taczfixes$appliedVolumeMultiplier != volumeMultiplier) {
             setVolume(taczfixes$baseVolume);
         }
 
         float intensity = NoiseState.filterIntensity();
         float soundProofing = NoiseState.soundProofingFilterIntensity();
+        float suppression = NoiseState.suppressionFilterIntensity();
         if (taczfixes$filterUnavailable
-                || (intensity == taczfixes$appliedNoise && soundProofing == taczfixes$appliedSoundProofing)) {
+                || (intensity == taczfixes$appliedNoise && soundProofing == taczfixes$appliedSoundProofing
+                && suppression == taczfixes$appliedSuppression)) {
             return;
         }
         taczfixes$appliedNoise = intensity;
         taczfixes$appliedSoundProofing = soundProofing;
+        taczfixes$appliedSuppression = suppression;
 
         boolean bandPass = intensity > 0.0F && !taczfixes$bandPassUnavailable;
         if (bandPass && !taczfixes$selectFilterType(EXTEfx.AL_FILTER_BANDPASS)) {
@@ -59,21 +64,25 @@ public abstract class MixinChannelNoise {
         }
 
         float soundProofingHighGain = 1.0F - 0.92F * soundProofing;
+        float suppressionHighGain = 1.0F - 0.92F * suppression;
         if (bandPass) {
-            // A source has one direct filter, so multiply the two high-frequency gains.
+            // A source has one direct filter, so combine both effects into its band-pass gains.
             float noiseHighGain = Math.max(0.0F, 1.0F - 0.92F * intensity);
-            EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_BANDPASS_GAIN, Math.max(0.0F, 1.0F - 0.25F * intensity));
+            EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_BANDPASS_GAIN,
+                    Math.max(0.0F, 1.0F - 0.25F * intensity));
             EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_BANDPASS_GAINLF, Math.max(0.0F, 1.0F - 0.70F * intensity));
-            EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_BANDPASS_GAINHF, noiseHighGain * soundProofingHighGain);
-        } else if (soundProofing > 0.0F && !taczfixes$lowPassUnavailable) {
+            EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_BANDPASS_GAINHF,
+                    noiseHighGain * soundProofingHighGain * suppressionHighGain);
+        } else if ((soundProofing > 0.0F || suppression > 0.0F) && !taczfixes$lowPassUnavailable) {
             if (taczfixes$selectFilterType(EXTEfx.AL_FILTER_LOWPASS)) {
-                EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_LOWPASS_GAINHF, soundProofingHighGain);
+                EXTEfx.alFilterf(taczfixes$noiseFilter, EXTEfx.AL_LOWPASS_GAINHF,
+                        soundProofingHighGain * suppressionHighGain);
             } else {
                 taczfixes$lowPassUnavailable = true;
             }
         }
 
-        if (bandPass || (soundProofing > 0.0F && !taczfixes$lowPassUnavailable)) {
+        if (bandPass || ((soundProofing > 0.0F || suppression > 0.0F) && !taczfixes$lowPassUnavailable)) {
             AL10.alSourcei(source, EXTEfx.AL_DIRECT_FILTER, taczfixes$noiseFilter);
             taczfixes$filterAttached = true;
         } else if (taczfixes$filterAttached) {

@@ -73,6 +73,7 @@
 
     "config.taczfixes.category.auto_craft":  "自动合成",
     "config.taczfixes.category.suppression": "压制机制",
+    "config.taczfixes.category.suppression_hearing": "听觉影响",
     "config.taczfixes.category.heavy_weapons": "重型武器",
     "config.taczfixes.category.visual_effect": "视觉效果",
     "config.taczfixes.category.default_pbr": "默认 PBR",
@@ -503,6 +504,14 @@
     "config.taczfixes.entry.aim_blur.focus_transition": "焦点过渡时间（秒）",
 
     "config.taczfixes.entry.suppression.enabled": "启用压制效果",
+    "config.taczfixes.entry.suppression.camera_shake_enabled": "启用相机晃动",
+    "config.taczfixes.entry.suppression.camera_shake_strength": "相机晃动强度",
+    "config.taczfixes.entry.suppression.camera_shake_duration_ms": "相机晃动时长",
+    "config.taczfixes.entry.suppression.hearing_enabled": "启用听觉影响",
+    "config.taczfixes.entry.suppression.hearing_filter_strength": "听觉滤波强度",
+    "config.taczfixes.entry.suppression.hearing_filter_duration_ms": "听觉滤波时长",
+    "config.taczfixes.entry.suppression.hearing_tinnitus_strength": "近失耳鸣强度",
+    "config.taczfixes.entry.suppression.hearing_tinnitus_duration_ms": "近失耳鸣时长",
     "config.taczfixes.entry.suppression.exposure_strength": "色散强度",
     "config.taczfixes.entry.suppression.exposure_duration_ms": "色散持续时长",
     "config.taczfixes.entry.suppression.blur_strength": "模糊强度",

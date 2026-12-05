@@ -133,6 +133,9 @@ public class ConfigScreen {
 
     private void buildSuppression(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "suppression.enabled", Config.SUPPRESSION_ENABLED);
+        bool_(cat, entry, "suppression.camera_shake_enabled", Config.SUPPRESSION_CAMERA_SHAKE_ENABLED);
+        dbl_(cat, entry, "suppression.camera_shake_strength", Config.SUPPRESSION_CAMERA_SHAKE_STRENGTH);
+        int_(cat, entry, "suppression.camera_shake_duration_ms", Config.SUPPRESSION_CAMERA_SHAKE_DURATION_MS);
         dbl_(cat, entry, "suppression.detection_range", Config.SUPPRESSION_DETECTION_RANGE);
         bool_(cat, entry, "suppression.include_own_bullets", Config.SUPPRESSION_INCLUDE_OWN_BULLETS);
         dbl_(cat, entry, "suppression.exposure_strength", Config.SUPPRESSION_EXPOSURE_STRENGTH);
@@ -143,6 +146,13 @@ public class ConfigScreen {
         dbl_(cat, entry, "suppression.darken_strength", Config.SUPPRESSION_DARKEN_STRENGTH);
         dbl_(cat, entry, "suppression.darken_range", Config.SUPPRESSION_DARKEN_RANGE);
         int_(cat, entry, "suppression.darken_duration_ms", Config.SUPPRESSION_DARKEN_DURATION_MS);
+        sub(cat, entry, "suppression_hearing", e -> {
+            bool_(e, entry, "suppression.hearing_enabled", Config.SUPPRESSION_HEARING_ENABLED);
+            dbl_(e, entry, "suppression.hearing_filter_strength", Config.SUPPRESSION_HEARING_FILTER_STRENGTH);
+            int_(e, entry, "suppression.hearing_filter_duration_ms", Config.SUPPRESSION_HEARING_FILTER_DURATION_MS);
+            dbl_(e, entry, "suppression.hearing_tinnitus_strength", Config.SUPPRESSION_HEARING_TINNITUS_STRENGTH);
+            int_(e, entry, "suppression.hearing_tinnitus_duration_ms", Config.SUPPRESSION_HEARING_TINNITUS_DURATION_MS);
+        });
         sub(cat, entry, "heavy_weapons", e -> {
             dbl_(e, entry, "suppression.sniper_rpg_exposure_strength_multiplier",
                     Config.SUPPRESSION_SNIPER_RPG_EXPOSURE_STRENGTH_MULTIPLIER);

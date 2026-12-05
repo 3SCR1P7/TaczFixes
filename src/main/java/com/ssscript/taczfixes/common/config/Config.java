@@ -321,6 +321,14 @@ public class Config {
     public static final ModConfigSpec.DoubleValue AIM_BLUR_STRENGTH;
     public static final ModConfigSpec.DoubleValue AIM_BLUR_FOCUS_TRANSITION;
     public static final ModConfigSpec.BooleanValue SUPPRESSION_ENABLED;
+    public static final ModConfigSpec.BooleanValue SUPPRESSION_CAMERA_SHAKE_ENABLED;
+    public static final ModConfigSpec.DoubleValue SUPPRESSION_CAMERA_SHAKE_STRENGTH;
+    public static final ModConfigSpec.IntValue SUPPRESSION_CAMERA_SHAKE_DURATION_MS;
+    public static final ModConfigSpec.BooleanValue SUPPRESSION_HEARING_ENABLED;
+    public static final ModConfigSpec.DoubleValue SUPPRESSION_HEARING_FILTER_STRENGTH;
+    public static final ModConfigSpec.IntValue SUPPRESSION_HEARING_FILTER_DURATION_MS;
+    public static final ModConfigSpec.DoubleValue SUPPRESSION_HEARING_TINNITUS_STRENGTH;
+    public static final ModConfigSpec.IntValue SUPPRESSION_HEARING_TINNITUS_DURATION_MS;
     public static final ModConfigSpec.DoubleValue SUPPRESSION_DETECTION_RANGE;
     public static final ModConfigSpec.BooleanValue SUPPRESSION_INCLUDE_OWN_BULLETS;
     public static final ModConfigSpec.DoubleValue SUPPRESSION_EXPOSURE_STRENGTH;
@@ -1600,8 +1608,32 @@ public class Config {
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("suppression");
         SUPPRESSION_ENABLED = BUILDER
-                .comment("是否启用压制效果（子弹从身边飞过时的屏幕边缘模糊与色散）。默认值：true")
+                .comment("是否启用压制效果（子弹从身边飞过时的屏幕、相机与听觉反馈）。默认值：true")
                 .define("enabled", true);
+        SUPPRESSION_CAMERA_SHAKE_ENABLED = BUILDER
+                .comment("是否启用近失弹相机晃动。默认值：true")
+                .define("camera_shake_enabled", true);
+        SUPPRESSION_CAMERA_SHAKE_STRENGTH = BUILDER
+                .comment("近失弹相机晃动强度倍率。默认值：1.0")
+                .defineInRange("camera_shake_strength", 1.0, 0.0, 2.0);
+        SUPPRESSION_CAMERA_SHAKE_DURATION_MS = BUILDER
+                .comment("近失弹相机晃动时长。默认值：350")
+                .defineInRange("camera_shake_duration_ms", 350, 0, 2000);
+        SUPPRESSION_HEARING_ENABLED = BUILDER
+                .comment("是否启用近失弹听觉影响。默认值：true")
+                .define("hearing_enabled", true);
+        SUPPRESSION_HEARING_FILTER_STRENGTH = BUILDER
+                .comment("近失弹低通滤波强度。默认值：0.5")
+                .defineInRange("hearing_filter_strength", 0.5, 0.0, 1.0);
+        SUPPRESSION_HEARING_FILTER_DURATION_MS = BUILDER
+                .comment("近失弹低通滤波时长。默认值：500")
+                .defineInRange("hearing_filter_duration_ms", 500, 0, 5000);
+        SUPPRESSION_HEARING_TINNITUS_STRENGTH = BUILDER
+                .comment("近失弹耳鸣强度。默认值：0.1")
+                .defineInRange("hearing_tinnitus_strength", 0.1, 0.0, 1.0);
+        SUPPRESSION_HEARING_TINNITUS_DURATION_MS = BUILDER
+                .comment("近失弹耳鸣时长。默认值：1000")
+                .defineInRange("hearing_tinnitus_duration_ms", 1000, 0, 10000);
         SUPPRESSION_DETECTION_RANGE = BUILDER
                 .comment("检测子弹范围。默认值：1.5")
                 .defineInRange("detection_range", 1.5, 0.0, 16.0);
