@@ -107,10 +107,10 @@ public final class NoiseState {
 
         int max = Config.FIRE_NOISE_MAX.get();
         value = Math.min(value, max);
-        boolean mainHeld = isAutomaticFireHeld(player, InteractionHand.MAIN_HAND);
-        boolean offhandHeld = isAutomaticFireHeld(player, InteractionHand.OFF_HAND);
-        if (!mainHeld && !offhandHeld
-                && GunTime.nowMillis() > Math.max(nearbyStopAt, Math.max(mainStopAt, offhandStopAt))) {
+        long now = GunTime.nowMillis();
+        if (now > Math.max(nearbyStopAt, Math.max(mainStopAt, offhandStopAt))
+                && !ClientCeaseFireTiming.hasPendingShot(player, InteractionHand.MAIN_HAND, now, mainStopAt)
+                && !ClientCeaseFireTiming.hasPendingShot(player, InteractionHand.OFF_HAND, now, offhandStopAt)) {
             boolean filterThresholdReached = value >= Config.FIRE_NOISE_FILTER_THRESHOLD.get();
             boolean tinnitusThresholdReached = value >= Config.FIRE_NOISE_TINNITUS_THRESHOLD.get();
             int decay;
@@ -172,11 +172,6 @@ public final class NoiseState {
         return player.getAttributeValue(TaczFixesMod.SOUND_PROOFING_ATTRIBUTE);
     }
 
-    private static boolean isAutomaticFireHeld(LocalPlayer player, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand);
-        IGun gun = IGun.getIGunOrNull(stack);
-        return ClientCeaseFireTiming.isAutomaticFireHeld(player, hand, stack, gun);
-    }
 
     private static void updateIntensity(int max) {
         filterIntensity = Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()

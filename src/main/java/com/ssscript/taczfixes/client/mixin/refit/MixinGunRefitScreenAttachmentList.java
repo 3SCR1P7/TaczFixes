@@ -7,11 +7,11 @@ import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.network.ClientMessageInstallCustomSlot;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
-import com.ssscript.taczfixes.client.util.RefitInventoryLayout;
-import com.ssscript.taczfixes.client.util.RefitSearchListBuilder;
-import com.ssscript.taczfixes.client.util.RefitSearchState;
-import com.ssscript.taczfixes.client.util.RefitSlotLayout;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitInventoryLayout;
+import com.ssscript.taczfixes.client.util.refit.RefitSearchListBuilder;
+import com.ssscript.taczfixes.client.util.refit.RefitSearchState;
+import com.ssscript.taczfixes.client.util.refit.RefitSlotLayout;
 import com.ssscript.taczfixes.client.util.TaczFixesClientState;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.TimelessAPI;
@@ -107,9 +107,9 @@ public abstract class MixinGunRefitScreenAttachmentList extends Screen implement
             return;
         }
         Inventory inventory = player.getInventory();
-        int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.firstX(this.width);
-        int slotSize = com.ssscript.taczfixes.client.util.RefitSlotLayout.size();
-        int y0 = ((com.ssscript.taczfixes.client.util.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
+        int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.firstX(this.width);
+        int slotSize = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size();
+        int y0 = ((com.ssscript.taczfixes.client.util.refit.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
         List<Integer> matched = new ArrayList<>();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
@@ -204,9 +204,9 @@ public abstract class MixinGunRefitScreenAttachmentList extends Screen implement
     @Unique
     private void taczfixes$renderVirtualEntries(CallbackInfo ci, LocalPlayer player, ItemStack gunStack,
                                                 CustomSlotDefinition def, List<ResourceLocation> ids, String slotKey) {
-        int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.firstX(this.width);
-        int slotSize = com.ssscript.taczfixes.client.util.RefitSlotLayout.size();
-        int y0 = ((com.ssscript.taczfixes.client.util.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
+        int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.firstX(this.width);
+        int slotSize = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size();
+        int y0 = ((com.ssscript.taczfixes.client.util.refit.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
         int perPage = 8;
         int totalPages = Math.max(1, (ids.size() + perPage - 1) / perPage);
         int page = Math.max(0, Math.min(CustomSlotGuiState.getPage(), totalPages - 1));
@@ -287,15 +287,15 @@ public abstract class MixinGunRefitScreenAttachmentList extends Screen implement
     /** 非自定义槽/非虚拟模式下, 按配置的槽位尺寸重排 tacz 原生候选列表。 */
     @Inject(method = "addInventoryAttachmentButtons", at = @At("TAIL"), remap = false)
     private void taczfixes$reflowVanillaCandidateList(CallbackInfo ci) {
-        if (!com.ssscript.taczfixes.client.util.RefitSlotLayout.scaled()) return;
+        if (!com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.scaled()) return;
         if (CustomSlotGuiState.get() != null) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null) return;
         if (com.ssscript.taczfixes.common.util.VirtualAttachments.isActive(player)) return;
-        int x = com.ssscript.taczfixes.client.util.RefitSlotLayout.firstX(this.width);
-        int size = com.ssscript.taczfixes.client.util.RefitSlotLayout.size();
-        int y0 = ((com.ssscript.taczfixes.client.util.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
+        int x = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.firstX(this.width);
+        int size = com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size();
+        int y0 = ((com.ssscript.taczfixes.client.util.refit.RefitInventoryLayout) this).taczfixes$getInventoryAttachmentStartY();
         List<InventoryAttachmentSlot> slots = new ArrayList<>();
         for (net.minecraft.client.gui.components.Renderable renderable : this.renderables) {
             if (renderable instanceof InventoryAttachmentSlot slot) {

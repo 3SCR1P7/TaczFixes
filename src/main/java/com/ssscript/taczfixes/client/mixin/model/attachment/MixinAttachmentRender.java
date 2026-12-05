@@ -12,7 +12,7 @@ import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.tacz.guns.client.resource.index.ClientSlotAdapterIndex;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
-import com.ssscript.taczfixes.common.compat.ArcanaScopeStateBridge;
+import com.ssscript.taczfixes.common.compat.arcana.ArcanaScopeStateBridge;
 import java.lang.reflect.InvocationTargetException;
 import java.util.IdentityHashMap;
 import java.util.List;

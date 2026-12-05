@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.refit;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
-import com.ssscript.taczfixes.client.util.RefitViewMode;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitViewMode;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
 import org.spongepowered.asm.mixin.Mixin;

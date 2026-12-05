@@ -4,7 +4,7 @@ import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimKey;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;

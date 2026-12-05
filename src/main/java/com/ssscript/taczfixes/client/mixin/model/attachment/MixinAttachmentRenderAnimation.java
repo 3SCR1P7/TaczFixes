@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.model.attachment;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.ssscript.taczfixes.client.attachment.AttachmentAnimationManager;
+import com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationManager;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.model.IFunctionalRenderer;
 import com.tacz.guns.client.model.functional.AttachmentRender;

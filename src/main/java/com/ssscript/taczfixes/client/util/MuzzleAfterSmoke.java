@@ -256,10 +256,7 @@ public final class MuzzleAfterSmoke {
         }
 
         private void finishVolleyIfDue(LivingEntity shooter, InteractionHand hand, long now) {
-            ItemStack stack = shooter.getItemInHand(hand);
-            IGun gun = IGun.getIGunOrNull(stack);
-            if (shots == 0 || now <= stopAt
-                    || ClientCeaseFireTiming.isAutomaticFireHeld(shooter, hand, stack, gun)) {
+            if (shots == 0 || now <= stopAt || ClientCeaseFireTiming.hasPendingShot(shooter, hand, now, stopAt)) {
                 return;
             }
             var heavy = smokeConfig == null ? null : smokeConfig.heavy;

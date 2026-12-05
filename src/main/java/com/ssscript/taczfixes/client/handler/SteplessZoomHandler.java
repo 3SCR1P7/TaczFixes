@@ -2,8 +2,8 @@ package com.ssscript.taczfixes.client.handler;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
-import com.ssscript.taczfixes.client.util.ScopeViewHelper;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeViewHelper;
 import com.ssscript.taczfixes.common.util.SteplessConfig;
 import com.ssscript.taczfixes.common.util.SteplessDisplayAccessor;
 import com.tacz.guns.api.DefaultAssets;

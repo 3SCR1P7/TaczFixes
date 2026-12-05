@@ -1,11 +1,16 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.TaczFixesMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.repository.PackRepository;
+
+import java.util.concurrent.CompletableFuture;
 
 /** 枪包设置保存后延迟到界面关闭再重载资源(客户端资源包 + 单人集成的数据包)。 */
 public final class PendingResourceReload {
     private static boolean pending = false;
+    private static CompletableFuture<Void> integratedReload = CompletableFuture.completedFuture(null);
 
     private PendingResourceReload() {
     }
@@ -25,10 +30,17 @@ public final class PendingResourceReload {
     public static void reloadNow() {
         pending = false;
         Minecraft mc = Minecraft.getInstance();
-        if (!reloadClient(mc)) {
-            return;
+        MinecraftServer server = mc.getSingleplayerServer();
+        try {
+            mc.reloadResourcePacks()
+                    .thenComposeAsync(ignored -> queueIntegratedReload(mc, server), mc)
+                    .exceptionally(error -> {
+                        TaczFixesMod.LOGGER.warn("Could not reload gun pack resources", error);
+                        return null;
+                    });
+        } catch (RuntimeException error) {
+            TaczFixesMod.LOGGER.warn("Could not start the gun pack resource reload", error);
         }
-        reloadIntegratedServer(mc);
     }
 
     /** 由客户端 tick 调用; 界面已关闭时执行重载。 */
@@ -36,39 +48,22 @@ public final class PendingResourceReload {
         if (!pending) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null) return;
-        pending = false;
-        if (!reloadClient(mc)) {
-            return;
-        }
-        reloadIntegratedServer(mc);
+        reloadNow();
     }
 
-    private static boolean reloadClient(Minecraft mc) {
-        // NeoForge 21.1 在发现损坏的资源包/模组 jar 时会直接抛出异常(fml.modloading.brokenresources),
-        // 进而让客户端崩溃。这里兜住: 重载失败只记录日志, 不把整个游戏带崩。
-        try {
-            mc.reloadResourcePacks();
-            return true;
-        } catch (Throwable failed) {
-            com.ssscript.taczfixes.TaczFixesMod.LOGGER.warn(
-                    "Resource reload failed after gun pack change: {}", failed.toString());
-            return false;
-        }
-    }
-
-    private static void reloadIntegratedServer(Minecraft mc) {
-        // 枪包同时提供 data 内容: 服务端数据包需要重建仓库(重跑 RepositorySource)再重载,
-        // 否则禁用/新增的枪包的 data 与创造标签页不会更新。
-        try {
-            MinecraftServer server = mc.getSingleplayerServer();
-            if (server != null) {
-                net.minecraft.server.packs.repository.PackRepository repository = server.getPackRepository();
-                repository.reload();
-                server.reloadResources(repository.getSelectedIds());
+    private static CompletableFuture<Void> queueIntegratedReload(Minecraft mc, MinecraftServer server) {
+        if (server == null) return CompletableFuture.completedFuture(null);
+        // 服务端重载会立即同步 TaCZ 索引，必须等客户端模型和贴图加载完成。
+        integratedReload = integratedReload.handleAsync((ignored, error) -> null, mc).thenCompose(ignored -> {
+            if (mc.getSingleplayerServer() != server || !server.isRunning()) {
+                return CompletableFuture.completedFuture(null);
             }
-        } catch (Throwable failed) {
-            com.ssscript.taczfixes.TaczFixesMod.LOGGER.warn(
-                    "Data pack reload failed after gun pack change: {}", failed.toString());
-        }
+            return server.submit(() -> {
+                PackRepository repository = server.getPackRepository();
+                repository.reload();
+                return server.reloadResources(repository.getSelectedIds());
+            }).thenCompose(reload -> reload);
+        });
+        return integratedReload;
     }
 }

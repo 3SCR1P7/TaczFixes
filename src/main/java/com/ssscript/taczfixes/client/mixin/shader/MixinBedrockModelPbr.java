@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.mixin.shader;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.tacz.guns.client.model.bedrock.BedrockModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -27,8 +28,10 @@ public abstract class MixinBedrockModelPbr {
     private void taczfixes$scanModelEmission(PoseStack pose, ItemDisplayContext context, RenderType type,
                                              int light, int overlay, float red, float green, float blue, float alpha,
                                              MultiBufferSource source, CallbackInfo ci) {
+        BedrockModel model = (BedrockModel) (Object) this;
+        boolean heated = GunBarrelHeat.beginModel(model, context);
         taczfixes$modelIlluminated = PbrRenderer.enabled()
-                && PbrRenderer.modelHasIlluminated(((BedrockModel) (Object) this).getShouldRender());
+                && (heated || PbrRenderer.modelHasIlluminated(model.getShouldRender()));
         if (taczfixes$modelIlluminated) {
             // 加速渲染路径下补画可能被关闭, 这里在模型层标记本帧有发光来源, 保证主绘制会打开发光 MRT。
             PbrRenderer.markEmissionSource();
@@ -44,6 +47,7 @@ public abstract class MixinBedrockModelPbr {
     private void taczfixes$replayEmission(PoseStack pose, ItemDisplayContext context, RenderType type,
                                           int light, int overlay, float red, float green, float blue, float alpha,
                                           MultiBufferSource source, CallbackInfo ci) {
+        GunBarrelHeat.endModel();
         if (PbrRenderer.isEmissionReplay() || !PbrRenderer.shouldReplayEmission(type)) return;
         // 不可能发光的模型(没有自发光骨骼、材质也不发光)不需要补画整遍几何。
         if (!taczfixes$modelIlluminated && !PbrRenderer.emissionPossible(type)) return;

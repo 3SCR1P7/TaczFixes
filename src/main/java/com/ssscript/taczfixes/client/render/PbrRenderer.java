@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.client.mixin.shader.PbrStateAccessor;
 import com.ssscript.taczfixes.client.mixin.shader.PbrTextureAccessor;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import java.nio.ByteBuffer;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
@@ -14,6 +15,7 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.ssscript.taczfixes.TaczFixesMod;
 
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
@@ -34,6 +36,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryStack;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -46,7 +49,7 @@ public final class PbrRenderer {
     static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader;
     private static AbstractUniform uHasSpecular, uHasNormal, uEmissionPass;
     private static AbstractUniform uReflectionStrength, uGlareStrength, uEmissionStrength;
-    private static AbstractUniform uGlareDepthTest, uFallbackMaterial;
+    private static AbstractUniform uGlareDepthTest, uFallbackMaterial, uMaterialProfile;
     private static AbstractUniform uClipLaserToScope;
     private static final int LOCAL_LIGHT_SLOTS = 4;
     private static final AbstractUniform[] uLocalLightDir = new AbstractUniform[LOCAL_LIGHT_SLOTS];
@@ -59,6 +62,7 @@ public final class PbrRenderer {
     private static AbstractUniform uAnisotropy, uWetDetail, uSSRStrength, uTime;
     private static AbstractUniform uMetalnessBoost, uRoughnessBoost;
     private static AbstractUniform uSSRSteps, uScreenSize;
+    private static AbstractUniform uSceneSkyProjMat;
     private static AbstractUniform uViewRotX, uViewRotY, uViewRotZ;
     private static AbstractUniform uCameraPos;
     private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive;
@@ -202,11 +206,18 @@ public final class PbrRenderer {
     private static volatile ShaderInstance camoShader;
 
     private record CamoKey(RenderType original, int index, float strength, float emissive,
-                           boolean hand, boolean rainExposed) {
+                           boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
     }
 
     /** 同一 RenderType 按"手持物/世界物体"与"该物体是否被雨淋到"拆成变体, 湿润量来源不同。 */
-    private record TypeKey(RenderType original, boolean hand, boolean rainExposed) {
+    private record TypeKey(RenderType original, boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
+    }
+
+    /** -1 表示该字段沿用全局 PBR 配置。 */
+    private record PbrMaterialProfile(float roughness, float metalness, float reflection, float anisotropy) {
+        boolean isEmpty() {
+            return roughness < 0f && metalness < 0f && reflection < 0f && anisotropy < 0f;
+        }
     }
 
     private record CamoUniforms(int index, float strength, float emissive) {
@@ -223,6 +234,7 @@ public final class PbrRenderer {
 
     /** 每帧开头清空自发光来源标记(由 {@link PbrBloom#beginFrame()} 调用)。 */
     public static void beginFrame() {
+        GunBarrelHeat.beginFrame();
         frameEmission = false;
         enabledFrameValid = false;
         acceleratedEmissionWrites = 0;
@@ -297,7 +309,7 @@ public final class PbrRenderer {
             }
             if (!emitted && uv2Offset >= 0) {
                 for (int i = 0; i < vertexCount && !emitted; i++) {
-                    emitted = (buffer.getShort(i * stride + uv2Offset) & 1) != 0;
+                    emitted = (buffer.getInt(i * stride + uv2Offset) & (1 | GunBarrelHeat.LIGHT_MASK)) != 0;
                 }
             }
             if (!emitted || emissionBoundsUnknown) {
@@ -468,6 +480,7 @@ public final class PbrRenderer {
     public static void updateCelestialLight(float partialTick) {
         // 光影启用时PBR 已被强制关闭, 不再更新 PBR uniform
         sceneColorCaptured = false;
+        skyMaskCaptured = false;
         if (!enabled()) return;
         var level = Minecraft.getInstance().level;
         if (level == null) return;
@@ -989,6 +1002,10 @@ public final class PbrRenderer {
         acceleratedEmissionVerifyAttempts = 0;
         lastResolveOriginal = null;
         lastResolveResult = null;
+        lastResolveProfile = null;
+        lastProfileStack = null;
+        lastProfile = null;
+        lastProfileResolved = false;
         reloadCloudTexture();
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_pbr"), DefaultVertexFormat.NEW_ENTITY), s -> {
@@ -1043,7 +1060,7 @@ public final class PbrRenderer {
     private static void clearUniformCache() {
         uHasSpecular = uHasNormal = uEmissionPass = null;
         uReflectionStrength = uGlareStrength = uEmissionStrength = null;
-        uGlareDepthTest = uFallbackMaterial = null;
+        uGlareDepthTest = uFallbackMaterial = uMaterialProfile = null;
         uClipLaserToScope = null;
         uCelestialDirection = uCelestialColor = uSkyAmbient = null;
         uCelestialVisibility = uLocalSkyExposure = uWetness = uWetSurface = null;
@@ -1052,6 +1069,7 @@ public final class PbrRenderer {
         uAnisotropy = uWetDetail = uSSRStrength = uTime = null;
         uMetalnessBoost = uRoughnessBoost = null;
         uSSRSteps = uScreenSize = null;
+        uSceneSkyProjMat = null;
         uViewRotX = uViewRotY = uViewRotZ = null;
         uCameraPos = null;
         uCamoIndex = uCamoStrength = uCamoEmissive = null;
@@ -1076,6 +1094,7 @@ public final class PbrRenderer {
         uClipLaserToScope = s.safeGetUniform("ClipLaserToScope");
         uEmissionStrength = s.safeGetUniform("EmissionStrength");
         uFallbackMaterial = s.safeGetUniform("FallbackMaterial");
+        uMaterialProfile = s.safeGetUniform("MaterialProfile");
         for (int i = 0; i < LOCAL_LIGHT_SLOTS; i++) {
             int slot = i + 1;
             uLocalLightDir[i] = s.safeGetUniform("LocalLightPos" + slot);
@@ -1104,6 +1123,7 @@ public final class PbrRenderer {
         uWetDetail = s.safeGetUniform("WetDetail");
         uSSRStrength = s.safeGetUniform("SSRStrength");
         uSSRSteps = s.safeGetUniform("SSRSteps");
+        uSceneSkyProjMat = s.safeGetUniform("SceneSkyProjMat");
         uScreenSize = s.safeGetUniform("ScreenSize");
         uViewRotX = s.safeGetUniform("ViewRotX");
         uViewRotY = s.safeGetUniform("ViewRotY");
@@ -1136,8 +1156,14 @@ public final class PbrRenderer {
     }
 
     /** 与材质无关的全局 uniform: 兜底材质参数、天空环境强度、湿润参数与屏幕尺寸。*/
-    private static void applyGlobalUniforms(boolean hand, boolean rainExposed) {
+    private static void applyGlobalUniforms(boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
         setUniform(uFallbackMaterial, Config.PBR_FALLBACK_MATERIAL.get() ? 1 : 0);
+        if (uMaterialProfile != null) {
+            uMaterialProfile.set(profile == null ? -1f : profile.roughness(),
+                    profile == null ? -1f : profile.metalness(),
+                    profile == null ? -1f : profile.reflection(),
+                    profile == null ? -1f : profile.anisotropy());
+        }
         setUniform(uDefaultRoughness, Config.PBR_DEFAULT_ROUGHNESS.get().floatValue());
         setUniform(uDefaultMetal, Config.PBR_DEFAULT_METAL.get().floatValue());
         setUniform(uDefaultReflection, Config.PBR_DEFAULT_REFLECTION.get().floatValue());
@@ -1151,6 +1177,7 @@ public final class PbrRenderer {
         setUniform(uSSRStrength, ssr ? Config.PBR_SSR_STRENGTH.get().floatValue() : 0f);
         setUniform(uSSRSteps, ssr ? Config.PBR_SSR_STEPS.get() : 0);
         if (ssr) {
+            if (uSceneSkyProjMat != null) uSceneSkyProjMat.set(SCENE_SKY_PROJECTION);
             RenderSystem.setShaderTexture(6, sceneColorTexture);
             RenderSystem.setShaderTexture(7, sceneDepthTexture);
         }
@@ -1174,9 +1201,12 @@ public final class PbrRenderer {
         }
     }
 
-    private static float materialReflectionStrength(Material material) {
+    private static float materialReflectionStrength(Material material, PbrMaterialProfile profile) {
         if (material.specular() != null) {
             return Config.PBR_REFLECTION.get().floatValue();
+        }
+        if (profile != null && profile.reflection() >= 0f) {
+            return profile.reflection();
         }
         return Config.PBR_FALLBACK_MATERIAL.get() ? Config.PBR_DEFAULT_REFLECTION.get().floatValue() : 0f;
     }
@@ -1220,7 +1250,8 @@ public final class PbrRenderer {
         if (uCompositeScissorFade != null) uCompositeScissorFade.set(fade);
     }
 
-    static void applyMaterialState(Material material, boolean hand, boolean rainExposed) {
+    private static void applyMaterialState(Material material, boolean hand, boolean rainExposed,
+                                           PbrMaterialProfile profile) {
         if (shader == null) {
             return;
         }
@@ -1230,10 +1261,10 @@ public final class PbrRenderer {
         if (material.normal() != null) {
             RenderSystem.setShaderTexture(4, material.normal());
         }
-        applyGlobalUniforms(hand, rainExposed);
+        applyGlobalUniforms(hand, rainExposed, profile);
         setUniform(uHasSpecular, material.specular() == null ? 0 : 1);
         setUniform(uHasNormal, material.normal() == null ? 0 : 1);
-        setUniform(uReflectionStrength, materialReflectionStrength(material));
+        setUniform(uReflectionStrength, materialReflectionStrength(material, profile));
         setUniform(uGlareStrength, materialGlareStrength(material));
         setUniform(uEmissionStrength, Config.PBR_EMISSION.get().floatValue());
         setUniform(uEmissionPass, 0);
@@ -1262,20 +1293,20 @@ public final class PbrRenderer {
     private static boolean sceneCaptureUnavailable;
     private static VertexBuffer sceneCaptureQuad;
     private static ShaderInstance sceneCaptureShader;
+    private static RenderTarget skyMask;
+    private static boolean skyMaskCaptured;
     private static final int[] SCENE_CAPTURE_DRAW_BUFFERS = {
             GL30.GL_COLOR_ATTACHMENT0, GL30.GL_COLOR_ATTACHMENT1};
     private static final org.joml.Matrix4f SCENE_CAPTURE_IDENTITY = new org.joml.Matrix4f();
+    private static final org.joml.Matrix4f SCENE_SKY_PROJECTION = new org.joml.Matrix4f();
 
-    /**
-     * 场景渲染结束(手部之前)把主目标的颜色与深度按半分辨率捕获到独立纹理, 供屏幕空间反射采样。
-     * 用一次半分辨率全屏 pass 采样主目标的颜色/深度纹理完成(渲染到自己的 FBO, 不构成反馈回路),
-     * 深度按 16 位打包进 RG 通道: 比两次全屏拷贝便宜, 也不依赖驱动是否支持"缩放 blit 深度格式"。
-     */
+    /** 绘云前记录无遮挡的天空，场景完成后再捕获合成后的颜色和深度。 */
     public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
-        if (event.getStage() != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+        var stage = event.getStage();
+        boolean beforeClouds = stage == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_PARTICLES;
+        if (!beforeClouds && stage != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             return;
         }
-        sceneColorCaptured = false;
         if (!Config.PBR_SSR.get() || Config.PBR_SSR_STRENGTH.get() <= 0.0D
                 || shader == null || sceneCaptureShader == null || !enabled()) {
             return;
@@ -1284,47 +1315,84 @@ public final class PbrRenderer {
         if (System.currentTimeMillis() - lastPbrDrawAt > 500L) {
             return;
         }
-        var main = Minecraft.getInstance().getMainRenderTarget();
+        var mc = Minecraft.getInstance();
+        var main = mc.getMainRenderTarget();
         if (main == null || main.width <= 0 || main.height <= 0) {
             return;
         }
-        if (!ensureSceneCaptureTargets(main)) {
+        boolean skyVisible = event.getCamera().getFluidInCamera() == FogType.NONE;
+        if (beforeClouds && (!skyVisible || mc.options.getCloudsType() == CloudStatus.OFF
+                || mc.level == null || Float.isNaN(mc.level.effects().getCloudHeight()))) {
             return;
         }
-        int halfW = sceneColorWidth;
-        int halfH = sceneColorHeight;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var viewport = stack.mallocInt(4);
+            GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+            int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+            int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            try {
+                if (beforeClouds) {
+                    int width = Math.max(1, main.width / 2);
+                    int height = Math.max(1, main.height / 2);
+                    if (skyMask == null) {
+                        skyMask = new TextureTarget(width, height, false, Minecraft.ON_OSX);
+                    } else if (skyMask.width != width || skyMask.height != height) {
+                        skyMask.resize(width, height, Minecraft.ON_OSX);
+                    }
+                    drawSceneCapture(main, skyMask.frameBufferId, width, height, 1);
+                    skyMaskCaptured = true;
+                } else if (ensureSceneCaptureTargets(main)) {
+                    boolean useSkyMask = skyMaskCaptured && skyMask.width == sceneColorWidth
+                            && skyMask.height == sceneColorHeight;
+                    drawSceneCapture(main, sceneCaptureFbo, sceneColorWidth, sceneColorHeight, useSkyMask ? 2 : 0);
+                    if (skyVisible) {
+                        SCENE_SKY_PROJECTION.set(event.getProjectionMatrix());
+                    } else {
+                        SCENE_SKY_PROJECTION.zero();
+                    }
+                    sceneColorCaptured = true;
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+                GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
+                RenderSystem.viewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
+            }
+        }
+    }
+
+    private static void drawSceneCapture(RenderTarget main, int target, int width, int height, int mode) {
         ensureSceneCaptureQuad();
         ShaderInstance previous = RenderSystem.getShader();
         int colorSlot = RenderSystem.getShaderTexture(0);
         int depthSlot = RenderSystem.getShaderTexture(1);
+        int skySlot = RenderSystem.getShaderTexture(2);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, sceneCaptureFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
             RenderSystem.disableBlend();
             RenderSystem.disableDepthTest();
             RenderSystem.disableCull();
-            RenderSystem.viewport(0, 0, halfW, halfH);
+            RenderSystem.viewport(0, 0, width, height);
             RenderSystem.setShaderTexture(0, main.getColorTextureId());
             RenderSystem.setShaderTexture(1, main.getDepthTextureId());
+            RenderSystem.setShaderTexture(2, mode == 2 ? skyMask.getColorTextureId() : 0);
+            sceneCaptureShader.safeGetUniform("SkyCaptureMode").set(mode);
             RenderSystem.setShader(() -> sceneCaptureShader);
             sceneCaptureQuad.bind();
             sceneCaptureQuad.drawWithShader(SCENE_CAPTURE_IDENTITY, SCENE_CAPTURE_IDENTITY, sceneCaptureShader);
-        } catch (Throwable ignored) {
         } finally {
             VertexBuffer.unbind();
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousDraw);
             RenderSystem.setShaderTexture(0, colorSlot);
             RenderSystem.setShaderTexture(1, depthSlot);
+            RenderSystem.setShaderTexture(2, skySlot);
             RenderSystem.setShader(() -> previous);
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
             if (depthTest) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
             if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            main.bindWrite(true);
         }
-        sceneColorCaptured = true;
     }
 
     /** 半分辨率捕获目标: 颜色 LINEAR、打包深度 NEAREST; 两张 RGBA8 做 MRT, 一次 pass 同时写。 */
@@ -1413,6 +1481,11 @@ public final class PbrRenderer {
     }
 
     private static void releaseSceneColor() {
+        if (skyMask != null) {
+            skyMask.destroyBuffers();
+            skyMask = null;
+        }
+        skyMaskCaptured = false;
         if (sceneCaptureFbo >= 0) {
             GL30.glDeleteFramebuffers(sceneCaptureFbo);
             sceneCaptureFbo = -1;
@@ -1445,40 +1518,93 @@ public final class PbrRenderer {
                 || !(original instanceof PbrCompositeAccessor composite)) return original;
         boolean hand = handGeometry;
         boolean rainExposed = currentWorldRainExposed();
+        PbrMaterialProfile profile = materialFallbackSuppression == 0
+                ? pbrMaterialProfileForCurrentItem() : null;
         // 绝大多数几何提交是同一个 RenderType 连续解析: 命中上一次的结果就不用再查表/建 key。
         // 动态迷彩/材质兜底抑制会改变结果, 这两类情况不走快路径。
         if (camoShader == null && camoSuppression == 0 && materialFallbackSuppression == 0) {
             if (lastResolveOriginal == original && lastResolveResult != null
-                    && lastResolveHand == hand && lastResolveRain == rainExposed) {
+                    && lastResolveHand == hand && lastResolveRain == rainExposed
+                    && java.util.Objects.equals(lastResolveProfile, profile)) {
                 return lastResolveResult;
             }
-            RenderType resolved = TYPES.computeIfAbsent(new TypeKey(original, hand, rainExposed),
+            RenderType resolved = TYPES.computeIfAbsent(new TypeKey(original, hand, rainExposed, profile),
                     k -> resolveType(k.original(), composite, true, CamoUniforms.NONE,
-                            k.hand(), k.rainExposed()));
+                            k.hand(), k.rainExposed(), k.profile()));
             lastResolveOriginal = original;
             lastResolveResult = resolved;
             lastResolveHand = hand;
             lastResolveRain = rainExposed;
+            lastResolveProfile = profile;
             return resolved;
         }
         CamoUniforms camo = camoSuppression > 0 ? CamoUniforms.NONE : camoForCurrentItem();
         if (materialFallbackSuppression > 0) {
-            return resolveType(original, composite, false, camo, hand, rainExposed);
+            return resolveType(original, composite, false, camo, hand, rainExposed, null);
         }
         if (camo.index() > 0) {
-            CamoKey key = new CamoKey(original, camo.index(), camo.strength(), camo.emissive(), hand, rainExposed);
+            CamoKey key = new CamoKey(original, camo.index(), camo.strength(), camo.emissive(),
+                    hand, rainExposed, profile);
             return CAMO_TYPES.computeIfAbsent(key,
-                    k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed()));
+                    k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed(), k.profile()));
         }
-        TypeKey key = new TypeKey(original, hand, rainExposed);
+        TypeKey key = new TypeKey(original, hand, rainExposed, profile);
         return TYPES.computeIfAbsent(key,
-                k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed()));
+                k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed(), k.profile()));
     }
 
     private static RenderType lastResolveOriginal;
     private static RenderType lastResolveResult;
     private static boolean lastResolveHand;
     private static boolean lastResolveRain;
+    private static PbrMaterialProfile lastResolveProfile;
+    private static net.minecraft.world.item.ItemStack lastProfileStack;
+    private static PbrMaterialProfile lastProfile;
+    private static boolean lastProfileResolved;
+
+    private static PbrMaterialProfile pbrMaterialProfileForCurrentItem() {
+        net.minecraft.world.item.ItemStack stack =
+                com.ssscript.taczfixes.client.util.GunRecolorManager.currentRenderItem();
+        com.tacz.guns.api.item.IGun gun = stack == null || stack.isEmpty()
+                ? null : com.tacz.guns.api.item.IGun.getIGunOrNull(stack);
+        if (gun == null) {
+            stack = com.ssscript.taczfixes.client.util.GunRecolorManager.currentCamoSource();
+            gun = stack == null ? null : com.tacz.guns.api.item.IGun.getIGunOrNull(stack);
+        }
+        if (lastProfileResolved && stack == lastProfileStack) {
+            return lastProfile;
+        }
+        lastProfileResolved = true;
+        lastProfileStack = stack;
+        lastProfile = null;
+        if (gun == null) {
+            return null;
+        }
+        var gunId = gun.getGunId(stack);
+        if (gunId == null) {
+            return null;
+        }
+        var dataId = com.ssscript.taczfixes.common.data.TaczFixesDataManager.resolveDataId(gunId);
+        var data = com.ssscript.taczfixes.common.data.TaczFixesDataManager.get(dataId);
+        var configured = data == null ? null : data.pbr_material;
+        if (configured == null) {
+            return null;
+        }
+        PbrMaterialProfile profile = new PbrMaterialProfile(
+                profileValue(configured.roughness, 0.045f, 1.0f),
+                profileValue(configured.metalness, 0.0f, 1.0f),
+                profileValue(configured.reflection, 0.0f, 4.0f),
+                profileValue(configured.anisotropy, 0.0f, 1.0f));
+        lastProfile = profile.isEmpty() ? null : profile;
+        return lastProfile;
+    }
+
+    private static float profileValue(Double value, float minimum, float maximum) {
+        if (value == null || !Double.isFinite(value)) {
+            return -1f;
+        }
+        return Math.max(minimum, Math.min(maximum, value.floatValue()));
+    }
 
     /** 当前正在渲染的枪/配件是否挂了动态迷彩(读渲染上下文的 NBT)。 */
     private static CamoUniforms camoForCurrentItem() {
@@ -1507,7 +1633,7 @@ public final class PbrRenderer {
 
     private static RenderType resolveType(RenderType original, PbrCompositeAccessor composite,
                                           boolean allowFallback, CamoUniforms camo,
-                                          boolean hand, boolean rainExposed) {
+                                          boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
         var textureState = ((PbrStateAccessor) (Object) composite.taczfixes$pbrState()).taczfixes$pbrTexture();
         var texture = ((PbrTextureAccessor) textureState).taczfixes$pbrTextureLocation();
         if (texture.isEmpty()) return original;
@@ -1522,7 +1648,7 @@ public final class PbrRenderer {
                 }
             }
         }
-        return material == null ? original : new PbrType(original, material, camo, hand, rainExposed);
+        return material == null ? original : new PbrType(original, material, camo, hand, rainExposed, profile);
     }
 
     private static Material material(ResourceLocation base) {
@@ -1588,13 +1714,15 @@ public final class PbrRenderer {
         private final CamoUniforms camo;
         private final boolean hand;
         private final boolean rainExposed;
+        private final PbrMaterialProfile profile;
         /** 本次加速绘制里是否开着发光 MRT(在 clearRenderState() 里恢复)。 */
         private boolean acceleratedEmissionWrite;
         /** 加速绘制前保存的纹理槽 3/4/5/6/7: 主绘制绑定了枪械贴图/主深度, 结束后必须还回去。 */
         private boolean texturesSaved;
         private int savedSpecularSlot, savedNormalSlot, savedDepthSlot, savedSceneSlot, savedSceneDepthSlot;
 
-        PbrType(RenderType original, Material material, CamoUniforms camo, boolean hand, boolean rainExposed) {
+        PbrType(RenderType original, Material material, CamoUniforms camo, boolean hand,
+                boolean rainExposed, PbrMaterialProfile profile) {
             super("taczfixes_pbr", original.format(), original.mode(), original.bufferSize(),
                     original.affectsCrumbling(), true, original::setupRenderState, original::clearRenderState);
             this.original = original;
@@ -1603,6 +1731,7 @@ public final class PbrRenderer {
             this.camo = camo;
             this.hand = hand;
             this.rainExposed = rainExposed;
+            this.profile = profile;
         }
 
         @Override public Optional<RenderType> outline() { return original.outline(); }
@@ -1622,7 +1751,7 @@ public final class PbrRenderer {
                 savedSceneDepthSlot = RenderSystem.getShaderTexture(7);
                 texturesSaved = true;
                 // applyMaterialState() 内部会 bindGlareDepth(), 不需要在这之前再查一次绘制 FBO。
-                applyMaterialState(material, hand, rainExposed);
+                applyMaterialState(material, hand, rainExposed, profile);
                 applyLaserScopeMask();
                 applyCamoUniforms(camo);
                 // AR 的 drawBuffers 会在 setupRenderState() 之后紧接着 drawElements():
@@ -1698,11 +1827,11 @@ public final class PbrRenderer {
                 lastPbrDrawAt = System.currentTimeMillis();
                 if (material.specular() != null) RenderSystem.setShaderTexture(3, material.specular());
                 if (material.normal() != null) RenderSystem.setShaderTexture(4, material.normal());
-                applyGlobalUniforms(hand, rainExposed);
+                applyGlobalUniforms(hand, rainExposed, profile);
                 applyLaserScopeMask();
                 setUniform(uHasSpecular, material.specular() == null ? 0 : 1);
                 setUniform(uHasNormal, material.normal() == null ? 0 : 1);
-                setUniform(uReflectionStrength, materialReflectionStrength(material));
+                setUniform(uReflectionStrength, materialReflectionStrength(material, profile));
                 setUniform(uGlareStrength, materialGlareStrength(material));
                 setUniform(uEmissionStrength, Config.PBR_EMISSION.get().floatValue());
                 setUniform(uEmissionPass, 0);

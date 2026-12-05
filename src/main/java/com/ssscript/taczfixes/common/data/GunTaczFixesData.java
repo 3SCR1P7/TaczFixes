@@ -11,7 +11,11 @@ public class GunTaczFixesData {
     public Boolean allow_shooting_underwater;
     /** 每发开火增加的噪音值，未配置时使用 fire_noise 配置页中的枪械类型默认值。 */
     public Double fire_noise;
+    /** 无 _s 材质贴图时的逐枪 PBR 参数；填写字段覆盖全局兜底值。 */
+    public PbrMaterialConfig pbr_material;
     public SmokeConfig smoke;
+    /** 枪口热效应逐枪覆盖。有此对象时，缺省字段使用本模组的默认值。 */
+    public MuzzleHeatConfig muzzle_heat;
     /** 自定义 HUD 页面(assets/<ns>/hud/<path>.html, ApricityUI); 填写后 tacz 原生 HUD 隐藏。未安装 ApricityUI 时无效。 */
     public String custom_hud;
     public Map<String, InaccuracyConfig> inaccuracy_multiplier;
@@ -55,6 +59,23 @@ public class GunTaczFixesData {
         public Integer duration;
         public Double density;
         public Integer trigger;
+    }
+
+    public static class MuzzleHeatConfig {
+        public Integer max;
+        public Integer per_shot;
+        public Integer decrease;
+    }
+
+    public static class PbrMaterialConfig {
+        /** 粗糙度，0.045 到 1.0。 */
+        public Double roughness;
+        /** 金属度，0 到 1。 */
+        public Double metalness;
+        /** 反光倍率，0 到 4。 */
+        public Double reflection;
+        /** 各向异性强度，0 到 1。 */
+        public Double anisotropy;
     }
 
     /** 逐枪压制效果覆盖(子弹从身边飞过时的模糊/色散/变暗)。 */

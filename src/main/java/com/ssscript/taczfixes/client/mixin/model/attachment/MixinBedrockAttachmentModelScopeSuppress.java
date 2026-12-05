@@ -34,6 +34,9 @@ public interface MixinBedrockAttachmentModelScopeSuppress {
     @Accessor("currentGunItem")
     void taczfixes$setCurrentGunItem(ItemStack gun);
 
+    @Accessor("currentGunItem")
+    ItemStack taczfixes$currentGunItem();
+
     @Accessor("attachmentItem")
     ItemStack taczfixes$attachmentItem();
 

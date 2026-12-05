@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.handler;
 
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.client.render.ClientGunLightManager;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.tacz.guns.api.event.common.GunFireEvent;
@@ -57,6 +58,7 @@ public class GunLightHandler {
     @SubscribeEvent
     public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         ClientGunLightManager.tick();
+        GunBarrelHeat.tick();
     }
 
     @SubscribeEvent
@@ -73,5 +75,6 @@ public class GunLightHandler {
             return;
         }
         ClientGunLightManager.clear();
+        GunBarrelHeat.clear();
     }
 }

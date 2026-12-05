@@ -128,10 +128,10 @@ public class ClientMessageLoadRefitPreset {
             if (attachment == null || attachment.getType(virtual) != type) return;
             if (!gun.allowAttachment(gunStack, virtual)) return;
             VirtualOemAttachment.mark(virtual);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.markGenerated(virtual);
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.markGenerated(virtual);
             ResourceLocation previousId = gun.getAttachmentId(gunStack, type);
             TaczItemCompat.installAttachment(gun, gunStack, virtual);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.triggerChangeAttachment(player,
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.triggerChangeAttachment(player,
                     com.tacz.guns.api.DefaultAssets.isEmptyAttachmentId(previousId) ? null : previousId.toString(),
                     attachmentId.toString());
             return;
@@ -143,10 +143,10 @@ public class ClientMessageLoadRefitPreset {
             if (builtinAttachment == null || builtinAttachment.getType(builtin) != type) return;
             if (!gun.allowAttachment(gunStack, builtin)) return;
             VirtualOemAttachment.mark(builtin);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.markGenerated(builtin);
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.markGenerated(builtin);
             ResourceLocation previousId = gun.getAttachmentId(gunStack, type);
             TaczItemCompat.installAttachment(gun, gunStack, builtin);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.triggerChangeAttachment(player,
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.triggerChangeAttachment(player,
                     com.tacz.guns.api.DefaultAssets.isEmptyAttachmentId(previousId) ? null : previousId.toString(),
                     attachmentId.toString());
             return;

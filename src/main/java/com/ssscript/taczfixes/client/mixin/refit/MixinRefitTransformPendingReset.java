@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.refit;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
 import com.tacz.guns.client.gui.GunRefitScreen;

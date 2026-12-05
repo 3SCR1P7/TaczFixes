@@ -9,7 +9,8 @@
         { "name": "LaserScopeMask" }
     ],
     "uniforms": [
-        { "name": "CelestialVisibility", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "SceneSkyProjMat", "type": "matrix4x4", "count": 16, "values": [0.0] },
+    { "name": "CelestialVisibility", "type": "float", "count": 1, "values": [0.0] },
         { "name": "LocalSkyExposure", "type": "float", "count": 1, "values": [0.0] },
         { "name": "SunOcclusion", "type": "float", "count": 1, "values": [0.0] },
         { "name": "CelestialDirection", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0] },
@@ -51,6 +52,7 @@
         { "name": "HasSpecular", "type": "int", "count": 1, "values": [0] },
         { "name": "HasNormal", "type": "int", "count": 1, "values": [0] },
         { "name": "FallbackMaterial", "type": "int", "count": 1, "values": [1] },
+    { "name": "MaterialProfile", "type": "float", "count": 4, "values": [-1.0, -1.0, -1.0, -1.0] },
         { "name": "EmissionPass", "type": "int", "count": 1, "values": [0] },
         { "name": "GlareDepthTest", "type": "int", "count": 1, "values": [0] },
         { "name": "ClipLaserToScope", "type": "int", "count": 1, "values": [0] },

@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.common.network;
 
-import com.ssscript.taczfixes.common.compat.ArcanaSkillBridge;
+import com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge;
 import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;

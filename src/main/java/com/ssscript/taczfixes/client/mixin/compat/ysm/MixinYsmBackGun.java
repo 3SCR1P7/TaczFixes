@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.compat.ysm;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.ssscript.taczfixes.common.compat.YsmCompatibilityDiagnostics;
+import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import net.minecraft.world.entity.LivingEntity;

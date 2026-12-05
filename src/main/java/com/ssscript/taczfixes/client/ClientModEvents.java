@@ -58,7 +58,7 @@ public final class ClientModEvents {
 
     private static void onRegisterClientReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener(new ClientDisplayDataReloadListener());
-        event.registerReloadListener(new com.ssscript.taczfixes.client.attachment.AttachmentAnimationReloadListener());
+        event.registerReloadListener(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationReloadListener());
         event.registerReloadListener(new AdapterNativeDataReloadListener());
         event.registerReloadListener((barrier, resourceManager, preparationsProfiler, reloadProfiler, backgroundExecutor, gameExecutor) ->
                 java.util.concurrent.CompletableFuture.completedFuture(null).thenCompose(barrier::wait)
@@ -79,7 +79,7 @@ public final class ClientModEvents {
         event.enqueueWork(() -> {
             // 迷彩切换后让渲染侧按物品实例的缓存失效, 改装界面里立即看到效果
             com.ssscript.taczfixes.common.util.GunColorStorage.setCamoChangeListener(com.ssscript.taczfixes.client.util.camo.DynamicCamo::invalidate);
-            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.attachment.AttachmentAnimationCameraHandler());
+            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationCameraHandler());
             NeoForge.EVENT_BUS.register(new SteplessZoomHandler());
             NeoForge.EVENT_BUS.register(new ScopeSwitchHandler());
             NeoForge.EVENT_BUS.register(new ConfigKeyHandler());
@@ -101,7 +101,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(new GunPackKeyHandler());
             NeoForge.EVENT_BUS.register(new GunPackMenuButtonHandler());
             NeoForge.EVENT_BUS.register(com.ssscript.taczfixes.client.hud.CustomHudController.instance());
-            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.attachment.AttachmentAnimationClientEvents());
+            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationClientEvents());
             // 启动后后台检查已安装枪包更新; 有更新时在枪包管理界面显示红点
             com.ssscript.taczfixes.client.util.curseforge.GunPackUpdateChecker.checkOnStartupAsync();
         });

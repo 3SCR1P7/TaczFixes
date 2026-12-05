@@ -410,8 +410,8 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
 
     @Unique
     private void taczfixes$removeSearchBox() {
-        boolean wasActive = com.ssscript.taczfixes.client.util.RefitSearchState.active();
-        com.ssscript.taczfixes.client.util.RefitSearchState.clear();
+        boolean wasActive = com.ssscript.taczfixes.client.util.refit.RefitSearchState.active();
+        com.ssscript.taczfixes.client.util.refit.RefitSearchState.clear();
         taczfixes$searchBoxShown = false;
         if (taczfixes$searchBox != null) {
             this.removeWidget(taczfixes$searchBox);
@@ -432,15 +432,15 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
             return;
         }
         taczfixes$appliedSearch = key;
-        boolean wasActive = com.ssscript.taczfixes.client.util.RefitSearchState.active();
+        boolean wasActive = com.ssscript.taczfixes.client.util.refit.RefitSearchState.active();
         if (query.isEmpty() || type == AttachmentType.NONE) {
-            com.ssscript.taczfixes.client.util.RefitSearchState.clear();
+            com.ssscript.taczfixes.client.util.refit.RefitSearchState.clear();
             if (wasActive) {
                 ((GunRefitScreen) (Object) this).init();
             }
         } else {
-            com.ssscript.taczfixes.client.util.RefitSearchState.setQuery(query);
-            ((com.ssscript.taczfixes.client.util.RefitSearchListBuilder) (Object) this)
+            com.ssscript.taczfixes.client.util.refit.RefitSearchState.setQuery(query);
+            ((com.ssscript.taczfixes.client.util.refit.RefitSearchListBuilder) (Object) this)
                     .taczfixes$buildSearchList();
         }
     }
@@ -515,7 +515,7 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
         if (taczfixes$searchBox != null) {
             taczfixes$searchBox.setValue("");
         }
-        com.ssscript.taczfixes.client.util.RefitSearchState.clear();
+        com.ssscript.taczfixes.client.util.refit.RefitSearchState.clear();
         taczfixes$appliedSearch = "";
         closeOverlay();
     }

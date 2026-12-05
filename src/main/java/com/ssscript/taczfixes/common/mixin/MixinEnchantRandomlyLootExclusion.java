@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.common.mixin;
 
-import com.ssscript.taczfixes.common.loot.NetheriteBarter;
+import com.ssscript.taczfixes.common.util.NetheriteBarter;
 import net.minecraft.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;

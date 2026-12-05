@@ -25,19 +25,22 @@ out vec3 viewPosition;
 out vec3 viewNormal;
 out float skyExposure;
 flat out int illuminatedGroup;
+flat out float barrelHeat;
 
 void main() {
     vec4 position = ModelViewMat * vec4(Position, 1.0);
     gl_Position = ProjMat * position;
     viewPosition = position.xyz;
     viewNormal = normalize(transpose(inverse(mat3(ModelViewMat))) * Normal);
-    skyExposure = clamp(float(UV2.y) / 240.0, 0.0, 1.0);
+    skyExposure = clamp(float(UV2.y & ~15) / 240.0, 0.0, 1.0);
     vertexDistance = fog_distance(Position, FogShape);
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, Color);
     rawVertexColor = Color;
     // 打包光照最低位 = 发光组标记。原版路径由 MixinBedrockPartPbr 写入,
     // 加速路径由 MixinAcceleratedBufferBuilderPbr 在每次部件绘制前写入。
     illuminatedGroup = UV2.x & 1;
+    int heat = ((UV2.y & 15) << 3) | ((UV2.x >> 1) & 7);
+    barrelHeat = float(heat) / 127.0;
     lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
     overlayColor = texelFetch(Sampler1, UV1, 0);
     texCoord0 = UV0;

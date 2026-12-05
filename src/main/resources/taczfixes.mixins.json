@@ -5,8 +5,8 @@
     "package": "com.ssscript.taczfixes.common.mixin",
     "compatibilityLevel": "JAVA_21",
     "mixins": [
-        "MixinAbstractGunDoBulletSpread",
-        "MixinAbstractGunStandardAmmo",
+        "gun.MixinAbstractGunDoBulletSpread",
+        "gun.MixinAbstractGunStandardAmmo",
         "MixinAnvilMenuGunConflict",
         "attachment.MixinAttachmentCachePropertyAdapter",
         "attachment.MixinAttachmentCachePropertyCustomSlot",

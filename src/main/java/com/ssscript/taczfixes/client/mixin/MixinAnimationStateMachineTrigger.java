@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
-import com.ssscript.taczfixes.client.attachment.AttachmentAnimationManager;
+import com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationManager;
 import com.tacz.guns.api.client.animation.statemachine.AnimationStateMachine;
 import com.tacz.guns.client.animation.statemachine.GunAnimationStateContext;
 import net.minecraft.world.item.ItemStack;

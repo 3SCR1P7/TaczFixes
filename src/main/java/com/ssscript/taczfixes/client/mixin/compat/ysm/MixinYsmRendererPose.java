@@ -1,8 +1,8 @@
 package com.ssscript.taczfixes.client.mixin.compat.ysm;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.ssscript.taczfixes.common.compat.YsmCompatibilityDiagnostics;
-import com.ssscript.taczfixes.common.compat.YsmDualWieldCompat;
+import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
+import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;

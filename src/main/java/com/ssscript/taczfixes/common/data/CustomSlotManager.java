@@ -291,7 +291,7 @@ public class CustomSlotManager {
         ItemStack item = AttachmentItemBuilder.create().setId(attachmentId).build();
         if (!item.isEmpty()) {
             VirtualOemAttachment.mark(item);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.markGenerated(item);
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.markGenerated(item);
         }
         return item;
     }

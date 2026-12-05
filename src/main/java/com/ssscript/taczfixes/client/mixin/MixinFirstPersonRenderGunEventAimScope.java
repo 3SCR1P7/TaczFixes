@@ -4,7 +4,7 @@ import com.ssscript.taczfixes.common.util.TaczItemCompat;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.data.GunPosAlterManager;
 import com.ssscript.taczfixes.common.util.AttachmentGroupOffsetHelper;
 import com.ssscript.taczfixes.common.util.PosAlterStorage;
@@ -120,7 +120,7 @@ public class MixinFirstPersonRenderGunEventAimScope {
         Matrix4f matrix = original.call(path, mountOffset, viewIndex);
         // 激活自定义瞄具槽时, 把"标准挂载点 -> 自定义槽"的刚体修正折叠进 TaCZ 的瞄准矩阵:
         // 之后开镜位移/进度/组合瞄具切视图的旋转+位移都由 TaCZ 自己的逻辑驱动。
-        Matrix4f custom = com.ssscript.taczfixes.client.util.CustomSlotAimMatrix
+        Matrix4f custom = com.ssscript.taczfixes.client.util.refit.CustomSlotAimMatrix
                 .applyToPositioningMatrix(model, gunStack, matrix);
         if (custom != null) return custom;
         if (mountOffset != null || gunStack == null || gunStack.isEmpty()) return matrix;

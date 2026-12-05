@@ -122,6 +122,11 @@ public class ConfigScreen {
             dbl_(e, entry, "aim_blur.strength", Config.AIM_BLUR_STRENGTH);
             dbl_(e, entry, "aim_blur.focus_transition", Config.AIM_BLUR_FOCUS_TRANSITION);
         });
+        sub(cat, entry, "muzzle_heat", e -> {
+            bool_(e, entry, "visual_effect.gun_barrel_heat", Config.GUN_BARREL_HEAT);
+            int_(e, entry, "visual_effect.gun_barrel_heat_per_shot", Config.GUN_BARREL_HEAT_PER_SHOT);
+            int_(e, entry, "visual_effect.gun_barrel_heat_decay_per_tick", Config.GUN_BARREL_HEAT_DECAY_PER_TICK);
+        });
         dbl_(cat, entry, "visual_effect.enchantment_glint_strength", Config.GUN_ENCHANT_GLINT_STRENGTH);
         bool_(cat, entry, "visual_effect.muzzle_after_smoke", Config.MUZZLE_AFTER_SMOKE);
     }
@@ -343,8 +348,8 @@ public class ConfigScreen {
 
     private void buildGunSpell(ConfigCategory cat, ConfigEntryBuilder entry) {
         String version = CompatStatus.installedVersion(GUN_SPELL_MOD_ID);
-        // 下拉菜单标题保持与其它分组一致(只显示“枪械法术”); 模组安装状态放在悬停提示里。
-        var title = cat("gun_spell");
+        MutableComponent title = cat("gun_spell").copy();
+        appendModStatus(title, version != null);
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         bool_(entries, entry, "gun_spell.enabled", Config.GUN_SPELL_ENABLED);
         int_(entries, entry, "gun_spell.count", Config.GUN_SPELL_COUNT);
@@ -479,8 +484,8 @@ public class ConfigScreen {
         bool_(cat, entry, "compat.parcool_slide_as_move_inaccuracy", Config.PARCOOL_SLIDE_AS_MOVE_INACCURACY);
         bool_(cat, entry, "compat.disable_parcool_charge_jump_animation", Config.DISABLE_PARCOOL_CHARGE_JUMP_ANIMATION);
         bool_(cat, entry, "compat.prevent_sprint_reengage_when_tilt", Config.PREVENT_SPRINT_REENGAGE_WHEN_TILT);
-        lst_(cat, entry, "compat.ammo_emc_blacklist", Config.AMMO_EMC_BLACKLIST);
         bool_(cat, entry, "compat.disable_tracking_after_penetration", Config.DISABLE_TRACKING_AFTER_PENETRATION);
+        lst_(cat, entry, "compat.ammo_emc_blacklist", Config.AMMO_EMC_BLACKLIST);
         buildGunSpell(cat, entry);
         bool_(cat, entry, "compat.bullet_pierce_glass", Config.BULLET_PIERCE_GLASS);
         bool_(cat, entry, "compat.ads_interrupt_sprint", Config.ADS_INTERRUPT_SPRINT);
@@ -886,7 +891,10 @@ public class ConfigScreen {
             case "visual_effect.bloom", "visual_effect.ssr", "visual_effect.reflection_strength",
                     "visual_effect.glare_strength", "visual_effect.emission_strength", "visual_effect.env_strength",
                     "visual_effect.anisotropy", "visual_effect.metalness_boost", "visual_effect.roughness_boost",
-                    "visual_effect.wet_detail", "visual_effect.fallback_material" -> "visual_effect.enabled";
+                    "visual_effect.wet_detail", "visual_effect.fallback_material",
+                    "visual_effect.gun_barrel_heat" -> "visual_effect.enabled";
+            case "visual_effect.gun_barrel_heat_per_shot", "visual_effect.gun_barrel_heat_decay_per_tick"
+                    -> "visual_effect.gun_barrel_heat";
             case "visual_effect.default_roughness", "visual_effect.default_metal", "visual_effect.default_reflection" -> "visual_effect.fallback_material";
             case "aim_blur.range", "aim_blur.strength", "aim_blur.focus_transition" -> "aim_blur.enabled";
             case "recoil_modifier.factor", "recoil_modifier.pause_factor_pitch", "recoil_modifier.pause_factor_yaw",
@@ -901,6 +909,7 @@ public class ConfigScreen {
         }
         return switch (prerequisite) {
             case "visual_effect.enabled" -> draft(Config.PBR_ENABLED);
+            case "visual_effect.gun_barrel_heat" -> draft(Config.PBR_ENABLED) && draft(Config.GUN_BARREL_HEAT);
             case "visual_effect.bloom" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM);
             case "visual_effect.bloom_wide" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
             case "visual_effect.ssr" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_SSR);

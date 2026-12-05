@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.common.data.GunPosAlterManager;
 import com.ssscript.taczfixes.common.network.ClientMessageGunPosAlter;
 import com.ssscript.taczfixes.common.network.NetworkHandler;

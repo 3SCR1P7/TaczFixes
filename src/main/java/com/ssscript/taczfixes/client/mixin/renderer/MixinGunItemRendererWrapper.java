@@ -15,7 +15,7 @@ import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
-import com.ssscript.taczfixes.client.util.CustomSlotRenderBridge;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotRenderBridge;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.ssscript.taczfixes.common.util.DualWieldOverrides;

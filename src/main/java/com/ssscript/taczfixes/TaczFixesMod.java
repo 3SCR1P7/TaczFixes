@@ -28,10 +28,10 @@ public class TaczFixesMod {
     public static final DeferredRegister<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>> LOOT_FUNCTION_TYPES =
             DeferredRegister.create(net.minecraft.core.registries.Registries.LOOT_FUNCTION_TYPE, MOD_ID);
     public static final DeferredHolder<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>,
-            net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<com.ssscript.taczfixes.common.loot.BarterPickFunction>> BARTER_PICK_FUNCTION =
+            net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<com.ssscript.taczfixes.common.util.BarterPickFunction>> BARTER_PICK_FUNCTION =
             LOOT_FUNCTION_TYPES.register("barter_pick",
                     () -> new net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<>(
-                            com.ssscript.taczfixes.common.loot.BarterPickFunction.CODEC));
+                            com.ssscript.taczfixes.common.util.BarterPickFunction.CODEC));
 
     private static final DeferredRegister<net.minecraft.world.entity.ai.attributes.Attribute> ATTRIBUTES =
             DeferredRegister.create(net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE, MOD_ID);
@@ -118,7 +118,7 @@ public class TaczFixesMod {
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDurabilityHandler());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.AimingStaminaHandler());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.StaminaHandler());
-        NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.ArcanaSkillBridge());
+        NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
         if (net.neoforged.fml.ModList.get().isLoaded("irons_spellbooks")) {

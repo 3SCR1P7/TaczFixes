@@ -1,5 +1,7 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitDiagramPreview;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.tacz.guns.client.gui.GunRefitScreen;
 import com.tacz.guns.client.gui.components.refit.IStackTooltip;

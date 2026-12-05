@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
-import com.ssscript.taczfixes.client.util.RefitDiagramPreview;
+import com.ssscript.taczfixes.client.util.refit.RefitDiagramPreview;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.util.LimbDamageFactorHelper;
@@ -70,7 +70,7 @@ public class MixinGunPropertyDiagrams {
     private static com.tacz.guns.resource.modifier.AttachmentCacheProperty taczfixes$previewCache(
             com.tacz.guns.api.entity.IGunOperator operator) {
         com.tacz.guns.resource.modifier.AttachmentCacheProperty preview =
-                com.ssscript.taczfixes.client.util.RefitDiagramPreview.previewCache();
+                com.ssscript.taczfixes.client.util.refit.RefitDiagramPreview.previewCache();
         return preview != null ? preview : operator.getCacheProperty();
     }
 

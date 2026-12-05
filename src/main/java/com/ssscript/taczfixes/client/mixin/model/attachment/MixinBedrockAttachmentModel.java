@@ -45,7 +45,7 @@ public abstract class MixinBedrockAttachmentModel {
         MixinBedrockAttachmentModelScopeSuppress accessor = (MixinBedrockAttachmentModelScopeSuppress) (Object) this;
         if (!accessor.taczfixes$isScope() && !accessor.taczfixes$isSight()) return;
         if (!taczfixes$isPhysicalOpticRender(transformType)) return;
-        boolean standby = com.ssscript.taczfixes.client.util.ScopeCullHelper.isStandbyOpticPass();
+        boolean standby = com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.isStandbyOpticPass();
         if (standby) {
             // standby 瞄具: 隐藏 division 与 sight 镜 ocular, 只保留 scope_ocular。
             List<List<BedrockPart>> divisions = accessor.taczfixes$divisionNodePaths();

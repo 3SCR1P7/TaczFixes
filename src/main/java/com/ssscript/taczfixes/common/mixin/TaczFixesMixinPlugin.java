@@ -75,7 +75,7 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".MixinLr")) {
             return LRTACTICAL_PRESENT;
         }
-        if (mixinClassName.contains(".MixinTml") || mixinClassName.contains(".MixinTouhouMaid")) {
+        if (mixinClassName.startsWith("com.ssscript.taczfixes.client.mixin.compat.tlm.")) {
             return TOUHOU_LITTLE_MAID_PRESENT;
         }
         if (mixinClassName.contains(".MixinYsm")) {

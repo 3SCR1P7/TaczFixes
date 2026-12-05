@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.render.PbrBloom;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
-import com.ssscript.taczfixes.client.util.ScopeCullHelper;
+import com.ssscript.taczfixes.client.util.refit.ScopeCullHelper;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.tacz.guns.client.model.BedrockAttachmentModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;

@@ -1,6 +1,6 @@
 package com.ssscript.taczfixes.common.network;
 
-import com.ssscript.taczfixes.common.compat.ArcanaSkillBridge;
+import com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge;
 import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,9 +36,9 @@ public final class ClientMessageOffhandAction {
                     return;
                 }
                 if (packet.action == 101) {
-                    com.ssscript.taczfixes.common.compat.ArcanaToggleBridge.toggleLaser(offhand);
+                    com.ssscript.taczfixes.common.compat.arcana.ArcanaToggleBridge.toggleLaser(offhand);
                 } else {
-                    com.ssscript.taczfixes.common.compat.ArcanaToggleBridge.toggleFlashlight(offhand);
+                    com.ssscript.taczfixes.common.compat.arcana.ArcanaToggleBridge.toggleFlashlight(offhand);
                 }
                 return;
             }

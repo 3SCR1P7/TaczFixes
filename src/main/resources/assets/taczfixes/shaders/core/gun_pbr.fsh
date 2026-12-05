@@ -14,9 +14,11 @@ uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
 uniform mat4 ProjMat;
+uniform mat4 SceneSkyProjMat;
 uniform int HasNormal;
 uniform int HasSpecular;
 uniform int FallbackMaterial;
+uniform vec4 MaterialProfile;
 uniform int EmissionPass;
 uniform int GlareDepthTest;
 uniform float ReflectionStrength;
@@ -84,6 +86,7 @@ in float skyExposure;
 in vec3 viewPosition;
 in vec3 viewNormal;
 flat in int illuminatedGroup;
+flat in float barrelHeat;
 out vec4 fragColor;
 out vec4 fragEmission;
 out vec4 fragEmissionDepth;
@@ -199,19 +202,52 @@ float sampleSceneDepth(vec2 uv) {
     return s.r + s.g * (1.0 / 255.0);
 }
 
-// 屏幕空间反射 + 屏幕探针兜底。
-// 深度步进未命中时, 把反射方向投影到屏幕采样场景色(越界钳制并软化),
-// 保证金属表面始终有场景倒影, 而不是没命中就一片平。
-vec4 screenSpaceReflection(vec3 n, vec3 envTint, float strength, int steps) {
+float screenEdgeFade(vec2 uv) {
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.05), min(uv, 1.0 - uv));
+    return edge.x * edge.y;
+}
+
+// 天空在无穷远。用场景的投影矩阵投影反射方向，避免手持模型的 FOV 影响天空采样。
+vec4 screenSkyReflection(vec3 direction, float roughness) {
+    vec4 clip = SceneSkyProjMat * vec4(direction, 0.0);
+    if (clip.w <= 0.05 || abs(ProjMat[2][3]) < 0.5) return vec4(0.0);
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    float edge = screenEdgeFade(uv);
+    if (edge <= 0.0) return vec4(0.0);
+
+    vec4 center = texture(Sampler6, uv);
+    // 线性过滤后的 alpha 表示天空占比，排除混入几何颜色的采样。
+    float visibility = smoothstep(0.97, 1.0, center.a);
+    if (visibility <= 0.0) return vec4(0.0);
+
+    vec2 radius = 0.55 * (0.001 + 0.034 * roughness * roughness)
+            * abs(vec2(SceneSkyProjMat[0][0], SceneSkyProjMat[1][1])) / clip.w;
+    vec3 color = center.rgb * 0.40;
+    float totalWeight = 0.40;
+    for (int i = 0; i < 4; i++) {
+        vec2 axis = i < 2 ? vec2(radius.x, 0.0) : vec2(0.0, radius.y);
+        vec2 offset = (i % 2 == 0) ? axis : -axis;
+        vec2 sampleUv = uv + offset;
+        vec4 sampleColor = texture(Sampler6, sampleUv);
+        float weight = 0.15 * smoothstep(0.97, 1.0, sampleColor.a) * screenEdgeFade(sampleUv);
+        color += sampleColor.rgb * weight;
+        totalWeight += weight;
+    }
+    return vec4(color / totalWeight, visibility * edge * totalWeight);
+}
+
+// 几何反射仅采用通过深度验证的命中。
+vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
     vec4 result = vec4(0.0);
-    if (strength <= 0.001) return result;
-    vec3 Rv = reflect(normalize(viewPosition), n);
-    float front = -Rv.z;
+    float front = -direction.z;
     if (front <= 0.05) return result;
     vec3 pos = viewPosition + n * 0.05;
+    vec3 previousFrontPos = pos;
+    bool hasPreviousFrontPos = false;
     float stepLen = max(length(viewPosition) * 0.015, 0.2);
     for (int i = 0; i < steps; i++) {
-        pos += Rv * stepLen;
+        vec3 stepStartPos = pos;
+        pos += direction * stepLen;
         stepLen *= 1.24;
         vec4 clip = ProjMat * vec4(pos, 1.0);
         if (clip.w <= 0.0) break;
@@ -219,44 +255,66 @@ vec4 screenSpaceReflection(vec3 n, vec3 envTint, float strength, int steps) {
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
         float sceneDepth = sampleSceneDepth(uv);
         float candidateDepth = clip.z / clip.w * 0.5 + 0.5;
+        if (candidateDepth >= 1.0) break;
         float thickness = candidateDepth - sceneDepth;
-        if (thickness > 0.0015 && thickness < 0.06) {
-            float edge = smoothstep(0.0, 0.05, uv.x) * smoothstep(0.0, 0.05, 1.0 - uv.x)
-                    * smoothstep(0.0, 0.05, uv.y) * smoothstep(0.0, 0.05, 1.0 - uv.y);
-            float fade = 1.0 - clamp(thickness / 0.06, 0.0, 1.0);
-            return vec4(texture(Sampler6, uv).rgb, edge * fade);
+        if (thickness <= 0.0015) {
+            previousFrontPos = pos;
+            hasPreviousFrontPos = true;
+            continue;
+        }
+        if (thickness < 0.06) {
+            vec3 lowPos = hasPreviousFrontPos ? previousFrontPos : stepStartPos;
+            vec3 highPos = pos;
+            vec2 hitUv = uv;
+            float hitSceneDepth = sceneDepth;
+            float hitThickness = thickness;
+            for (int refine = 0; refine < 4; refine++) {
+                vec3 midPos = (lowPos + highPos) * 0.5;
+                vec4 midClip = ProjMat * vec4(midPos, 1.0);
+                if (midClip.w <= 0.0) break;
+                vec2 midUv = midClip.xy / midClip.w * 0.5 + 0.5;
+                if (midUv.x < 0.0 || midUv.x > 1.0 || midUv.y < 0.0 || midUv.y > 1.0) break;
+                float midSceneDepth = sampleSceneDepth(midUv);
+                float midCandidateDepth = midClip.z / midClip.w * 0.5 + 0.5;
+                float midThickness = midCandidateDepth - midSceneDepth;
+                if (midThickness > 0.0015) {
+                    highPos = midPos;
+                    hitUv = midUv;
+                    hitSceneDepth = midSceneDepth;
+                    hitThickness = midThickness;
+                } else {
+                    lowPos = midPos;
+                }
+            }
+            float confidence = screenEdgeFade(hitUv) * (1.0 - smoothstep(0.012, 0.050, hitThickness));
+            if (confidence > 0.001) {
+                vec3 hitColor = texture(Sampler6, hitUv).rgb;
+                if (roughness > 0.16) {
+                    float blurRadius = 0.55 * (0.75 + roughness * roughness * 8.0);
+                    vec2 texel = 1.0 / vec2(textureSize(Sampler6, 0));
+                    float depthTolerance = mix(0.008, 0.060, roughness);
+                    vec2 offsetX = vec2(texel.x * blurRadius, 0.0);
+                    vec2 offsetY = vec2(0.0, texel.y * blurRadius);
+                    vec2 sampleUv0 = clamp(hitUv + offsetX, vec2(0.001), vec2(0.999));
+                    vec2 sampleUv1 = clamp(hitUv - offsetX, vec2(0.001), vec2(0.999));
+                    vec2 sampleUv2 = clamp(hitUv + offsetY, vec2(0.001), vec2(0.999));
+                    vec2 sampleUv3 = clamp(hitUv - offsetY, vec2(0.001), vec2(0.999));
+                    float weight0 = exp(-abs(sampleSceneDepth(sampleUv0) - hitSceneDepth) / depthTolerance);
+                    float weight1 = exp(-abs(sampleSceneDepth(sampleUv1) - hitSceneDepth) / depthTolerance);
+                    float weight2 = exp(-abs(sampleSceneDepth(sampleUv2) - hitSceneDepth) / depthTolerance);
+                    float weight3 = exp(-abs(sampleSceneDepth(sampleUv3) - hitSceneDepth) / depthTolerance);
+                    float totalWeight = 0.30 + 0.175 * (weight0 + weight1 + weight2 + weight3);
+                    hitColor = (hitColor * 0.30
+                            + texture(Sampler6, sampleUv0).rgb * (0.175 * weight0)
+                            + texture(Sampler6, sampleUv1).rgb * (0.175 * weight1)
+                            + texture(Sampler6, sampleUv2).rgb * (0.175 * weight2)
+                            + texture(Sampler6, sampleUv3).rgb * (0.175 * weight3)) / totalWeight;
+                }
+                return vec4(hitColor, confidence);
+            }
         }
     }
-    // 探针兜底: 透视投影反射方向到屏幕。
-    if (abs(ProjMat[2][3]) < 0.5) return result;
-    vec2 pin = vec2(ProjMat[0][0], ProjMat[1][1]);
-    float depth = max(abs(front), 0.10);
-    vec2 ndc = vec2(Rv.x * pin.x, Rv.y * pin.y) / depth;
-    vec2 puv = ndc * 0.5 + 0.5;
-    vec2 lo = vec2(0.010, 0.014);
-    vec2 hi = vec2(0.990, 0.986);
-    vec2 offv = max(max(lo - puv, puv - hi), vec2(0.0));
-    float off = offv.x + offv.y;
-    float inside = 1.0 - smoothstep(0.0, 0.30, off);
-    if (inside <= 0.0) return result;
-    vec2 cuv = clamp(puv, lo, hi);
-    float give = 0.075 * smoothstep(0.0, 0.45, off);
-    vec2 inward = step(puv, lo) - step(hi, puv);
-    cuv += inward * give;
-    float facing = 0.62 + 0.38 * smoothstep(0.0, 0.22, abs(front));
-    float rad = 0.012 * (1.0 + 1.2 * clamp(off, 0.0, 1.0));
-    vec2 ox = vec2(rad, 0.0);
-    vec2 oy = vec2(0.0, rad);
-    vec3 probeCol = texture(Sampler6, cuv).rgb * 0.36
-            + (texture(Sampler6, cuv + ox).rgb + texture(Sampler6, cuv - ox).rgb
-             + texture(Sampler6, cuv + oy).rgb + texture(Sampler6, cuv - oy).rgb) * 0.16;
-    float pL = dot(probeCol, vec3(0.2126, 0.7152, 0.0722));
-    vec3 pHue = clamp(probeCol / max(pL, 1e-3), vec3(0.0), vec3(1.6));
-    float pB = clamp(pL * 1.35, 0.0, 1.55);
-    vec3 pRefl = pB * mix(envTint, pHue, 0.55) * 1.05;
-    float pMax = max(pRefl.r, max(pRefl.g, pRefl.b));
-    pRefl *= min(1.0, 1.05 / max(pMax, 1e-3));
-    return vec4(pRefl, 0.35 * inside * facing);
+    return result;
 }
 
 vec3 localAmbientSum() {
@@ -344,6 +402,10 @@ void main() {
             specular.a < 254.5 / 255.0 ? specular.a * (255.0 / 254.0) : 0.0);
     vec3 glow = base.rgb * rawVertexColor.rgb * ColorModulator.rgb * emission * EmissionStrength;
     glow += camoGlow * rawVertexColor.rgb * ColorModulator.rgb;
+    float heatGlow = barrelHeat * barrelHeat;
+    vec3 barrelGlow = mix(vec3(0.8, 0.026, 0.008), vec3(1.0, 0.22, 0.035), heatGlow)
+            * heatGlow * 0.65;
+    glow += barrelGlow * alpha;
     float fog = 1.0 - smoothstep(FogStart, max(FogEnd, FogStart + 0.001), vertexDistance);
 
     // 相机旋转、像素世界坐标、UV 导数只算一次; 法线/切线/局部光/眩光共用。
@@ -391,9 +453,10 @@ void main() {
         f0 = metallic > 0.5 ? metalF0(floor(specular.g * 255.0 + 0.5), linearBase)
                 : vec3(min(specular.g, 0.16));
     } else if (FallbackMaterial != 0) {
-        roughness = max(DefaultRoughness, 0.045);
-        metallic = clamp(DefaultMetal * smoothstep(0.05, 0.55, baseLuma), 0.0, 1.0);
-        f0 = mix(vec3(0.04), vec3(0.56, 0.57, 0.58), metallic);
+        roughness = max(MaterialProfile.x >= 0.0 ? MaterialProfile.x : DefaultRoughness, 0.045);
+        metallic = MaterialProfile.y >= 0.0 ? clamp(MaterialProfile.y, 0.0, 1.0)
+                : clamp(DefaultMetal * smoothstep(0.05, 0.55, baseLuma), 0.0, 1.0);
+        f0 = mix(vec3(0.04), linearBase, metallic);
     } else {
         roughness = 0.6;
         metallic = 0.0;
@@ -403,10 +466,12 @@ void main() {
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);
     roughness = clamp(roughness * (1.0 + clamp(RoughnessBoost, -1.0, 1.0)), 0.045, 1.0);
-    float aniso = clamp(Anisotropy, 0.0, 1.0) * clamp(metallic, 0.0, 1.0);
+    float aniso = clamp(MaterialProfile.w >= 0.0 ? MaterialProfile.w : Anisotropy, 0.0, 1.0)
+            * clamp(metallic, 0.0, 1.0);
     // 配置里的 1.0 对应旧版 0.5 的实际强度, 这里统一折半。
     float reflectionGain = hasSpecular ? ReflectionStrength * 0.5
-            : (FallbackMaterial != 0 ? max(DefaultReflection, ReflectionStrength * 0.25) : 0.0);
+            : (FallbackMaterial != 0 ? (MaterialProfile.z >= 0.0 ? ReflectionStrength
+                    : max(DefaultReflection, ReflectionStrength * 0.25)) : 0.0);
     float exposure = min(skyExposure, LocalSkyExposure);
     float sunVisibility = CelestialVisibility * SunOcclusion;
     // 世界空间与视角空间的局部光方向各算一次, 高光/镜像盘/柔光环/眩光共用。
@@ -463,7 +528,7 @@ void main() {
         celestialDirect = specGGX(n, v, t, b, l, CelestialColor,
                 exposure * exposure * sunVisibility, f0, roughness, aniso, 0.0);
         celestialDirect += fresnel * nlWide * pow(nh, mix(32.0, 5.0, areaT))
-                * CelestialColor * exposure * exposure * sunVisibility * (1.15 * areaT);
+                * CelestialColor * exposure * exposure * sunVisibility * (0.65 * areaT);
     }
 
     // 多光源局部高光(火把/灯笼/枪口闪光/镭射等, 最多 4 条)。
@@ -474,22 +539,22 @@ void main() {
     float localRough = mix(roughness, 0.22, 0.55);
     if (s1 > 0.0) {
         localDirect += specGGX(n, v, t, b, l1v, LocalLightColor1, s1 * 0.30, f0, localRough, aniso, 0.0);
-        localWide += LocalLightColor1 * s1 * 0.10
+        localWide += LocalLightColor1 * s1 * 0.05
                 * pow(max(dot(n, safeNormalize(v + l1v)), 0.0), mix(48.0, 4.0, areaT));
     }
     if (s2 > 0.0) {
         localDirect += specGGX(n, v, t, b, l2v, LocalLightColor2, s2 * 0.30, f0, localRough, aniso, 0.0);
-        localWide += LocalLightColor2 * s2 * 0.10
+        localWide += LocalLightColor2 * s2 * 0.05
                 * pow(max(dot(n, safeNormalize(v + l2v)), 0.0), mix(48.0, 4.0, areaT));
     }
     if (s3 > 0.0) {
         localDirect += specGGX(n, v, t, b, l3v, LocalLightColor3, s3 * 0.30, f0, localRough, aniso, 0.0);
-        localWide += LocalLightColor3 * s3 * 0.10
+        localWide += LocalLightColor3 * s3 * 0.05
                 * pow(max(dot(n, safeNormalize(v + l3v)), 0.0), mix(48.0, 4.0, areaT));
     }
     if (s4 > 0.0) {
         localDirect += specGGX(n, v, t, b, l4v, LocalLightColor4, s4 * 0.30, f0, localRough, aniso, 0.0);
-        localWide += LocalLightColor4 * s4 * 0.10
+        localWide += LocalLightColor4 * s4 * 0.05
                 * pow(max(dot(n, safeNormalize(v + l4v)), 0.0), mix(48.0, 4.0, areaT));
     }
     localWide *= areaT;
@@ -501,14 +566,22 @@ void main() {
     float chrome = clamp(gloss * 2.0 - 1.0, 0.0, 1.0) * clamp(metallic, 0.0, 1.0);
     float ndvF = 1.0 - ndv;
     float ndvF2 = ndvF * ndvF;
-    float fres = mix(0.035 + 0.965 * (ndvF2 * ndvF2), 0.46 + 0.54 * pow(ndvF, 2.2), chrome);
-    float kRefl = (baseRefl + 0.85 * chrome) * EnvStrength * reflectionGain;
+    float fresnelPower = ndvF2 * ndvF2 * ndvF;
+    vec3 fresnelColor = f0 + (1.0 - f0) * fresnelPower;
+    float fres = dot(fresnelColor, vec3(0.2126, 0.7152, 0.0722));
+    float kRefl = (baseRefl + 0.45 * chrome) * EnvStrength * reflectionGain;
     // 高金属度整体收一点; 非金属(木头/塑料)大幅压掉光源反光, 避免被照亮发白。
     float metalAtten = mix(1.0, 0.62, clamp(metallic, 0.0, 1.0));
     float dielectricAtten = mix(0.30, 1.0, clamp(metallic, 0.0, 1.0));
 
     // 环境反射: 地平线用雾色, 天顶用真实天空色, 向下取地面回弹。
-    vec3 reflectedWorld = transpose(w2v) * reflect(-v, n);
+    vec3 reflectedView = reflect(-v, n);
+    vec3 reflectedWorld = transpose(w2v) * reflectedView;
+    vec3 reflectedSsr = reflectedView;
+    if (barrelHeat > 0.0) {
+        vec2 heatWave = sin(wp.xy * vec2(34.0, 52.0) + Time * vec2(9.0, -12.0));
+        reflectedSsr = safeNormalize(reflectedView + vec3(heatWave * (heatGlow * 0.004), 0.0));
+    }
     vec3 lightTint = LocalLightColor1 * s1 + LocalLightColor2 * s2
             + LocalLightColor3 * s3 + LocalLightColor4 * s4;
     float torchSum = clamp(s1 + s2 + s3 + s4, 0.0, 1.5);
@@ -519,7 +592,7 @@ void main() {
     float envLum = dot(environment, vec3(0.2126, 0.7152, 0.0722));
     vec3 envHue = clamp(environment / max(envLum, 1e-3), vec3(0.0), vec3(1.6));
     float liftedLum = max(envLum, 0.25 * torchSum);
-    environment = mix(environment, liftedLum * mix(envHue, torchCol, 0.55), 0.40);
+    environment = mix(environment, liftedLum * mix(envHue, torchCol, 0.55), 0.22);
     environment += localAmbientSum() * 0.03;
     vec3 envTint = mix(min(linearBase * 1.3, vec3(0.8)), min(f0 * 2.0, vec3(0.9)), metallic)
             * (0.15 + 0.85 * baseLuma);
@@ -531,18 +604,27 @@ void main() {
     vec3 indirect = environment * envTint * fres * kRefl * mix(0.55, 1.0, envFace) * ao;
     // SSR 自适应: 步数暗处 ×0.35、亮处 ×1.5; 强度越亮越高、越暗越低。
     float ssrBright = smoothstep(0.04, 0.85, envLocalBright);
-    float ssrStrength = SSRStrength * mix(0.30, 1.30, ssrBright);
+    float ssrStrength = SSRStrength * 1.5;
+    float geometrySsrStrength = ssrStrength * mix(0.30, 1.30, ssrBright);
     int ssrSteps = int(clamp(float(SSRSteps) * mix(0.35, 1.5, ssrBright), 4.0, 64.0));
     // 非金属像素的 SSR 权重恒为 0, 直接跳过整条射线步进(原实现每像素最多 24 次深度采样)。
-    vec4 ssr = vec4(0.0);
-    float ssrWeight = 0.0;
-    if (metallic > 0.0 && ssrStrength > 0.001 && kRefl > 0.0) {
-        ssr = screenSpaceReflection(n, envTint, ssrStrength, ssrSteps);
-        ssrWeight = clamp(ssrStrength * ssr.a * (0.45 + 0.55 * (1.0 - roughness))
-                * clamp(metallic, 0.0, 1.0), 0.0, mix(0.35, 0.70, ssrBright));
-    }
-    if (ssrWeight > 0.001) {
-        indirect = mix(indirect, ssr.rgb * fres * kRefl * ao * 0.85, ssrWeight);
+    float capturedSky = 0.0;
+    if (metallic > 0.0 && SSRStrength > 0.001 && kRefl > 0.0) {
+        vec4 ssr = screenSpaceReflection(n, reflectedSsr, ssrSteps, roughness);
+        float materialWeight = (1.0 - 0.55 * roughness) * metallic;
+        float reflectionGainSsr = fres * kRefl * ao * 0.85;
+        float skyVisibility = smoothstep(0.02, 0.65, LocalSkyExposure)
+                * (1.0 - smoothstep(0.10, 0.85, ssr.a));
+        if (skyVisibility > 0.001) {
+            vec4 sky = screenSkyReflection(reflectedSsr, roughness);
+            // 让夜间月相遵循实际天空亮度，不再叠加几何 SSR 的暗处衰减。
+            capturedSky = sky.a * skyVisibility;
+            float skyWeight = min(ssrStrength * materialWeight, 0.95) * capturedSky;
+            indirect = mix(indirect, sky.rgb * reflectionGainSsr, skyWeight);
+            capturedSky *= clamp(ssrStrength * materialWeight, 0.0, 1.0);
+        }
+        float ssrWeight = min(geometrySsrStrength * materialWeight * ssr.a, mix(0.27, 0.525, ssrBright));
+        indirect = mix(indirect, ssr.rgb * reflectionGainSsr, ssrWeight);
     }
 
     // 光源镜像盘 + 柔光环: 反射方向对准光源时出现点状反光(太阳/月亮/火把/枪口闪光)。
@@ -556,7 +638,9 @@ void main() {
     float diskC = 0.0;
     float haloC = 0.0;
     if (sunVisibility > 0.0) {
-        diskC = smoothstep(cos(spreadC), cos(spreadC * 0.40), dot(reflectedWorld, Lc)) * sunVisibility;
+        // 已映出实际日月时淡出近似光盘，保留光源照明和柔光环。
+        diskC = smoothstep(cos(spreadC), cos(spreadC * 0.40), dot(reflectedWorld, Lc))
+                * sunVisibility * (1.0 - capturedSky);
         haloC = pow(max(dot(reflectedWorld, Lc), 0.0), haloExpC) * sunVisibility;
     }
     float diskL = 0.0;
@@ -577,17 +661,17 @@ void main() {
         diskL += smoothstep(cos(spread), cos(spread * 0.35), dot(reflectedWorld, Lw4)) * s4;
         haloL += pow(max(dot(reflectedWorld, Lw4), 0.0), haloExp * 1.15) * s4;
     }
-    vec3 diskTerm = (CelestialColor * diskC * 1.30 + lightTint * diskL * 0.30)
+    vec3 diskTerm = (CelestialColor * diskC * 0.75 + lightTint * diskL * 0.16)
             * specAmt * kRefl * (0.5 + 0.5 * fres);
     vec3 haloTerm = (CelestialColor * haloC + lightTint * haloL * 0.45)
-            * (0.06 + 0.11 * baseRefl) * specAmt * kRefl * (0.4 + 0.6 * fres) * dielectricAtten;
+            * (0.025 + 0.05 * baseRefl) * specAmt * kRefl * (0.4 + 0.6 * fres) * dielectricAtten;
     // 近处火把的暖色缎光(宽反光, 与点状镜像高光互补)。
-    vec3 sheenTerm = torchCol * (0.02 + 0.10 * fres) * kRefl * torchSum * dielectricAtten;
+    vec3 sheenTerm = torchCol * (0.01 + 0.05 * fres) * kRefl * torchSum * dielectricAtten;
     // 日/月的广域反光: 让侧对太阳/月亮时枪身也有可见的宽反光。
     vec3 celestialSheen = vec3(0.0);
     if (sunVisibility > 0.0 && exposure > 0.0) {
         celestialSheen = CelestialColor * sunVisibility * exposure * exposure
-                * (0.03 + 0.10 * fres) * kRefl * 0.45;
+                * (0.015 + 0.05 * fres) * kRefl * 0.45;
     }
 
     vec3 reflection = (celestialDirect * ao * reflectionGain
@@ -600,7 +684,7 @@ void main() {
     if (hasGlare) {
         glare = glareHighlight(n, v, roughness, f0, linearBase, lCelV, l1v, l2v, l3v, l4v)
                 * (GlareStrength * 0.25) * mix(1.0, 0.2, sunBehind);
-        vec3 glareCore = glare * 0.35;
+        vec3 glareCore = glare * 0.25;
         if (GlareDepthTest != 0) {
             float glareSceneDepth = texture(Sampler5, gl_FragCoord.xy / ScreenSize).r;
             glareCore *= step(gl_FragCoord.z, glareSceneDepth + 0.000001);
@@ -610,7 +694,7 @@ void main() {
     // 高光轻微外扩(类似过曝), 提升"闪"的读感。
     float reflLum = dot(reflection, vec3(0.2126, 0.7152, 0.0722));
     float over = smoothstep(0.55, 1.30, reflLum) * clamp(baseRefl * 0.45 + chrome * 0.85, 0.0, 1.0);
-    reflection += (reflection * 0.45 + envTint * 0.06) * over;
+    reflection += (reflection * 0.20 + envTint * 0.03) * over;
     reflection = reflection / (1.0 + reflection);
 
     vec3 color = wetBase * vertexColor.rgb * ColorModulator.rgb * lightMapColor.rgb;
@@ -622,6 +706,7 @@ void main() {
     color = mix(overlayColor.rgb, color, overlayColor.a);
     color = mix(color, base.rgb * rawVertexColor.rgb * ColorModulator.rgb, clamp(emission * EmissionStrength, 0.0, 1.0));
     color += glow * 0.25;
+    color += barrelGlow * alpha * 0.65;
     // 过曝守卫: 高光接近死白时按 knee/ceil 压缩, 防止整个面糊成纯白。
     if (emission <= 0.01 && reflectionGain > 0.001) {
         float hiMax = max(color.r, max(color.g, color.b));

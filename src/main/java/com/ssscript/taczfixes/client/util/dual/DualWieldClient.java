@@ -224,6 +224,7 @@ public final class DualWieldClient {
         return controllerShootDown;
     }
 
+
     static boolean isControllerAimDown() {
         return controllerAimDown;
     }
@@ -655,7 +656,7 @@ public final class DualWieldClient {
         model.cleanCameraAnimationTransform();
     }
 
-    private static boolean hasPendingOffhandShotSequence() {
+    public static boolean hasPendingOffhandShotSequence() {
         boolean z;
         synchronized (OFFHAND_SHOT_LOCK) {
             z = offhandShotPending || !SHOT_VISUAL_RESERVATIONS.isEmpty();

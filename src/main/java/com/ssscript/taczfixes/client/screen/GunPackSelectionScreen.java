@@ -8,6 +8,7 @@ import com.ssscript.taczfixes.client.mixin.MixinAbstractSelectionListAccessor;
 import com.ssscript.taczfixes.client.mixin.MixinPackSelectionScreenAccessor;
 import com.ssscript.taczfixes.client.util.PendingResourceReload;
 import com.ssscript.taczfixes.common.data.GunPackIds;
+import com.ssscript.taczfixes.common.data.GunPackInfoScanner;
 import com.ssscript.taczfixes.common.data.GunPackSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -20,12 +21,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.repository.PackRepository;
 
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * 枪包管理界面(复用原版 PackSelectionScreen)。底部保留“从 CurseForge 获取”按钮, 旁边是“更新”按钮:
- * 点击列表中某个枪包所在行即可选中(图标左侧的箭头/按钮区域除外), 选中且有更新时“更新”可用。
+ * 枪包管理界面(复用原版 PackSelectionScreen)。选中的枪包有更新时，右下按钮显示“更新”，其余时候显示“枪包体检”。
  * 有可用更新的枪包由 {@link com.ssscript.taczfixes.client.mixin.MixinPackEntryUpdateBadge} 在图标右上角画红点。
  */
 public class GunPackSelectionScreen extends PackSelectionScreen implements GunPackUpdateBadgeSource {
@@ -35,24 +38,27 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
     private final Screen returnParent;
     private final GunPackScreen.NavigationGate navigationGate;
     private final Path taczDir;
+    private final GunPackSource packSource;
     private final Map<String, CurseForgeInstalledPacks.Installed> installedByPackId;
     private Button curseForgeButton;
-    private Button updateButton;
+    private Button packActionButton;
     private String selectedPackId;
     private boolean updating;
     private volatile double progress;
     private long failedAt;
     /** 上一次刷新按钮文案时的状态, 避免每帧 setMessage。 */
-    private String lastUpdateLabel;
+    private String lastActionLabel;
 
     public GunPackSelectionScreen(PackRepository repository, Consumer<PackRepository> output,
                                   Path packDir, Component title, Screen returnParent,
                                   GunPackScreen.NavigationGate navigationGate,
-                                  Map<String, CurseForgeInstalledPacks.Installed> installedByPackId) {
+                                  Map<String, CurseForgeInstalledPacks.Installed> installedByPackId,
+                                  GunPackSource packSource) {
         super(repository, output, packDir, title);
         this.returnParent = returnParent;
         this.navigationGate = navigationGate;
         this.taczDir = packDir;
+        this.packSource = packSource;
         this.installedByPackId = installedByPackId == null ? Map.of() : Map.copyOf(installedByPackId);
     }
 
@@ -68,16 +74,15 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
     protected void init() {
         // super.init() 会重建原版 footer 按钮, 并调用一次 repositionElements(); 先清掉旧引用避免误移动。
         this.curseForgeButton = null;
-        this.updateButton = null;
+        this.packActionButton = null;
         super.init();
         this.curseForgeButton = this.addRenderableWidget(Button
                 .builder(Component.translatable("gui.taczfixes.curseforge.open"), pressed ->
                         Minecraft.getInstance().setScreen(new CurseForgeScreen(this, this.returnParent, this.navigationGate)))
                 .bounds(0, 0, Button.DEFAULT_WIDTH, Button.DEFAULT_HEIGHT)
                 .build());
-        this.updateButton = this.addRenderableWidget(Button
-                .builder(Component.translatable("gui.taczfixes.gun_packs.update"),
-                        pressed -> this.onUpdateButton())
+        this.packActionButton = this.addRenderableWidget(Button
+                .builder(Component.translatable("gui.taczfixes.gun_packs.audit"), pressed -> this.runPackAction())
                 .bounds(0, 0, Button.DEFAULT_WIDTH, Button.DEFAULT_HEIGHT)
                 .build());
         this.expandFooterForSecondRow();
@@ -85,22 +90,25 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         // 打开界面时补查一次(启动检查尚未完成或距上次检查超过 30 分钟时才会真正发请求)
         CurseForgeApi.warmUpCache();
         GunPackUpdateChecker.checkAsync();
-        this.lastUpdateLabel = null;
-        this.refreshUpdateButton();
+        this.lastActionLabel = null;
+        this.refreshPackActionButton();
     }
 
     // --------------------------------------------------------------- update button
 
-    private void onUpdateButton() {
-        if (this.updating) return;
+    private void runPackAction() {
+        if (this.updating || this.selectedPackId == null) return;
         GunPackUpdateChecker.Update update = this.selectedUpdate();
-        if (update == null) return;
+        if (update == null) {
+            this.openAudit();
+            return;
+        }
         // 先把当前界面的选择保存下来(更新后文件名可能变化, 迁移设置要基于已保存状态)
         this.commitSelection();
         this.updating = true;
         this.progress = 0.0D;
         this.failedAt = 0L;
-        this.refreshUpdateButton();
+        this.refreshPackActionButton();
         try {
             CurseForgeApi.downloadAndInstall(update.latest(), this.taczDir, value -> this.progress = value)
                     .whenComplete((result, error) -> Minecraft.getInstance()
@@ -108,7 +116,7 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         } catch (Throwable ignored) {
             this.updating = false;
             this.failedAt = System.currentTimeMillis();
-            this.refreshUpdateButton();
+            this.refreshPackActionButton();
         }
     }
 
@@ -118,7 +126,7 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         this.progress = 0.0D;
         if (error != null || result == null || result.file() == null) {
             this.failedAt = System.currentTimeMillis();
-            this.refreshUpdateButton();
+            this.refreshPackActionButton();
             return;
         }
         boolean wasEnabled = this.isPackEnabled(update.installed());
@@ -126,11 +134,11 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
             this.applyUpdate(update, result.file());
         } catch (Throwable ignored) {
             this.failedAt = System.currentTimeMillis();
-            this.refreshUpdateButton();
+            this.refreshPackActionButton();
             return;
         }
-        this.lastUpdateLabel = null;
-        this.refreshUpdateButton();
+        this.lastActionLabel = null;
+        this.refreshPackActionButton();
         // 只有已启用的枪包内容变化才需要重载; 未启用的包更新后不影响已加载的资源集合。
         if (wasEnabled) {
             PendingResourceReload.request();
@@ -185,29 +193,43 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         return GunPackUpdateChecker.updateFor(this.installedByPackId.get(this.selectedPackId));
     }
 
-    private void refreshUpdateButton() {
-        if (this.updateButton == null) return;
+    private void refreshPackActionButton() {
+        if (this.packActionButton == null) return;
         GunPackUpdateChecker.Update available = this.selectedUpdate();
         Component label;
-        boolean active;
         if (this.updating) {
             double clamped = Math.max(0.0D, Math.min(1.0D, this.progress));
             label = Component.translatable("gui.taczfixes.gun_packs.update.progress",
                     (int) Math.round(clamped * 100.0D));
-            active = false;
-        } else if (this.failedAt > 0L && System.currentTimeMillis() - this.failedAt < FAILED_MESSAGE_MS) {
+        } else if (available != null && this.failedAt > 0L
+                && System.currentTimeMillis() - this.failedAt < FAILED_MESSAGE_MS) {
             label = Component.translatable("gui.taczfixes.gun_packs.update.failed");
-            active = available != null;
         } else {
-            label = Component.translatable("gui.taczfixes.gun_packs.update");
-            active = available != null;
+            label = Component.translatable(available != null
+                    ? "gui.taczfixes.gun_packs.update" : "gui.taczfixes.gun_packs.audit");
         }
         String text = label.getString();
-        if (!text.equals(this.lastUpdateLabel)) {
-            this.lastUpdateLabel = text;
-            this.updateButton.setMessage(label);
+        if (!text.equals(this.lastActionLabel)) {
+            this.lastActionLabel = text;
+            this.packActionButton.setMessage(label);
         }
-        this.updateButton.active = active;
+        this.packActionButton.active = !this.updating && this.selectedPackId != null;
+    }
+
+    private void openAudit() {
+        List<GunPackInfoScanner.PackInfoData> packs = this.packSource.currentPacks();
+        GunPackInfoScanner.PackInfoData selected = packs.stream()
+                .filter(pack -> pack.id().equals(this.selectedPackId)).findFirst().orElse(null);
+        if (selected == null) return;
+        Set<String> activeIds = new HashSet<>();
+        TransferableSelectionList list = ((MixinPackSelectionScreenAccessor) this).taczfixes$getSelectedPackList();
+        if (list != null) {
+            for (TransferableSelectionList.PackEntry entry : list.children()) activeIds.add(entry.getPackId());
+        }
+        List<GunPackInfoScanner.PackInfoData> active = packs.stream()
+                .filter(pack -> activeIds.contains(pack.id())).toList();
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(new GunPackAuditScreen(this, selected, active, mc.getResourceManager()));
     }
 
     /** 保存当前选择并停止目录监听, 但不触发原版界面的关闭跳转。 */
@@ -235,7 +257,9 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
             if (list != null && mouseX - list.getRowLeft() > 32.0D && mouseX < list.getRight() - 6.0D) {
                 TransferableSelectionList.PackEntry packEntry = this.entryAt(list, mouseY);
                 if (packEntry != null) {
+                    if (!packEntry.getPackId().equals(this.selectedPackId)) this.failedAt = 0L;
                     this.selectedPackId = packEntry.getPackId();
+                    this.refreshPackActionButton();
                     selected = true;
                 }
             }
@@ -271,7 +295,7 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
 
     @Override
     public void render(net.minecraft.client.gui.GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        this.refreshUpdateButton();
+        this.refreshPackActionButton();
         super.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 
@@ -309,12 +333,12 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
      * 原版按钮的坐标不写死, 每次布局(含窗口尺寸变化)都从当前界面里按按钮文案重新查找。
      */
     private void placeBottomButtons() {
-        if (this.curseForgeButton == null || this.updateButton == null) return;
+        if (this.curseForgeButton == null || this.packActionButton == null) return;
         Button openFolder = this.findVanillaButton(Component.translatable("pack.openFolder").getString());
         Button done = this.findVanillaButton(Component.translatable("gui.done").getString());
         if (openFolder != null && done != null) {
-            this.placeUnder(this.curseForgeButton, openFolder);
-            this.placeUnder(this.updateButton, done);
+            placeUnder(this.curseForgeButton, openFolder);
+            placeUnder(this.packActionButton, done);
             return;
         }
         // 找不到原版按钮时退化为居中布局, 避免两个按钮叠在一起。
@@ -322,28 +346,27 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         int total = buttonWidth * 2 + BUTTON_GAP;
         int x = Math.max(2, this.width / 2 - total / 2);
         int y = this.height - 28;
-        this.curseForgeButton.setWidth(buttonWidth);
-        this.curseForgeButton.setHeight(20);
-        this.curseForgeButton.setX(x);
-        this.curseForgeButton.setY(y);
-        this.updateButton.setWidth(buttonWidth);
-        this.updateButton.setHeight(20);
-        this.updateButton.setX(x + buttonWidth + BUTTON_GAP);
-        this.updateButton.setY(y);
+        placeButton(this.curseForgeButton, x, y, buttonWidth, 20);
+        placeButton(this.packActionButton, x + buttonWidth + BUTTON_GAP, y, buttonWidth, 20);
     }
 
-    private void placeUnder(Button button, Button anchor) {
-        button.setX(anchor.getX());
-        button.setWidth(anchor.getWidth());
-        button.setHeight(anchor.getHeight());
-        button.setY(anchor.getY() + anchor.getHeight() + BUTTON_GAP);
+    private static void placeUnder(Button button, Button anchor) {
+        placeButton(button, anchor.getX(), anchor.getY() + anchor.getHeight() + BUTTON_GAP,
+                anchor.getWidth(), anchor.getHeight());
+    }
+
+    private static void placeButton(Button button, int x, int y, int width, int height) {
+        button.setX(x);
+        button.setY(y);
+        button.setWidth(width);
+        button.setHeight(height);
     }
 
     private Button findVanillaButton(String message) {
         for (GuiEventListener listener : this.children()) {
             if (listener instanceof Button button
                     && button != this.curseForgeButton
-                    && button != this.updateButton
+                    && button != this.packActionButton
                     && button.visible
                     && message.equals(button.getMessage().getString())) {
                 return button;

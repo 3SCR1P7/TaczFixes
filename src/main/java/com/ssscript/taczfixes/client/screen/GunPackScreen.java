@@ -99,6 +99,6 @@ public final class GunPackScreen {
             }
         };
         return new GunPackSelectionScreen(repository, output, taczDir,
-                Component.translatable("gui.taczfixes.gun_packs.title"), parent, gate, installedByPackId);
+                Component.translatable("gui.taczfixes.gun_packs.title"), parent, gate, installedByPackId, source);
     }
 }

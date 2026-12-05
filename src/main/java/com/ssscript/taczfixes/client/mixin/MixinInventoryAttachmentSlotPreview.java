@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.client.mixin;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
-import com.ssscript.taczfixes.client.util.RefitDiagramPreview;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitDiagramPreview;
 import com.tacz.guns.client.animation.screen.RefitTransform;
 import com.tacz.guns.client.gui.components.refit.InventoryAttachmentSlot;
 import net.minecraft.client.gui.GuiGraphics;

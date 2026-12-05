@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.refit;
 
-import com.ssscript.taczfixes.client.util.CustomSlotGuiState;
-import com.ssscript.taczfixes.client.util.RefitViewMode;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitViewMode;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -47,7 +47,7 @@ public abstract class MixinGunRefitScreenViewMode extends Screen {
             if (renderable instanceof AbstractWidget widget
                     && widget.getY() == 10
                     && (widget instanceof com.tacz.guns.client.gui.components.refit.GunAttachmentSlot
-                    || widget instanceof com.ssscript.taczfixes.client.util.CustomSlotButton)) {
+                    || widget instanceof com.ssscript.taczfixes.client.util.refit.CustomSlotButton)) {
                 leftmost = Math.min(leftmost, widget.getX());
             }
         }
@@ -80,8 +80,8 @@ public abstract class MixinGunRefitScreenViewMode extends Screen {
         int used = AttachmentTaczFixesManager.getRefitPointUsed(gunStack);
         Component text = Component.literal(used + "/" + total);
         int x = taczfixes$refitPointX - this.font.width(text)
-                - com.ssscript.taczfixes.client.util.RefitSlotLayout.scaled(6);
-        int y = 10 + (com.ssscript.taczfixes.client.util.RefitSlotLayout.size() - this.font.lineHeight) / 2;
+                - com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.scaled(6);
+        int y = 10 + (com.ssscript.taczfixes.client.util.refit.RefitSlotLayout.size() - this.font.lineHeight) / 2;
         graphics.drawString(this.font, text, x, y, 0xFFFFFFFF, true);
     }
 

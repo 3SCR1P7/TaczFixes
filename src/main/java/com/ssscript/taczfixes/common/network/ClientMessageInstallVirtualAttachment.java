@@ -134,7 +134,7 @@ public class ClientMessageInstallVirtualAttachment {
             }
             ResourceLocation previousId = gun.getAttachmentId(gunStack, type);
             TaczItemCompat.installAttachment(gun, gunStack, built);
-            com.ssscript.taczfixes.common.compat.ArcanaSkillBridge.triggerChangeAttachment(player,
+            com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge.triggerChangeAttachment(player,
                     com.tacz.guns.api.DefaultAssets.isEmptyAttachmentId(previousId) ? null : previousId.toString(),
                     message.attachmentId.toString());
             if (type == AttachmentType.EXTENDED_MAG) {

@@ -1,7 +1,7 @@
 package com.ssscript.taczfixes.common.mixin;
 
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.common.loot.NetheriteBarter;
+import com.ssscript.taczfixes.common.util.NetheriteBarter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;

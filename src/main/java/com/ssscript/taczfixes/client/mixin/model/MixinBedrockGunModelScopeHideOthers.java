@@ -5,13 +5,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.mixin.model.attachment.MixinBedrockAttachmentModelScopeSuppress;
 import com.ssscript.taczfixes.client.util.ArcanaMagnificationState;
-import com.ssscript.taczfixes.common.compat.ArcanaScopeViewState;
+import com.ssscript.taczfixes.common.compat.arcana.ArcanaScopeViewState;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
-import com.ssscript.taczfixes.client.util.CustomSlotMount;
-import com.ssscript.taczfixes.client.util.CustomSlotRenderBridge;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
-import com.ssscript.taczfixes.client.util.StandbySlotBuffer;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotMount;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotRenderBridge;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.item.IAttachment;
@@ -71,10 +71,10 @@ public abstract class MixinBedrockGunModelScopeHideOthers implements CustomSlotR
                                                         java.util.function.Consumer<com.tacz.guns.client.model.IFunctionalRenderer> consumer,
                                                         com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
         if (type == AttachmentType.SCOPE && displayContext.firstPerson()
-                && com.ssscript.taczfixes.client.util.ScopeCullHelper.isCustomActiveOptic(gunItem)
-                && com.ssscript.taczfixes.client.util.ScopeCullHelper.hasStandardOptic(gunItem)
-                && com.ssscript.taczfixes.client.util.ScopeCullHelper.opticCount(gunItem) >= 2
-                && !com.ssscript.taczfixes.client.util.ScopeCullHelper.standardScope(gunItem).isEmpty()) {
+                && com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.isCustomActiveOptic(gunItem)
+                && com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.hasStandardOptic(gunItem)
+                && com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.opticCount(gunItem) >= 2
+                && !com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.standardScope(gunItem).isEmpty()) {
             taczfixes$standardScopeSuppressed = true;
             return;
         }
@@ -226,8 +226,8 @@ public abstract class MixinBedrockGunModelScopeHideOthers implements CustomSlotR
         if (gun == null || gun.isEmpty()) return;
 
         String activeSlot = ScopeSwitchState.getActiveSlot(gun);
-        boolean customActive = com.ssscript.taczfixes.client.util.ScopeCullHelper.isCustomActiveOptic(gun);
-        boolean hasStandard = com.ssscript.taczfixes.client.util.ScopeCullHelper.hasStandardOptic(gun);
+        boolean customActive = com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.isCustomActiveOptic(gun);
+        boolean hasStandard = com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.hasStandardOptic(gun);
 
         // active 瞄具按 TaCZ 标准槽瞄具的方式渲染(写镜内遮罩), standby 瞄具全部物理渲染,
         // 因此在 TaCZ 的镜内门下自然被剔除, 与普通配件一致。
@@ -265,7 +265,7 @@ public abstract class MixinBedrockGunModelScopeHideOthers implements CustomSlotR
                                                int light, int overlay) {
         ItemStack gun = this.currentGunItem;
         if (gun == null || gun.isEmpty() || this.scopePosPath == null) return;
-        ItemStack scope = com.ssscript.taczfixes.client.util.ScopeCullHelper.standardScope(gun);
+        ItemStack scope = com.ssscript.taczfixes.client.util.refit.ScopeCullHelper.standardScope(gun);
         if (scope.isEmpty()) return;
         pose.pushPose();
         try {

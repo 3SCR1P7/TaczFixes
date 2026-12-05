@@ -10,7 +10,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.ssscript.taczfixes.TaczFixesMod;
-import com.ssscript.taczfixes.client.util.ScopeSwitchState;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.AimingBlurConfig;
 import com.ssscript.taczfixes.common.util.AimingBlurDisplayAccessor;

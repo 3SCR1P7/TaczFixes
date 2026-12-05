@@ -10,6 +10,9 @@ import java.util.List;
 @SuppressWarnings({"unchecked", "deprecation", "removal", "rawtypes"})
 public class Config {
     public static final ModConfigSpec.BooleanValue MUZZLE_AFTER_SMOKE;
+    public static final ModConfigSpec.BooleanValue GUN_BARREL_HEAT;
+    public static final ModConfigSpec.IntValue GUN_BARREL_HEAT_PER_SHOT;
+    public static final ModConfigSpec.IntValue GUN_BARREL_HEAT_DECAY_PER_TICK;
     public static final ModConfigSpec.BooleanValue PBR_ENABLED;
     public static final ModConfigSpec.BooleanValue PBR_BLOOM;
     public static final ModConfigSpec.DoubleValue PBR_REFLECTION;
@@ -628,39 +631,65 @@ public class Config {
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("fire_noise");
-        FIRE_NOISE_MAX = BUILDER.defineInRange("max", 2000, 0, 1_000_000);
-        FIRE_NOISE_FILTER_THRESHOLD = BUILDER.defineInRange("filter_threshold", 1000, 0, 1_000_000);
+        FIRE_NOISE_MAX = BUILDER
+                .comment("开火噪音的最大值。默认值：2000")
+                .defineInRange("max", 2000, 0, 1_000_000);
+        FIRE_NOISE_FILTER_THRESHOLD = BUILDER
+                .comment("噪音超过此值后开始受到低通滤波影响。默认值：1000")
+                .defineInRange("filter_threshold", 1000, 0, 1_000_000);
         FIRE_NOISE_FILTER_STRENGTH = BUILDER
-                .comment("Multiplier for noise filter attenuation. Set to 0 to disable the filter.")
+                .comment("噪音滤波的衰减倍率，设为 0 可关闭滤波。默认值：1.0")
                 .defineInRange("filter_strength", 1.0D, 0.0D, 2.0D);
         FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH = BUILDER
-                .comment("Low-pass filter strength at full sound proofing. Set to 0 to disable this filter.")
+                .comment("完全隔音时的低通滤波强度，设为 0 可关闭该滤波。默认值：1.0")
                 .defineInRange("sound_proofing_filter_strength", 1.0D, 0.0D, 1.0D);
-        FIRE_NOISE_TINNITUS_THRESHOLD = BUILDER.defineInRange("tinnitus_threshold", 1500, 0, 1_000_000);
+        FIRE_NOISE_TINNITUS_THRESHOLD = BUILDER
+                .comment("噪音超过此值后开始出现耳鸣。默认值：1500")
+                .defineInRange("tinnitus_threshold", 1500, 0, 1_000_000);
         FIRE_NOISE_TINNITUS_STRENGTH = BUILDER
-                .comment("Tinnitus volume at maximum noise. Set to 0 to disable tinnitus.")
+                .comment("噪音达到最大值时的耳鸣音量，设为 0 可关闭耳鸣。默认值：0.4")
                 .defineInRange("tinnitus_strength", 0.40D, 0.0D, 1.0D);
         FIRE_NOISE_DECAY_PER_TICK_SEVERE = BUILDER
-                .comment("Noise removed per tick after ceasing fire when both thresholds are reached.")
+                .comment("两个阈值都触发后，停火时每 tick 减少的噪音值。默认值：10")
                 .defineInRange("decay_per_tick_severe", 10, 0, 1_000_000);
         FIRE_NOISE_DECAY_PER_TICK_MILD = BUILDER
-                .comment("Noise removed per tick after ceasing fire when exactly one threshold is reached.")
+                .comment("只有一个阈值触发后，停火时每 tick 减少的噪音值。默认值：30")
                 .defineInRange("decay_per_tick_mild", 30, 0, 1_000_000);
         FIRE_NOISE_DECAY_PER_TICK_UNAFFECTED = BUILDER
-                .comment("Noise removed per tick after ceasing fire when noise is below both thresholds.")
+                .comment("两个阈值都未触发时，停火时每 tick 减少的噪音值。默认值：100")
                 .defineInRange("decay_per_tick_unaffected", 100, 0, 1_000_000);
-        FIRE_NOISE_SUPPRESSOR_MULTIPLIER = BUILDER.defineInRange("suppressor_multiplier", 0.2D, 0.0D, 10.0D);
+        FIRE_NOISE_SUPPRESSOR_MULTIPLIER = BUILDER
+                .comment("安装消音器后的开火噪音倍率。默认值：0.2")
+                .defineInRange("suppressor_multiplier", 0.2D, 0.0D, 10.0D);
         BUILDER.push("gun_types");
         var fireNoiseTypes = new java.util.LinkedHashMap<String, ModConfigSpec.IntValue>();
-        fireNoiseTypes.put("pistol", BUILDER.defineInRange("pistol", 45, 0, 1_000_000));
-        fireNoiseTypes.put("sniper", BUILDER.defineInRange("sniper", 420, 0, 1_000_000));
-        fireNoiseTypes.put("rifle", BUILDER.defineInRange("rifle", 60, 0, 1_000_000));
-        fireNoiseTypes.put("shotgun", BUILDER.defineInRange("shotgun", 100, 0, 1_000_000));
-        fireNoiseTypes.put("smg", BUILDER.defineInRange("smg", 45, 0, 1_000_000));
-        fireNoiseTypes.put("rpg", BUILDER.defineInRange("rpg", 825, 0, 1_000_000));
-        fireNoiseTypes.put("mg", BUILDER.defineInRange("mg", 75, 0, 1_000_000));
-        fireNoiseTypes.put("dmr", BUILDER.defineInRange("dmr", 150, 0, 1_000_000));
-        fireNoiseTypes.put("other", BUILDER.defineInRange("other", 100, 0, 1_000_000));
+        fireNoiseTypes.put("pistol", BUILDER
+                .comment("手枪每发开火增加的噪音值。默认值：35")
+                .defineInRange("pistol", 35, 0, 1_000_000));
+        fireNoiseTypes.put("sniper", BUILDER
+                .comment("狙击枪每发开火增加的噪音值。默认值：320")
+                .defineInRange("sniper", 320, 0, 1_000_000));
+        fireNoiseTypes.put("rifle", BUILDER
+                .comment("步枪每发开火增加的噪音值。默认值：50")
+                .defineInRange("rifle", 50, 0, 1_000_000));
+        fireNoiseTypes.put("shotgun", BUILDER
+                .comment("霰弹枪每发开火增加的噪音值。默认值：100")
+                .defineInRange("shotgun", 100, 0, 1_000_000));
+        fireNoiseTypes.put("smg", BUILDER
+                .comment("冲锋枪每发开火增加的噪音值。默认值：35")
+                .defineInRange("smg", 35, 0, 1_000_000));
+        fireNoiseTypes.put("rpg", BUILDER
+                .comment("火箭筒每发开火增加的噪音值。默认值：800")
+                .defineInRange("rpg", 800, 0, 1_000_000));
+        fireNoiseTypes.put("mg", BUILDER
+                .comment("机枪每发开火增加的噪音值。默认值：65")
+                .defineInRange("mg", 65, 0, 1_000_000));
+        fireNoiseTypes.put("dmr", BUILDER
+                .comment("精确射手步枪每发开火增加的噪音值。默认值：120")
+                .defineInRange("dmr", 120, 0, 1_000_000));
+        fireNoiseTypes.put("other", BUILDER
+                .comment("其它类型枪械每发开火增加的噪音值。默认值：100")
+                .defineInRange("other", 100, 0, 1_000_000));
         FIRE_NOISE_TYPES = java.util.Collections.unmodifiableMap(fireNoiseTypes);
         BUILDER.pop();
         BUILDER.pop();
@@ -722,7 +751,7 @@ public class Config {
                 .comment("开火瞬间准星扩散倍率。默认值：2.0")
                 .defineInRange("fire_expansion", 2.0, 1.0, 10.0);
         DYNAMIC_CROSSHAIR_RECOVER_SECONDS = BUILDER
-                .comment("������ɢ�Ļ���ʱ�䡣Ĭ��ֵ��0.25")
+                .comment("准星扩散恢复时间。默认值：0.25")
                 .defineInRange("recover_seconds", 0.25, 0.0, 2.0);
         DYNAMIC_CROSSHAIR_SPEED_STILL_FACTOR = BUILDER
                 .comment("静止准星扩散倍率。默认值：0.75")
@@ -1457,6 +1486,15 @@ public class Config {
         SPECS.put("dual_wield", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
+        GUN_BARREL_HEAT = BUILDER
+                .comment("是否启用枪管与枪口配件的发热、发红和反射热扰动（需要开启 PBR 反光）。默认值：true")
+                .define("gun_barrel_heat", true);
+        GUN_BARREL_HEAT_PER_SHOT = BUILDER
+                .comment("默认每发开火增加的枪管热量。默认值：40")
+                .defineInRange("gun_barrel_heat_per_shot", 40, 0, Integer.MAX_VALUE);
+        GUN_BARREL_HEAT_DECAY_PER_TICK = BUILDER
+                .comment("判定停火后每刻减少的默认枪管热量。默认值：25")
+                .defineInRange("gun_barrel_heat_decay_per_tick", 25, 0, Integer.MAX_VALUE);
         MUZZLE_AFTER_SMOKE = BUILDER
                 .comment("是否渲染停火后的枪口余烟。需同时开启 TaCZ 的枪口烟雾。消音器与消焰器不影响本效果。默认值：true")
                 .define("muzzle_after_smoke", true);
