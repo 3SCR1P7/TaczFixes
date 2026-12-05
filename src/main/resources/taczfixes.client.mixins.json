@@ -166,6 +166,7 @@
         "MixinHeatBarOverlayChargeBar",
         "MixinHeatBarOverlayCustomHud",
         "MixinHitboxDisabler",
+        "MixinKillAmountOverlayOffhand",
         "MixinHSVSliderGroupCustomSlot",
         "MixinHumanoidOffhandRender",
         "MixinInnerThirdPersonManager",

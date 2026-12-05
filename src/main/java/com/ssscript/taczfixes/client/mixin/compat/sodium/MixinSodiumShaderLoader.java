@@ -6,6 +6,7 @@ import com.ssscript.taczfixes.client.render.LightManager;
 import com.ssscript.taczfixes.client.render.ShaderSourceValidator;
 import net.caffeinemc.mods.sodium.client.gl.shader.ShaderConstants;
 import net.caffeinemc.mods.sodium.client.gl.shader.ShaderLoader;
+import net.caffeinemc.mods.sodium.client.gl.shader.ShaderParser;
 import net.caffeinemc.mods.sodium.client.gl.shader.ShaderType;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL20;
@@ -22,26 +23,28 @@ import java.util.List;
 public abstract class MixinSodiumShaderLoader {
 
     @ModifyExpressionValue(method = "loadShader", at = @At(value = "INVOKE",
-            target = "Lnet/caffeinemc/mods/sodium/client/gl/shader/ShaderParser;parseShader(Ljava/lang/String;Lnet/caffeinemc/mods/sodium/client/gl/shader/ShaderConstants;)Ljava/lang/String;"),
+            target = "Lnet/caffeinemc/mods/sodium/client/gl/shader/ShaderParser;parseShader(Ljava/lang/String;Lnet/caffeinemc/mods/sodium/client/gl/shader/ShaderConstants;)Lnet/caffeinemc/mods/sodium/client/gl/shader/ShaderParser$ParsedShader;"),
             remap = false)
-    private static String taczfixes$injectColoredLight(String shader, ShaderType type, ResourceLocation name,
-                                                      ShaderConstants constants) {
+    private static ShaderParser.ParsedShader taczfixes$injectColoredLight(ShaderParser.ParsedShader shader,
+                                                                         ShaderType type, ResourceLocation name,
+                                                                         ShaderConstants constants) {
         if (type != ShaderType.VERTEX || name == null || !name.getPath().contains("block_layer_opaque")) {
             return shader;
         }
 
+        String source = shader.src();
         String injected;
         try {
-            injected = LightManager.sodiumVVSHInjection(shader);
+            injected = LightManager.sodiumVVSHInjection(source);
         } catch (Throwable t) {
             TaczFixesMod.LOGGER.debug("Could not inject colored light into sodium shader {}", name, t);
             return shader;
         }
-        if (injected == null || injected.equals(shader)) {
+        if (injected == null || injected.equals(source)) {
             return shader;
         }
         if (ShaderSourceValidator.compiles(GL20.GL_VERTEX_SHADER, List.of(injected))) {
-            return injected;
+            return new ShaderParser.ParsedShader(injected, shader.includeIds());
         }
         TaczFixesMod.LOGGER.debug("Discarding colored light injection for sodium shader {} because the driver rejected it", name);
         return shader;
