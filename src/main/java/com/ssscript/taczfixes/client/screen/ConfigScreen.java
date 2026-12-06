@@ -338,12 +338,14 @@ public class ConfigScreen {
         lst_(cat, entry, "ricochet.block_tags", Config.BULLET_RICOCHET_BLOCK_TAGS);
         lst_(cat, entry, "ricochet.disabled_guns", Config.BULLET_RICOCHET_DISABLED_GUNS);
         dbl_(cat, entry, "ricochet.damage_multiplier", Config.BULLET_RICOCHET_DAMAGE_MULTIPLIER);
+        dbl_(cat, entry, "ricochet.damage_variation", Config.BULLET_RICOCHET_DAMAGE_VARIATION);
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_min", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN);
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_max", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX);
         bool_(cat, entry, "ricochet.top_bottom_enable", Config.BULLET_RICOCHET_TOP_BOTTOM_ENABLE);
         sub(cat, entry, "block_penetration", e -> {
             bool_(e, entry, "block_penetration.enabled", Config.BLOCK_PENETRATION_ENABLED);
             dbl_(e, entry, "block_penetration.penetration_scale", Config.BLOCK_PENETRATION_SCALE);
+            dbl_(e, entry, "block_penetration.penetration_variation", Config.BLOCK_PENETRATION_VARIATION);
             Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.forEach((type, value) ->
                     dbl_(e, entry, "block_penetration.type_" + type, value));
         });

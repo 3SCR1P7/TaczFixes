@@ -104,6 +104,7 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue PREVENT_SHOOTING_UNDERWATER;
     public static final ForgeConfigSpec.BooleanValue BLOCK_PENETRATION_ENABLED;
     public static final ForgeConfigSpec.DoubleValue BLOCK_PENETRATION_SCALE;
+    public static final ForgeConfigSpec.DoubleValue BLOCK_PENETRATION_VARIATION;
     public static final java.util.Map<String, ForgeConfigSpec.DoubleValue> BLOCK_PENETRATION_TYPE_MULTIPLIERS = new java.util.LinkedHashMap<>();
     public static final ForgeConfigSpec.BooleanValue HIDE_UNAVAILABLE_DEFAULT_SLOTS;
     public static final ForgeConfigSpec.EnumValue<VirtualAttachmentsMode> VIRTUAL_ATTACHMENTS;
@@ -159,6 +160,7 @@ public class Config {
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> BULLET_RICOCHET_BLOCK_TAGS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> BULLET_RICOCHET_DISABLED_GUNS;
     public static final ForgeConfigSpec.DoubleValue BULLET_RICOCHET_DAMAGE_MULTIPLIER;
+    public static final ForgeConfigSpec.DoubleValue BULLET_RICOCHET_DAMAGE_VARIATION;
     public static final ForgeConfigSpec.DoubleValue BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN;
     public static final ForgeConfigSpec.DoubleValue BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX;
     public static final ForgeConfigSpec.BooleanValue BULLET_RICOCHET_TOP_BOTTOM_ENABLE;
@@ -622,8 +624,11 @@ public class Config {
                         "Example: [\"ts:c4\"]")
                 .defineList("disabled_guns", List.of("ts:c4"), it -> it instanceof String);
         BULLET_RICOCHET_DAMAGE_MULTIPLIER = BUILDER
-                .comment("子弹发生跳弹后造成伤害的倍率。默认值：0.2")
-                .defineInRange("damage_multiplier", 0.2, 0.0, 1.0);
+                .comment("子弹发生跳弹后造成伤害的基础倍率。默认值：0.25")
+                .defineInRange("damage_multiplier", 0.25, 0.0, 1.0);
+        BULLET_RICOCHET_DAMAGE_VARIATION = BUILDER
+                .comment("跳弹后伤害倍率的随机浮动值。最终倍率在基础倍率上下浮动此值。默认值：0.15")
+                .defineInRange("damage_variation", 0.15, 0.0, 1.0);
         BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN = BUILDER
                 .comment("每次跳弹时，反射角的余角与入射角的余角之比的最小值。默认值：0.2")
                 .defineInRange("reflect_angle_ratio_min", 0.2, 0.0, 1.0);
@@ -638,8 +643,11 @@ public class Config {
                 .comment("是否允许子弹根据伤害、穿甲能力和方块硬度穿透方块。默认值：true")
                 .define("enabled", true);
         BLOCK_PENETRATION_SCALE = BUILDER
-                .comment("子弹穿透能力倍率。默认值：0.15")
-                .defineInRange("penetration_scale", 0.15, 0.01, 2.0);
+                .comment("子弹穿透能力倍率。默认值：0.25")
+                .defineInRange("penetration_scale", 0.25, 0.01, 2.0);
+        BLOCK_PENETRATION_VARIATION = BUILDER
+                .comment("穿透能力倍率的随机浮动值。最终倍率在 1.0 上下浮动此值。默认值：0.5")
+                .defineInRange("penetration_variation", 0.5, 0.0, 1.0);
         BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("sniper", BUILDER
                 .comment("狙击枪穿透类型倍率。默认值：2.0")
                 .defineInRange("type_sniper_multiplier", 2.0, 0.0, 10.0));

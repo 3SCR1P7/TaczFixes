@@ -11,6 +11,8 @@ public class GunTaczFixesData {
     public Boolean allow_shooting_underwater;
     /** 每发开火增加的噪音值，未配置时使用 fire_noise 配置页中的枪械类型默认值。 */
     public Double fire_noise;
+    /** 方块穿透能力倍率；未配置时使用配置页中的枪械类型倍率。 */
+    public Double bullet_penetration;
     /** 无 _s 材质贴图时的逐枪 PBR 参数；填写字段覆盖全局兜底值。 */
     public PbrMaterialConfig pbr_material;
     public SmokeConfig smoke;
@@ -287,6 +289,7 @@ public class GunTaczFixesData {
         public Double chance_max;
         public java.util.List<String> block_tags;
         public Double damage_multiplier;
+        public Double damage_variation;
         public Double reflect_angle_ratio_min;
         public Double reflect_angle_ratio_max;
         public Boolean top_bottom_enable;

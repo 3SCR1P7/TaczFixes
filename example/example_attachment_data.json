@@ -1,5 +1,11 @@
 {
   "taczfixes": {
+    "bullet_penetration": {
+      "addend": 1,
+      "multiplier": 0.5,
+      "percent": 0.1,
+      "function": "y = x - 1"
+    },
     "fire_noise": {
       "addend": 1,
       "multiplier": 0.5,

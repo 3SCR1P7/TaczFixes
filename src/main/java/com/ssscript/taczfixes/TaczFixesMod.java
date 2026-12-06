@@ -133,6 +133,10 @@ public class TaczFixesMod {
 
     @SuppressWarnings("removal")
     public TaczFixesMod() {
+        for (var entry : Config.SPECS.entrySet()) {
+            ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, entry.getValue(),
+                    "taczfixes/" + entry.getKey() + ".toml");
+        }
         MinecraftForge.EVENT_BUS.register(new LimbDamageHandler());
         MinecraftForge.EVENT_BUS.register(new SpreadRampHandler());
         MinecraftForge.EVENT_BUS.register(new JumpInaccuracyHandler());

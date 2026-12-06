@@ -2,6 +2,7 @@
   "taczfixes": {
     "custom_hud": "tacz:custom_hud_1.html",
     "enchantment_ability": 100,
+    "bullet_penetration": 1.25,
     "fire_noise": 100,
     // 缺省字段使用默认热量规则。省略整个对象时，优先使用 TaCZ 原生过热。
     "muzzle_heat": {
@@ -226,6 +227,7 @@
         "minecraft:mineable/pickaxe"
       ],
 	    "damage_multiplier": 0.2,
+      "damage_variation": 0.1,
 	    "reflect_angle_ratio_min": 0.2,
 	    "reflect_angle_ratio_max": 0.8,
 	    "top_bottom_enable": false

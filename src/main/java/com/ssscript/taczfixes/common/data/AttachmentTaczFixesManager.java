@@ -110,6 +110,37 @@ public class AttachmentTaczFixesManager {
                 ? noise * Config.FIRE_NOISE_SUPPRESSOR_MULTIPLIER.get() : noise;
     }
 
+    public static double applyBulletPenetration(ItemStack gunItem, double base) {
+        if (gunItem == null || gunItem.isEmpty()) {
+            return base;
+        }
+
+        List<Modifier> modifiers = collectValues(gunItem, data -> data.bullet_penetration);
+        for (String slotId : CustomSlotManager.getSlots(gunItem).keySet()) {
+            ItemStack stack = CustomSlotStorage.get(gunItem, slotId);
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
+            if (attachment == null) continue;
+            AttachmentTaczFixesData data = resolveData(attachment.getAttachmentId(stack));
+            if (data != null && data.bullet_penetration != null) {
+                modifiers.add(data.bullet_penetration);
+            }
+        }
+
+        IGun gun = IGun.getIGunOrNull(gunItem);
+        if (gun != null) {
+            ResourceLocation installed = gun.getAttachmentId(gunItem, AttachmentType.MUZZLE);
+            ResourceLocation muzzle = muzzleId(gunItem, gun);
+            AttachmentTaczFixesData data = muzzle == null ? null : resolveData(muzzle);
+            Modifier muzzlePenetration = data == null ? null : data.bullet_penetration;
+            if (muzzlePenetration != null && !muzzle.equals(installed)) {
+                modifiers.add(muzzlePenetration);
+            }
+        }
+
+        double value = modifiers.isEmpty() ? base : AttachmentPropertyManager.eval(modifiers, base);
+        return Double.isFinite(value) ? Math.max(0.0D, value) : Math.max(0.0D, base);
+    }
+
     public static float applyFriction(ItemStack gunItem, float base) {
         return applyModifier(gunItem, base, data -> data.friction);
     }

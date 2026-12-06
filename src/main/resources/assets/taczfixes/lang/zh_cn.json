@@ -242,6 +242,7 @@
     "config.taczfixes.entry.ricochet.block_tags":  "可跳弹方块标签列表",
     "config.taczfixes.entry.ricochet.disabled_guns":  "禁用跳弹的枪械列表",
     "config.taczfixes.entry.ricochet.damage_multiplier":  "跳弹后伤害倍率",
+    "config.taczfixes.entry.ricochet.damage_variation":  "跳弹伤害浮动",
     "config.taczfixes.entry.ricochet.reflect_angle_ratio_min":  "反射角余角比值下限",
     "config.taczfixes.entry.ricochet.reflect_angle_ratio_max":  "反射角余角比值上限",
     "config.taczfixes.entry.ricochet.top_bottom_enable":  "允许顶面/底面跳弹",
@@ -269,6 +270,7 @@
     "config.taczfixes.entry.blocking.prevent_shooting_underwater":  "阻止水下开火",
     "config.taczfixes.entry.block_penetration.enabled": "启用方块穿透",
     "config.taczfixes.entry.block_penetration.penetration_scale": "穿透能力倍率",
+    "config.taczfixes.entry.block_penetration.penetration_variation": "穿透倍率浮动",
     "config.taczfixes.entry.block_penetration.type_sniper": "狙击枪穿透类型倍率",
     "config.taczfixes.entry.block_penetration.type_rifle": "步枪穿透类型倍率",
     "config.taczfixes.entry.block_penetration.type_dmr": "射手步枪穿透类型倍率",
@@ -679,6 +681,8 @@
 
 
     "taczfixes.tooltip.friction":  "子弹阻力",
+    "taczfixes.tooltip.bullet_penetration": "方块穿透",
+    "taczfixes.tooltip.fire_noise": "开火噪音",
     "taczfixes.tooltip.gravity":  "弹道下坠",
     "taczfixes.tooltip.sprint_time":  "跑射延迟",
     "taczfixes.tooltip.reload_time":  "装填时间",

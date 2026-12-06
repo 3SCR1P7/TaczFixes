@@ -12,6 +12,8 @@ public class AttachmentTaczFixesData {
     public Modifier fire_knockback_power;
     /** 配件对每发开火噪音的修饰器。 */
     public Modifier fire_noise;
+    /** 配件对方块穿透能力倍率的修饰器。 */
+    public Modifier bullet_penetration;
     public Modifier friction;
     public Modifier gravity;
     public Modifier bullet_life;

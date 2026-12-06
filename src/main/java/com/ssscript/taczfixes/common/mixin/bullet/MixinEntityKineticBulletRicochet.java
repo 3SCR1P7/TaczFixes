@@ -1,15 +1,24 @@
 package com.ssscript.taczfixes.common.mixin.bullet;
 
+import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.BlockPenetrationLogic;
+import com.ssscript.taczfixes.common.util.BulletPenetrationAccess;
 import com.ssscript.taczfixes.common.util.RicochetAccess;
 import com.tacz.guns.entity.EntityKineticBullet;
+import com.tacz.guns.resource.pojo.data.gun.BulletData;
+import com.tacz.guns.resource.pojo.data.gun.GunData;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -19,13 +28,15 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Mixin(EntityKineticBullet.class)
-public class MixinEntityKineticBulletRicochet implements RicochetAccess {
+public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletPenetrationAccess {
     @Shadow(remap = false)
     private int pierce;
     @Shadow(remap = false)
@@ -34,9 +45,28 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess {
     private boolean taczfixes_ricocheted = false;
     private double taczfixes_rx, taczfixes_ry, taczfixes_rz;
     private float taczfixes_ricochetDamage = 1.0f;
+    private float taczfixes_penetrationDamageMultiplier = 1.0f;
+    private double taczfixes_penetrationAbilityMultiplier = 1.0D;
+    private double taczfixes_penetrationRandomMultiplier = 1.0D;
     private long taczfixes_ricochetCheckTick = Long.MIN_VALUE;
     private long taczfixes_ricochetCheckPos;
     private boolean taczfixes_ricochetCheckResult;
+
+    @Inject(method = "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceLocation;ZLcom/tacz/guns/resource/pojo/data/gun/GunData;Lcom/tacz/guns/resource/pojo/data/gun/BulletData;)V",
+            at = @At("TAIL"), remap = false)
+    private void taczfixes$capturePenetrationMultiplier(EntityType<? extends Projectile> type, Level level,
+                                                         LivingEntity shooter, ItemStack gunStack,
+                                                         ResourceLocation ammoId, ResourceLocation gunId,
+                                                         ResourceLocation gunDisplayId, boolean tracer,
+                                                         GunData gunData, BulletData bulletData, CallbackInfo ci) {
+        double base = TaczFixesDataManager.resolveBulletPenetrationMultiplier(gunId);
+        double adjusted = AttachmentTaczFixesManager.applyBulletPenetration(gunStack, base);
+        this.taczfixes_penetrationAbilityMultiplier = Double.isFinite(adjusted)
+                ? Math.max(0.0D, adjusted) : 0.0D;
+        double variation = Config.BLOCK_PENETRATION_VARIATION.get();
+        this.taczfixes_penetrationRandomMultiplier = 1.0D - variation
+                + ThreadLocalRandom.current().nextDouble() * variation * 2.0D;
+    }
 
     @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$ricochetBeforePenetration(BlockHitResult result, Vec3 startVec, Vec3 endVec,
@@ -72,6 +102,22 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess {
         return this.taczfixes_ricochetCheckTick == bullet.level().getGameTime()
                 && this.taczfixes_ricochetCheckPos == result.getBlockPos().asLong()
                 && this.taczfixes_ricochetCheckResult;
+    }
+
+    @Override
+    public void taczfixes$setPenetrationDamageMultiplier(float multiplier) {
+        this.taczfixes_penetrationDamageMultiplier = Float.isFinite(multiplier)
+                ? Math.max(0.0F, Math.min(1.0F, multiplier)) : 1.0F;
+    }
+
+    @Override
+    public double taczfixes$getPenetrationAbilityMultiplier() {
+        return this.taczfixes_penetrationAbilityMultiplier;
+    }
+
+    @Override
+    public double taczfixes$getPenetrationRandomMultiplier() {
+        return this.taczfixes_penetrationRandomMultiplier;
     }
 
     private boolean taczfixes$performRicochet(EntityKineticBullet bullet, BlockHitResult result) {
@@ -140,7 +186,12 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess {
         bullet.setDeltaMovement(Vec3.ZERO);
 
         this.taczfixes_ricocheted = true;
-        this.taczfixes_ricochetDamage = ric.damage_multiplier.floatValue();
+        double baseDamageMultiplier = Double.isFinite(ric.damage_multiplier)
+                ? ric.damage_multiplier : Config.BULLET_RICOCHET_DAMAGE_MULTIPLIER.get();
+        double damageVariation = ric.damage_variation;
+        double randomDamageOffset = (ThreadLocalRandom.current().nextDouble() * 2.0D - 1.0D)
+                * damageVariation;
+        this.taczfixes_ricochetDamage = (float) Math.max(0.0D, baseDamageMultiplier + randomDamageOffset);
         this.taczfixes_rx = reflected.x;
         this.taczfixes_ry = reflected.y;
         this.taczfixes_rz = reflected.z;
@@ -155,12 +206,26 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess {
         }
     }
 
-    @Inject(method = "getDamage", at = @At("RETURN"), cancellable = true, remap = false)
-    private void onGetDamage(CallbackInfoReturnable<Float> cir) {
-        if (this.taczfixes_ricochetDamage < 1.0f) {
-            cir.setReturnValue(cir.getReturnValue() * this.taczfixes_ricochetDamage);
+    @ModifyArg(method = "onHitEntity",
+            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/entity/EntityKineticBullet;tacAttackEntity(Lcom/tacz/guns/entity/EntityKineticBullet$MaybeMultipartEntity;FLorg/apache/commons/lang3/tuple/Pair;)V"),
+            index = 1, remap = false)
+    private float taczfixes$attenuateEntityHitDamage(float damage) {
+        return taczfixes$applyImpactDamageMultipliers(damage);
+    }
+
+    @ModifyArg(method = "onHitEntity",
+            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/entity/ITargetEntity;onProjectileHit(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/EntityHitResult;Lnet/minecraft/world/damagesource/DamageSource;F)V"),
+            index = 3, remap = false)
+    private float taczfixes$attenuateCustomTargetDamage(float damage) {
+        return taczfixes$applyImpactDamageMultipliers(damage);
+    }
+
+    private float taczfixes$applyImpactDamageMultipliers(float damage) {
+        if (this.taczfixes_ricochetDamage != 1.0f) {
+            damage *= this.taczfixes_ricochetDamage;
             this.taczfixes_ricochetDamage = 1.0f;
         }
+        return damage * this.taczfixes_penetrationDamageMultiplier;
     }
 
     private static boolean hasRicochetTag(java.util.List<String> tags, BlockState state) {
