@@ -119,7 +119,8 @@ public final class BlockPenetrationLogic {
         }
 
         double updatedSpentBudget = Math.min(totalBudget, spentBudget + blockCost);
-        float damageMultiplier = (float) clampFinite(updatedSpentBudget / totalBudget, 0.0D, 1.0D);
+        double updatedRemainingBudget = totalBudget - updatedSpentBudget;
+        float damageMultiplier = (float) clampFinite(updatedRemainingBudget / totalBudget, 0.0D, 1.0D);
         ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationDamageMultiplier(damageMultiplier);
 
         boolean joinedNextBlock = hasAdjacentCollision(level, exit.point, direction);
