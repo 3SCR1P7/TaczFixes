@@ -133,11 +133,11 @@ public class ConfigScreen {
 
     private void buildSuppression(ConfigCategory cat, ConfigEntryBuilder entry) {
         bool_(cat, entry, "suppression.enabled", Config.SUPPRESSION_ENABLED);
+        dbl_(cat, entry, "suppression.detection_range", Config.SUPPRESSION_DETECTION_RANGE);
+        bool_(cat, entry, "suppression.include_own_bullets", Config.SUPPRESSION_INCLUDE_OWN_BULLETS);
         bool_(cat, entry, "suppression.camera_shake_enabled", Config.SUPPRESSION_CAMERA_SHAKE_ENABLED);
         dbl_(cat, entry, "suppression.camera_shake_strength", Config.SUPPRESSION_CAMERA_SHAKE_STRENGTH);
         int_(cat, entry, "suppression.camera_shake_duration_ms", Config.SUPPRESSION_CAMERA_SHAKE_DURATION_MS);
-        dbl_(cat, entry, "suppression.detection_range", Config.SUPPRESSION_DETECTION_RANGE);
-        bool_(cat, entry, "suppression.include_own_bullets", Config.SUPPRESSION_INCLUDE_OWN_BULLETS);
         dbl_(cat, entry, "suppression.exposure_strength", Config.SUPPRESSION_EXPOSURE_STRENGTH);
         int_(cat, entry, "suppression.exposure_duration_ms", Config.SUPPRESSION_EXPOSURE_DURATION_MS);
         dbl_(cat, entry, "suppression.blur_strength", Config.SUPPRESSION_BLUR_STRENGTH);
