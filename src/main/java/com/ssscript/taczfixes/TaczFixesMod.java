@@ -96,13 +96,10 @@ public class TaczFixesMod {
     public static final com.ssscript.taczfixes.common.util.GunEnchantments.Def SEAL_FLARE_ENCHANTMENT = com.ssscript.taczfixes.common.util.GunEnchantments.SEAL_FLARE;
 
     public TaczFixesMod(IEventBus modBus, ModContainer modContainer) {
-        com.ssscript.taczfixes.common.config.ConfigFileMigration.moveAimBlur(
-                net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("taczfixes"));
         for (java.util.Map.Entry<String, net.neoforged.neoforge.common.ModConfigSpec> entry : Config.SPECS.entrySet()) {
             modContainer.registerConfig(ModConfig.Type.COMMON, entry.getValue(),
                     "taczfixes/" + entry.getKey() + ".toml");
         }
-        
         NeoForge.EVENT_BUS.register(new LimbDamageHandler());
         NeoForge.EVENT_BUS.register(new SpreadRampHandler());
         NeoForge.EVENT_BUS.register(new JumpInaccuracyHandler());
@@ -121,6 +118,7 @@ public class TaczFixesMod {
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
+        NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.BlockPenetrationHandler());
         if (net.neoforged.fml.ModList.get().isLoaded("irons_spellbooks")) {
             try {
                 NeoForge.EVENT_BUS.register(Class.forName("com.ssscript.taczfixes.common.handler.GunSpellHandler")

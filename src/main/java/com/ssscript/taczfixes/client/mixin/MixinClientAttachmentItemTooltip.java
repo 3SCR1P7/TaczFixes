@@ -41,6 +41,8 @@ public class MixinClientAttachmentItemTooltip {
         if (attachmentId == null) return;
         AttachmentTaczFixesData data = AttachmentTaczFixesManager.resolveData(attachmentId);
         if (data == null) return;
+        appendIncreaseIsGood(data.bullet_penetration, "taczfixes.tooltip.bullet_penetration");
+        appendIncreaseIsBad(data.fire_noise, "taczfixes.tooltip.fire_noise");
         appendIncreaseIsBad(data.friction, "taczfixes.tooltip.friction");
         appendIncreaseIsBad(data.gravity, "taczfixes.tooltip.gravity");
         appendIncreaseIsBad(data.sprint_time, "taczfixes.tooltip.sprint_time");

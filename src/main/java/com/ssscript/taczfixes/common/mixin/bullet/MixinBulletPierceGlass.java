@@ -67,7 +67,7 @@ public class MixinBulletPierceGlass {
         }
     }
 
-    private static boolean isGlass(BlockState state) {
+    public static boolean isGlass(BlockState state) {
         return state.getBlock() instanceof TransparentBlock
                 || state.getBlock() instanceof StainedGlassPaneBlock
                 || (state.getBlock() instanceof IronBarsBlock

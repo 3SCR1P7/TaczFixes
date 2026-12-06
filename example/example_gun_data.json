@@ -211,6 +211,7 @@
         "minecraft:mineable/pickaxe"
       ],
 	    "damage_multiplier": 0.2,
+	    "damage_variation": 0.1,
 	    "reflect_angle_ratio_min": 0.2,
 	    "reflect_angle_ratio_max": 0.8,
 	    "top_bottom_enable": false

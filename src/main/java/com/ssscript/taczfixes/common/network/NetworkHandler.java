@@ -231,11 +231,11 @@ public class NetworkHandler {
                 ServerMessageTokonagiFreeze::encode,
                 ServerMessageTokonagiFreeze::decode,
                 ServerMessageTokonagiFreeze::handle,
-                false);        CHANNEL.registerMessage(43, ServerMessageTokonagiFreezeEntity.class,
+                false);
+        CHANNEL.registerMessage(43, ServerMessageTokonagiFreezeEntity.class,
                 ServerMessageTokonagiFreezeEntity::encode,
                 ServerMessageTokonagiFreezeEntity::decode,
                 ServerMessageTokonagiFreezeEntity::handle,
                 false);
-
     }
 }

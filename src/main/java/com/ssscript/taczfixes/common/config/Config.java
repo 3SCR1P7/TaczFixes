@@ -101,6 +101,10 @@ public class Config {
     public static final ModConfigSpec.DoubleValue JUMP_INACCURACY_DEFAULT_SPEED;
     public static final ModConfigSpec.BooleanValue EXPLOSION_BULLET_ONLY;
     public static final ModConfigSpec.BooleanValue PREVENT_SHOOTING_UNDERWATER;
+    public static final ModConfigSpec.BooleanValue BLOCK_PENETRATION_ENABLED;
+    public static final ModConfigSpec.DoubleValue BLOCK_PENETRATION_SCALE;
+    public static final ModConfigSpec.DoubleValue BLOCK_PENETRATION_VARIATION;
+    public static final java.util.Map<String, ModConfigSpec.DoubleValue> BLOCK_PENETRATION_TYPE_MULTIPLIERS = new java.util.LinkedHashMap<>();
     public static final ModConfigSpec.BooleanValue HIDE_UNAVAILABLE_DEFAULT_SLOTS;
     public static final ModConfigSpec.EnumValue<VirtualAttachmentsMode> VIRTUAL_ATTACHMENTS;
     public static final ModConfigSpec.DoubleValue RECOLOR_HUE_WEIGHT;
@@ -155,6 +159,7 @@ public class Config {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BULLET_RICOCHET_BLOCK_TAGS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BULLET_RICOCHET_DISABLED_GUNS;
     public static final ModConfigSpec.DoubleValue BULLET_RICOCHET_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue BULLET_RICOCHET_DAMAGE_VARIATION;
     public static final ModConfigSpec.DoubleValue BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN;
     public static final ModConfigSpec.DoubleValue BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX;
     public static final ModConfigSpec.BooleanValue BULLET_RICOCHET_TOP_BOTTOM_ENABLE;
@@ -562,8 +567,11 @@ public class Config {
                         "Example: [\"ts:c4\"]")
                 .defineList("disabled_guns", List.of("ts:c4"), it -> it instanceof String);
         BULLET_RICOCHET_DAMAGE_MULTIPLIER = BUILDER
-                .comment("子弹发生跳弹后造成伤害的倍率。默认值：0.2")
-                .defineInRange("damage_multiplier", 0.2, 0.0, 1.0);
+                .comment("子弹发生跳弹后造成伤害的基础倍率。默认值：0.25")
+                .defineInRange("damage_multiplier", 0.25, 0.0, 1.0);
+        BULLET_RICOCHET_DAMAGE_VARIATION = BUILDER
+                .comment("跳弹后伤害倍率的随机浮动值。最终倍率在基础倍率上下浮动此值。默认值：0.15")
+                .defineInRange("damage_variation", 0.15, 0.0, 1.0);
         BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN = BUILDER
                 .comment("每次跳弹时，反射角的余角与入射角的余角之比的最小值。默认值：0.2")
                 .defineInRange("reflect_angle_ratio_min", 0.2, 0.0, 1.0);
@@ -573,6 +581,44 @@ public class Config {
         BULLET_RICOCHET_TOP_BOTTOM_ENABLE = BUILDER
                 .comment("是否允许子弹在命中方块顶面或底面时发生跳弹。默认值：false")
                 .define("top_bottom_enable", false);
+        BUILDER.push("block_penetration");
+        BLOCK_PENETRATION_ENABLED = BUILDER
+                .comment("是否允许子弹根据伤害、穿甲能力和方块硬度穿透方块。默认值：true")
+                .define("enabled", true);
+        BLOCK_PENETRATION_SCALE = BUILDER
+                .comment("子弹穿透能力倍率。默认值：0.25")
+                .defineInRange("penetration_scale", 0.25, 0.01, 2.0);
+        BLOCK_PENETRATION_VARIATION = BUILDER
+                .comment("穿透能力倍率的随机浮动值。最终倍率在 1.0 上下浮动此值。默认值：0.5")
+                .defineInRange("penetration_variation", 0.5, 0.0, 1.0);
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("sniper", BUILDER
+                .comment("狙击枪穿透类型倍率。默认值：2.0")
+                .defineInRange("type_sniper_multiplier", 2.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("rifle", BUILDER
+                .comment("步枪穿透类型倍率。默认值：1.0")
+                .defineInRange("type_rifle_multiplier", 1.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("dmr", BUILDER
+                .comment("射手步枪穿透类型倍率。默认值：1.5")
+                .defineInRange("type_dmr_multiplier", 1.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("mg", BUILDER
+                .comment("机枪穿透类型倍率。默认值：1.25")
+                .defineInRange("type_mg_multiplier", 1.25, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("shotgun", BUILDER
+                .comment("霰弹枪穿透类型倍率。默认值：0.5")
+                .defineInRange("type_shotgun_multiplier", 0.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("smg", BUILDER
+                .comment("冲锋枪穿透类型倍率。默认值：0.5")
+                .defineInRange("type_smg_multiplier", 0.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("pistol", BUILDER
+                .comment("手枪穿透类型倍率。默认值：0.75")
+                .defineInRange("type_pistol_multiplier", 0.75, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("rpg", BUILDER
+                .comment("火箭筒穿透类型倍率。默认值：2.0")
+                .defineInRange("type_rpg_multiplier", 2.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("other", BUILDER
+                .comment("其它枪械穿透类型倍率。默认值：1.0")
+                .defineInRange("type_other_multiplier", 1.0, 0.0, 10.0));
+        BUILDER.pop();
         BUILDER.pop();
         SPECS.put("bullet_ricochet", BUILDER.build());
 

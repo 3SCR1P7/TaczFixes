@@ -228,6 +228,21 @@ public class TaczFixesDataManager {
         return Double.isFinite(noise) ? Math.max(0.0D, noise) : 0.0D;
     }
 
+    /** 枪械 data 中的穿透倍率覆盖类型默认值。 */
+    public static double resolveBulletPenetrationMultiplier(@Nullable ResourceLocation gunId) {
+        ResourceLocation dataId = resolveDataId(gunId);
+        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        if (data != null && data.bullet_penetration != null) {
+            return Double.isFinite(data.bullet_penetration) ? Math.max(0.0D, data.bullet_penetration) : 0.0D;
+        }
+
+        String type = gunId == null ? "other" : TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> index.getType()).orElse("other").toLowerCase(Locale.ROOT);
+        double multiplier = Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS
+                .getOrDefault(type, Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.get("other")).get();
+        return Double.isFinite(multiplier) ? Math.max(0.0D, multiplier) : 0.0D;
+    }
+
     private static double defaultFireNoise(@Nullable ResourceLocation gunId) {
         String type = gunId == null ? "other" : TimelessAPI.getCommonGunIndex(gunId)
                 .map(index -> index.getType()).orElse("other").toLowerCase(Locale.ROOT);
@@ -427,6 +442,9 @@ public class TaczFixesDataManager {
                 ? gun.block_tags : Config.BULLET_RICOCHET_BLOCK_TAGS.get());
         result.damage_multiplier = gun != null && gun.damage_multiplier != null ? gun.damage_multiplier
                 : Config.BULLET_RICOCHET_DAMAGE_MULTIPLIER.get();
+        result.damage_variation = gun != null && gun.damage_variation != null
+                && Double.isFinite(gun.damage_variation)
+                ? Math.max(0.0D, gun.damage_variation) : Config.BULLET_RICOCHET_DAMAGE_VARIATION.get();
         result.reflect_angle_ratio_min = gun != null && gun.reflect_angle_ratio_min != null ? gun.reflect_angle_ratio_min
                 : Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN.get();
         result.reflect_angle_ratio_max = gun != null && gun.reflect_angle_ratio_max != null ? gun.reflect_angle_ratio_max
