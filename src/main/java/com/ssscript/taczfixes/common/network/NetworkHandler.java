@@ -232,11 +232,11 @@ public class NetworkHandler {
                 ServerMessageTokonagiFreeze::encode,
                 ServerMessageTokonagiFreeze::decode,
                 ServerMessageTokonagiFreeze::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));        CHANNEL.registerMessage(43, ServerMessageTokonagiFreezeEntity.class,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(43, ServerMessageTokonagiFreezeEntity.class,
                 ServerMessageTokonagiFreezeEntity::encode,
                 ServerMessageTokonagiFreezeEntity::decode,
                 ServerMessageTokonagiFreezeEntity::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-
     }
 }

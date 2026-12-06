@@ -3,6 +3,8 @@ package com.ssscript.taczfixes.common.mixin.bullet;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.util.BlockPenetrationLogic;
+import com.ssscript.taczfixes.common.util.RicochetAccess;
 import com.tacz.guns.entity.EntityKineticBullet;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -23,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 @Mixin(EntityKineticBullet.class)
-public class MixinEntityKineticBulletRicochet {
+public class MixinEntityKineticBulletRicochet implements RicochetAccess {
     @Shadow(remap = false)
     private int pierce;
     @Shadow(remap = false)
@@ -32,34 +34,68 @@ public class MixinEntityKineticBulletRicochet {
     private boolean taczfixes_ricocheted = false;
     private double taczfixes_rx, taczfixes_ry, taczfixes_rz;
     private float taczfixes_ricochetDamage = 1.0f;
+    private long taczfixes_ricochetCheckTick = Long.MIN_VALUE;
+    private long taczfixes_ricochetCheckPos;
+    private boolean taczfixes_ricochetCheckResult;
 
-    @Inject(method = "onHitBlock",
-            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/entity/EntityKineticBullet;m_146870_()V", ordinal = 1),
-            cancellable = true, remap = false)
-    private void beforeDiscard(BlockHitResult result, Vec3 startVec, Vec3 endVec, CallbackInfo ci) {
+    @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true, remap = false)
+    private void taczfixes$ricochetBeforePenetration(BlockHitResult result, Vec3 startVec, Vec3 endVec,
+                                                    CallbackInfo callback) {
+        if (taczfixes$tryRicochet(result)) {
+            callback.cancel();
+        }
+    }
+
+    @Override
+    public boolean taczfixes$tryRicochet(BlockHitResult result) {
         EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
-        GunTaczFixesData.RicochetConfig ric = gunId == null ? null : TaczFixesDataManager.resolveRicochet(gunId);
-        if (ric == null || !ric.enable) return;
-        if (result.getType() == HitResult.Type.MISS) return;
+        if (result == null || result.getType() == HitResult.Type.MISS || bullet.level().isClientSide) {
+            return false;
+        }
+        long tick = bullet.level().getGameTime();
+        long pos = result.getBlockPos().asLong();
+        if (this.taczfixes_ricochetCheckTick == tick && this.taczfixes_ricochetCheckPos == pos) {
+            return this.taczfixes_ricochetCheckResult;
+        }
+        this.taczfixes_ricochetCheckTick = tick;
+        this.taczfixes_ricochetCheckPos = pos;
+        this.taczfixes_ricochetCheckResult = taczfixes$performRicochet(bullet, result);
+        return this.taczfixes_ricochetCheckResult;
+    }
 
-        if (!hasRicochetTag(ric.block_tags, bullet.level().getBlockState(result.getBlockPos()))) return;
-        if (isGunDisabled()) return;
+    @Override
+    public boolean taczfixes$wasRicocheted(BlockHitResult result) {
+        if (result == null || result.getType() == HitResult.Type.MISS) {
+            return false;
+        }
+        EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
+        return this.taczfixes_ricochetCheckTick == bullet.level().getGameTime()
+                && this.taczfixes_ricochetCheckPos == result.getBlockPos().asLong()
+                && this.taczfixes_ricochetCheckResult;
+    }
+
+    private boolean taczfixes$performRicochet(EntityKineticBullet bullet, BlockHitResult result) {
+        GunTaczFixesData.RicochetConfig ric = gunId == null ? null : TaczFixesDataManager.resolveRicochet(gunId);
+        if (ric == null || !ric.enable) return false;
+
+        if (!hasRicochetTag(ric.block_tags, bullet.level().getBlockState(result.getBlockPos()))) return false;
+        if (isGunDisabled()) return false;
 
         Vec3 velocity = bullet.getDeltaMovement();
         double speed = velocity.length();
-        if (speed < 1e-7) return;
+        if (speed < 1e-7) return false;
 
         Vec3 normal = Vec3.atLowerCornerOf(result.getDirection().getNormal());
         double cosAngle = Math.abs(velocity.dot(normal) / speed);
         double angle = Math.acos(Math.min(cosAngle, 1.0));
         double minAngle = Math.toRadians(ric.min_angle);
-        if (angle < minAngle) return;
-        if (this.pierce < 1) return;
+        if (angle < minAngle) return false;
+        if (this.pierce < 1) return false;
 
         if (!ric.top_bottom_enable
                 && (result.getDirection() == Direction.UP
                 || result.getDirection() == Direction.DOWN)) {
-            return;
+            return false;
         }
 
         double maxAngle = Math.toRadians(ric.max_angle);
@@ -67,9 +103,13 @@ public class MixinEntityKineticBulletRicochet {
         double chanceMax = ric.chance_max;
         double chance = angle >= maxAngle ? chanceMax
                 : chanceMin + (chanceMax - chanceMin) * (angle - minAngle) / (maxAngle - minAngle);
-        if (Math.random() >= chance) return;
+        if (Math.random() >= chance) return false;
 
-        ci.cancel();
+        if (bullet.level() instanceof net.minecraft.server.level.ServerLevel level) {
+            BlockPenetrationLogic.sendHitEffect(level, bullet, result.getBlockPos(), result.getLocation(),
+                    result.getDirection());
+        }
+
         this.pierce--;
 
         double dot = velocity.dot(normal);
@@ -104,6 +144,7 @@ public class MixinEntityKineticBulletRicochet {
         this.taczfixes_rx = reflected.x;
         this.taczfixes_ry = reflected.y;
         this.taczfixes_rz = reflected.z;
+        return true;
     }
 
     @Inject(method = "m_8119_", at = @At("RETURN"), remap = false)

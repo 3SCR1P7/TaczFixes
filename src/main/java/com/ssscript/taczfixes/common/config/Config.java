@@ -102,6 +102,9 @@ public class Config {
     public static final ForgeConfigSpec.DoubleValue JUMP_INACCURACY_DEFAULT_SPEED;
     public static final ForgeConfigSpec.BooleanValue EXPLOSION_BULLET_ONLY;
     public static final ForgeConfigSpec.BooleanValue PREVENT_SHOOTING_UNDERWATER;
+    public static final ForgeConfigSpec.BooleanValue BLOCK_PENETRATION_ENABLED;
+    public static final ForgeConfigSpec.DoubleValue BLOCK_PENETRATION_SCALE;
+    public static final java.util.Map<String, ForgeConfigSpec.DoubleValue> BLOCK_PENETRATION_TYPE_MULTIPLIERS = new java.util.LinkedHashMap<>();
     public static final ForgeConfigSpec.BooleanValue HIDE_UNAVAILABLE_DEFAULT_SLOTS;
     public static final ForgeConfigSpec.EnumValue<VirtualAttachmentsMode> VIRTUAL_ATTACHMENTS;
     public static final ForgeConfigSpec.DoubleValue RECOLOR_HUE_WEIGHT;
@@ -630,6 +633,41 @@ public class Config {
         BULLET_RICOCHET_TOP_BOTTOM_ENABLE = BUILDER
                 .comment("是否允许子弹在命中方块顶面或底面时发生跳弹。默认值：false")
                 .define("top_bottom_enable", false);
+        BUILDER.push("block_penetration");
+        BLOCK_PENETRATION_ENABLED = BUILDER
+                .comment("是否允许子弹根据伤害、穿甲能力和方块硬度穿透方块。默认值：true")
+                .define("enabled", true);
+        BLOCK_PENETRATION_SCALE = BUILDER
+                .comment("子弹穿透能力倍率。默认值：0.15")
+                .defineInRange("penetration_scale", 0.15, 0.01, 2.0);
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("sniper", BUILDER
+                .comment("狙击枪穿透类型倍率。默认值：2.0")
+                .defineInRange("type_sniper_multiplier", 2.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("rifle", BUILDER
+                .comment("步枪穿透类型倍率。默认值：1.0")
+                .defineInRange("type_rifle_multiplier", 1.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("dmr", BUILDER
+                .comment("射手步枪穿透类型倍率。默认值：1.5")
+                .defineInRange("type_dmr_multiplier", 1.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("mg", BUILDER
+                .comment("机枪穿透类型倍率。默认值：1.25")
+                .defineInRange("type_mg_multiplier", 1.25, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("shotgun", BUILDER
+                .comment("霰弹枪穿透类型倍率。默认值：0.5")
+                .defineInRange("type_shotgun_multiplier", 0.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("smg", BUILDER
+                .comment("冲锋枪穿透类型倍率。默认值：0.5")
+                .defineInRange("type_smg_multiplier", 0.5, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("pistol", BUILDER
+                .comment("手枪穿透类型倍率。默认值：0.75")
+                .defineInRange("type_pistol_multiplier", 0.75, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("rpg", BUILDER
+                .comment("火箭筒穿透类型倍率。默认值：2.0")
+                .defineInRange("type_rpg_multiplier", 2.0, 0.0, 10.0));
+        BLOCK_PENETRATION_TYPE_MULTIPLIERS.put("other", BUILDER
+                .comment("其它枪械穿透类型倍率。默认值：1.0")
+                .defineInRange("type_other_multiplier", 1.0, 0.0, 10.0));
+        BUILDER.pop();
         BUILDER.pop();
         SPECS.put("bullet_ricochet", BUILDER.build());
 

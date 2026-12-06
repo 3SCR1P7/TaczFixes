@@ -133,13 +133,6 @@ public class TaczFixesMod {
 
     @SuppressWarnings("removal")
     public TaczFixesMod() {
-        com.ssscript.taczfixes.common.config.ConfigFileMigration.moveAimBlur(
-                net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("taczfixes"));
-        for (java.util.Map.Entry<String, net.minecraftforge.common.ForgeConfigSpec> entry : Config.SPECS.entrySet()) {
-            ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, entry.getValue(),
-                    "taczfixes/" + entry.getKey() + ".toml");
-        }
-        
         MinecraftForge.EVENT_BUS.register(new LimbDamageHandler());
         MinecraftForge.EVENT_BUS.register(new SpreadRampHandler());
         MinecraftForge.EVENT_BUS.register(new JumpInaccuracyHandler());
@@ -160,6 +153,7 @@ public class TaczFixesMod {
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.compat.arcana.ArcanaSkillBridge());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
+        MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.BlockPenetrationHandler());
         if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
             try {
                 MinecraftForge.EVENT_BUS.register(Class.forName("com.ssscript.taczfixes.common.handler.GunSpellHandler")

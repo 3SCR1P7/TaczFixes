@@ -4,6 +4,7 @@ import com.tacz.guns.entity.EntityKineticBullet;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(EntityKineticBullet.class)
 public interface MixinEntityKineticBulletAccessor {
@@ -15,4 +16,22 @@ public interface MixinEntityKineticBulletAccessor {
 
     @Accessor(value = "gunId", remap = false)
     ResourceLocation taczfixes$getGunId();
+
+    @Invoker(value = "modifyProperty", remap = false)
+    <T> T taczfixes$modifyProperty(String id, Class<T> type, T original);
+
+    @Accessor(value = "explosion", remap = false)
+    boolean taczfixes$isExplosive();
+
+    @Accessor(value = "explosionDamage", remap = false)
+    float taczfixes$getExplosionDamage();
+
+    @Accessor(value = "explosionRadius", remap = false)
+    float taczfixes$getExplosionRadius();
+
+    @Accessor(value = "explosionDestroyBlock", remap = false)
+    boolean taczfixes$destroysBlocks();
+
+    @Accessor(value = "igniteEntity", remap = false)
+    boolean taczfixes$isIncendiary();
 }

@@ -341,6 +341,12 @@ public class ConfigScreen {
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_min", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN);
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_max", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX);
         bool_(cat, entry, "ricochet.top_bottom_enable", Config.BULLET_RICOCHET_TOP_BOTTOM_ENABLE);
+        sub(cat, entry, "block_penetration", e -> {
+            bool_(e, entry, "block_penetration.enabled", Config.BLOCK_PENETRATION_ENABLED);
+            dbl_(e, entry, "block_penetration.penetration_scale", Config.BLOCK_PENETRATION_SCALE);
+            Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.forEach((type, value) ->
+                    dbl_(e, entry, "block_penetration.type_" + type, value));
+        });
     }
 
     private void buildRecoilKnockback(ConfigCategory cat, ConfigEntryBuilder entry) {

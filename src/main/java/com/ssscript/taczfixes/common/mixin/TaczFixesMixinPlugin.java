@@ -21,6 +21,7 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
     private static final boolean ARCANA_PRESENT;
     private static final boolean PROJECTE_PRESENT;
     private static final boolean GUNSMITHLIB_PRESENT;
+    private static final boolean TACZ_TWEAKS_PRESENT;
 
     static {
         GD656PEEK_PRESENT = hasResource("org/mods/gd656peek/compat/tacz/TaczPeekHitboxHelper.class");
@@ -37,6 +38,7 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         ARCANA_PRESENT = hasResource("group/taczexpands/common/accessor/IAccessorAttachmentData.class");
         PROJECTE_PRESENT = hasResource("moze_intel/projecte/emc/nbt/processor/DamageProcessor.class");
         GUNSMITHLIB_PRESENT = hasResource("mod/chloeprime/gunsmithlib/GunsmithLib.class");
+        TACZ_TWEAKS_PRESENT = hasResource("me/muksc/tacztweaks/core/BulletRayTracer.class");
     }
 
     private static boolean hasResource(String path) {
@@ -52,6 +54,9 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         if ("com.ssscript.taczfixes.common.mixin.MixinProjectEDamageProcessorGunCompatibility"
                 .equals(mixinClassName)) {
             return PROJECTE_PRESENT && GUNSMITHLIB_PRESENT;
+        }
+        if ("com.ssscript.taczfixes.common.mixin.bullet.MixinTaczTweaksBlockPenetration".equals(mixinClassName)) {
+            return TACZ_TWEAKS_PRESENT;
         }
         if ("com.ssscript.taczfixes.common.mixin.MixinTaczPeekHeadshotLimit".equals(mixinClassName)) {
             return GD656PEEK_PRESENT;

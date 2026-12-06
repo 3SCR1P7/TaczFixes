@@ -47,6 +47,7 @@
         "bullet.MixinEntityKineticBulletLightData",
         "bullet.MixinEntityKineticBulletRicochet",
         "bullet.MixinEntityKineticBulletScript",
+        "bullet.MixinTaczTweaksBlockPenetration",
         "bullet.MixinEntityKineticBulletWaterSplash",
         "entity.MixinEntityUtilCrawlHitbox",
         "MixinExplodeUtil",
