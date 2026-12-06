@@ -104,7 +104,8 @@ public final class BlockPenetrationLogic {
             spentBudget = previousState.spentBudget;
         }
 
-        double blockCost = exit.distance * (Math.sqrt(hardness) + 1.0D);
+        double effectiveThickness = Math.max(exit.distance, 0.1D);
+        double blockCost = effectiveThickness * (Math.sqrt(hardness) + 0.1D * hardness + 1.0D);
         double remainingBudget = totalBudget - spentBudget;
         if (!Double.isFinite(blockCost) || !Double.isFinite(totalBudget)
                 || blockCost > remainingBudget + RAY_EPSILON) {
