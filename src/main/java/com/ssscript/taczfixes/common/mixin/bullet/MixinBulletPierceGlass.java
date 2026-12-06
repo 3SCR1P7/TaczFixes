@@ -1,16 +1,13 @@
 package com.ssscript.taczfixes.common.mixin.bullet;
 
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.util.GlassBlockUtil;
 import com.tacz.guns.api.event.server.AmmoHitBlockEvent;
 import com.tacz.guns.config.common.AmmoConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.util.EntityUtil;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.TransparentBlock;
-import net.minecraft.world.level.block.IronBarsBlock;
-import net.minecraft.world.level.block.StainedGlassPaneBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -48,7 +45,7 @@ public class MixinBulletPierceGlass {
                 return;
             }
             BlockState state = bullet.level().getBlockState(hit.getBlockPos());
-            if (!isGlass(state)) {
+            if (!GlassBlockUtil.isGlass(state)) {
                 return;
             }
             if (!EntityUtil.findEntitiesOnPath(bullet, start, hit.getLocation()).isEmpty()) {
@@ -59,7 +56,7 @@ public class MixinBulletPierceGlass {
             if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
                 return;
             }
-            if (isGlass(bullet.level().getBlockState(hit.getBlockPos()))) {
+            if (GlassBlockUtil.isGlass(bullet.level().getBlockState(hit.getBlockPos()))) {
                 bullet.level().destroyBlock(hit.getBlockPos(), false, bullet.getOwner());
             }
             pierce = Math.max(0, pierce - 1);
@@ -67,10 +64,4 @@ public class MixinBulletPierceGlass {
         }
     }
 
-    public static boolean isGlass(BlockState state) {
-        return state.getBlock() instanceof TransparentBlock
-                || state.getBlock() instanceof StainedGlassPaneBlock
-                || (state.getBlock() instanceof IronBarsBlock
-                && NoteBlockInstrument.HAT.equals(state.instrument()));
-    }
 }

@@ -2,7 +2,6 @@ package com.ssscript.taczfixes.common.util;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.mixin.bullet.MixinEntityKineticBulletAccessor;
-import com.ssscript.taczfixes.common.mixin.bullet.MixinBulletPierceGlass;
 import com.tacz.guns.config.common.AmmoConfig;
 import com.tacz.guns.config.sync.SyncConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
@@ -64,7 +63,7 @@ public final class BlockPenetrationLogic {
                                            ServerLevel level, long tick) {
         BlockPos pos = hit.getBlockPos().immutable();
         if (Config.BULLET_PIERCE_GLASS.get() && AmmoConfig.DESTROY_GLASS.get()
-                && MixinBulletPierceGlass.isGlass(state)) {
+                && GlassBlockUtil.isGlass(state)) {
             return HitOutcome.NONE;
         }
         if (!canPenetrate(level, bullet.getOwner(), pos, state)) {
