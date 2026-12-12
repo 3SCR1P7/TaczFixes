@@ -1,5 +1,11 @@
 {
   "taczfixes": {
+    "pierce_damage_reduction": {
+      "addend": 0,
+      "multiplier": 1.0,
+      "percent": 0.1,
+      "function": "y = x"
+    },
     "fire_noise": {
       "addend": 1,
       "multiplier": 0.5,

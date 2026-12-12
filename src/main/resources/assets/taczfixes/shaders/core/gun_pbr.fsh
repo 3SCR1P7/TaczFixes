@@ -605,12 +605,18 @@ void main() {
     // SSR 自适应: 步数暗处 ×0.35、亮处 ×1.5; 强度越亮越高、越暗越低。
     float ssrBright = smoothstep(0.04, 0.85, envLocalBright);
     float ssrStrength = SSRStrength * 1.5;
-    float geometrySsrStrength = ssrStrength * mix(0.30, 1.30, ssrBright);
-    int ssrSteps = int(clamp(float(SSRSteps) * mix(0.35, 1.5, ssrBright), 4.0, 64.0));
+    float geometrySsrQuality = 1.0 - smoothstep(0.35, 0.82, roughness);
+    float geometrySsrStrength = ssrStrength * mix(0.30, 1.30, ssrBright) * geometrySsrQuality;
+    float roughnessStepScale = mix(0.35, 1.0, geometrySsrQuality);
+    int ssrSteps = int(clamp(float(SSRSteps) * mix(0.35, 1.5, ssrBright) * roughnessStepScale,
+            4.0, 64.0));
     // 非金属像素的 SSR 权重恒为 0, 直接跳过整条射线步进(原实现每像素最多 24 次深度采样)。
     float capturedSky = 0.0;
     if (metallic > 0.0 && SSRStrength > 0.001 && kRefl > 0.0) {
-        vec4 ssr = screenSpaceReflection(n, reflectedSsr, ssrSteps, roughness);
+        vec4 ssr = vec4(0.0);
+        if (geometrySsrQuality > 0.001) {
+            ssr = screenSpaceReflection(n, reflectedSsr, ssrSteps, roughness);
+        }
         float materialWeight = (1.0 - 0.55 * roughness) * metallic;
         float reflectionGainSsr = fres * kRefl * ao * 0.85;
         float skyVisibility = smoothstep(0.02, 0.65, LocalSkyExposure)

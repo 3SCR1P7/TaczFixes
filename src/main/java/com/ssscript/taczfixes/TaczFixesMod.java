@@ -35,6 +35,11 @@ public class TaczFixesMod {
 
     private static final DeferredRegister<net.minecraft.world.entity.ai.attributes.Attribute> ATTRIBUTES =
             DeferredRegister.create(net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE, MOD_ID);
+    private static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPES =
+            DeferredRegister.create(net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE, MOD_ID);
+    public static final DeferredHolder<net.minecraft.core.particles.ParticleType<?>,
+            net.minecraft.core.particles.SimpleParticleType> METAL_SPARK_PARTICLE =
+            PARTICLE_TYPES.register("metal_spark", () -> new net.minecraft.core.particles.SimpleParticleType(false));
     public static final DeferredHolder<net.minecraft.world.entity.ai.attributes.Attribute, net.minecraft.world.entity.ai.attributes.Attribute> AIMING_STAMINA_ATTRIBUTE =
             ATTRIBUTES.register("aiming_stamina",
                     () -> new net.minecraft.world.entity.ai.attributes.RangedAttribute(
@@ -149,6 +154,7 @@ public class TaczFixesMod {
         modBus.register(new com.ssscript.taczfixes.common.handler.GunSmithTableEnergyHandler());
         LOOT_FUNCTION_TYPES.register(modBus);
         ATTRIBUTES.register(modBus);
+        PARTICLE_TYPES.register(modBus);
         modBus.addListener(this::onEntityAttributeModification);
         modBus.addListener(this::onCommonSetup);
         if (net.neoforged.fml.loading.FMLLoader.getDist().isClient()) {

@@ -243,6 +243,14 @@ public class TaczFixesDataManager {
         return Double.isFinite(multiplier) ? Math.max(0.0D, multiplier) : 0.0D;
     }
 
+    public static double resolvePierceDamageReduction(@Nullable ResourceLocation gunId) {
+        ResourceLocation dataId = resolveDataId(gunId);
+        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        double value = data != null && data.pierce_damage_reduction != null
+                ? data.pierce_damage_reduction : Config.BLOCK_PENETRATION_DAMAGE_REDUCTION.get();
+        return Double.isFinite(value) ? Math.max(0.0D, Math.min(1.0D, value)) : 1.0D;
+    }
+
     private static double defaultFireNoise(@Nullable ResourceLocation gunId) {
         String type = gunId == null ? "other" : TimelessAPI.getCommonGunIndex(gunId)
                 .map(index -> index.getType()).orElse("other").toLowerCase(Locale.ROOT);
@@ -440,11 +448,6 @@ public class TaczFixesDataManager {
         result.chance_max = gun != null && gun.chance_max != null ? gun.chance_max : Config.BULLET_RICOCHET_CHANCE_MAX.get();
         result.block_tags = java.util.List.copyOf(gun != null && gun.block_tags != null && !gun.block_tags.isEmpty()
                 ? gun.block_tags : Config.BULLET_RICOCHET_BLOCK_TAGS.get());
-        result.damage_multiplier = gun != null && gun.damage_multiplier != null ? gun.damage_multiplier
-                : Config.BULLET_RICOCHET_DAMAGE_MULTIPLIER.get();
-        result.damage_variation = gun != null && gun.damage_variation != null
-                && Double.isFinite(gun.damage_variation)
-                ? Math.max(0.0D, gun.damage_variation) : Config.BULLET_RICOCHET_DAMAGE_VARIATION.get();
         result.reflect_angle_ratio_min = gun != null && gun.reflect_angle_ratio_min != null ? gun.reflect_angle_ratio_min
                 : Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN.get();
         result.reflect_angle_ratio_max = gun != null && gun.reflect_angle_ratio_max != null ? gun.reflect_angle_ratio_max

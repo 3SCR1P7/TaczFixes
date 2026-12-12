@@ -56,6 +56,7 @@ public class ConfigScreen {
         buildGunLevel(builder.getOrCreateCategory(cat("gun_level")), entry);
         buildLimbDamage(builder.getOrCreateCategory(cat("limb_damage")), entry);
         buildRicochet(builder.getOrCreateCategory(cat("ricochet")), entry);
+        buildBlockPenetration(builder.getOrCreateCategory(cat("block_penetration")), entry);
         ConfigCategory shooting = builder.getOrCreateCategory(cat("shooting_feel"));
         sub(shooting, entry, "recoil_modifier", e -> buildRecoilModifier(e, entry));
         sub(shooting, entry, "inaccuracy", true, e -> buildInaccuracy(e, entry));
@@ -337,18 +338,20 @@ public class ConfigScreen {
         dbl_(cat, entry, "ricochet.chance_max", Config.BULLET_RICOCHET_CHANCE_MAX);
         lst_(cat, entry, "ricochet.block_tags", Config.BULLET_RICOCHET_BLOCK_TAGS);
         lst_(cat, entry, "ricochet.disabled_guns", Config.BULLET_RICOCHET_DISABLED_GUNS);
-        dbl_(cat, entry, "ricochet.damage_multiplier", Config.BULLET_RICOCHET_DAMAGE_MULTIPLIER);
-        dbl_(cat, entry, "ricochet.damage_variation", Config.BULLET_RICOCHET_DAMAGE_VARIATION);
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_min", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN);
         dbl_(cat, entry, "ricochet.reflect_angle_ratio_max", Config.BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX);
         bool_(cat, entry, "ricochet.top_bottom_enable", Config.BULLET_RICOCHET_TOP_BOTTOM_ENABLE);
-        sub(cat, entry, "block_penetration", e -> {
-            bool_(e, entry, "block_penetration.enabled", Config.BLOCK_PENETRATION_ENABLED);
-            dbl_(e, entry, "block_penetration.penetration_scale", Config.BLOCK_PENETRATION_SCALE);
-            dbl_(e, entry, "block_penetration.penetration_variation", Config.BLOCK_PENETRATION_VARIATION);
-            Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.forEach((type, value) ->
-                    dbl_(e, entry, "block_penetration.type_" + type, value));
-        });
+    }
+
+    private void buildBlockPenetration(ConfigCategory cat, ConfigEntryBuilder entry) {
+        bool_(cat, entry, "block_penetration.enabled", Config.BLOCK_PENETRATION_ENABLED);
+        bool_(cat, entry, "block_penetration.entity_penetration_takeover", Config.ENTITY_PENETRATION_TAKEOVER);
+        dbl_(cat, entry, "block_penetration.penetration_scale", Config.BLOCK_PENETRATION_SCALE);
+        dbl_(cat, entry, "block_penetration.penetration_variation", Config.BLOCK_PENETRATION_VARIATION);
+        dbl_(cat, entry, "block_penetration.pierce_damage_reduction", Config.BLOCK_PENETRATION_DAMAGE_REDUCTION);
+        sub(cat, entry, "penetration_type_multipliers", e ->
+                Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.forEach((type, value) ->
+                        dbl_(e, entry, "block_penetration.type_" + type, value)));
     }
 
     private void buildRecoilKnockback(ConfigCategory cat, ConfigEntryBuilder entry) {
