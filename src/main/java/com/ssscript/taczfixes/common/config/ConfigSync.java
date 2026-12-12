@@ -35,6 +35,7 @@ public final class ConfigSync {
             "limb_damage_multiplier",
             "inaccuracy_modifier",
             "bullet_ricochet",
+            "block_penetration",
             "recoil_modifier",
             "recoil_knockback",
             "gun_spell",

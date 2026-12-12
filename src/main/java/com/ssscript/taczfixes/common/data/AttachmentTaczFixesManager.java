@@ -141,6 +141,37 @@ public class AttachmentTaczFixesManager {
         return Double.isFinite(value) ? Math.max(0.0D, value) : Math.max(0.0D, base);
     }
 
+    public static double applyPierceDamageReduction(ItemStack gunItem, double base) {
+        if (gunItem == null || gunItem.isEmpty()) {
+            return base;
+        }
+        List<Modifier> modifiers = collectValues(gunItem, data -> data.pierce_damage_reduction);
+        for (String slotId : CustomSlotManager.getSlots(gunItem).keySet()) {
+            ItemStack stack = CustomSlotStorage.get(gunItem, slotId);
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
+            if (attachment == null) continue;
+            AttachmentTaczFixesData data = resolveData(attachment.getAttachmentId(stack));
+            if (data != null && data.pierce_damage_reduction != null) {
+                modifiers.add(data.pierce_damage_reduction);
+            }
+        }
+
+        IGun gun = IGun.getIGunOrNull(gunItem);
+        if (gun != null) {
+            ResourceLocation installed = gun.getAttachmentId(gunItem, AttachmentType.MUZZLE);
+            ResourceLocation muzzle = muzzleId(gunItem, gun);
+            AttachmentTaczFixesData data = muzzle == null ? null : resolveData(muzzle);
+            Modifier muzzleReduction = data == null ? null : data.pierce_damage_reduction;
+            if (muzzleReduction != null && !muzzle.equals(installed)) {
+                modifiers.add(muzzleReduction);
+            }
+        }
+
+        double value = modifiers.isEmpty() ? base : AttachmentPropertyManager.eval(modifiers, base);
+        return Double.isFinite(value) ? Math.max(0.0D, Math.min(1.0D, value))
+                : Math.max(0.0D, Math.min(1.0D, base));
+    }
+
     public static float applyFriction(ItemStack gunItem, float base) {
         return applyModifier(gunItem, base, data -> data.friction);
     }

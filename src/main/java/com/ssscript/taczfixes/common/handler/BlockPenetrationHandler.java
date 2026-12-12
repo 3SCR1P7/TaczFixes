@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.util.BlockPenetrationLogic;
+import com.ssscript.taczfixes.common.util.MetalImpactSparks;
 import com.ssscript.taczfixes.common.util.RicochetAccess;
 import com.tacz.guns.api.event.server.AmmoHitBlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -12,6 +13,7 @@ public final class BlockPenetrationHandler {
         if (event.isCanceled()) {
             return;
         }
+        MetalImpactSparks.spawn(event.getAmmo(), event.getHitResult(), event.getState());
         if (event.getAmmo() instanceof RicochetAccess ricochet
                 && ricochet.taczfixes$tryRicochet(event.getHitResult())) {
             event.setCanceled(true);

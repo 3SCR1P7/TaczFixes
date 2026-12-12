@@ -6,4 +6,22 @@ public interface BulletPenetrationAccess {
     double taczfixes$getPenetrationAbilityMultiplier();
 
     double taczfixes$getPenetrationRandomMultiplier();
+
+    double taczfixes$getPierceDamageReduction();
+
+    int taczfixes$getPierceForBudget();
+
+    void taczfixes$beginPenetrationTick();
+
+    void taczfixes$restorePierceForBlock();
+
+    void taczfixes$setBlockPenetrationOutcome(boolean attempted, boolean penetrated);
+
+    boolean taczfixes$wasBlockPenetrationAttempted();
+
+    boolean taczfixes$wasLastBlockPenetrated();
+
+    boolean taczfixes$wasEntityPenetrationAttempted();
+
+    boolean taczfixes$canContinueAfterEntity();
 }

@@ -42,6 +42,10 @@ public class TaczFixesMod {
                     () -> new LootItemFunctionType(new BarterPickFunction.Serializer()));
     public static final DeferredRegister<net.minecraft.world.entity.ai.attributes.Attribute> ATTRIBUTES =
             DeferredRegister.create(ForgeRegistries.ATTRIBUTES, MOD_ID);
+    public static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPES =
+            DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, MOD_ID);
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> METAL_SPARK_PARTICLE =
+            PARTICLE_TYPES.register("metal_spark", () -> new net.minecraft.core.particles.SimpleParticleType(false));
     public static final RegistryObject<net.minecraft.world.entity.ai.attributes.Attribute> AIMING_STAMINA_ATTRIBUTE =
             ATTRIBUTES.register("aiming_stamina",
                     () -> new net.minecraft.world.entity.ai.attributes.RangedAttribute(
@@ -185,6 +189,7 @@ public class TaczFixesMod {
         ENCHANTMENTS.register(modBus);
         LOOT_FUNCTION_TYPES.register(modBus);
         ATTRIBUTES.register(modBus);
+        PARTICLE_TYPES.register(modBus);
         modBus.addListener(this::onEntityAttributeModification);
         modBus.addListener(this::onCommonSetup);
         if (net.minecraftforge.fml.loading.FMLLoader.getDist().isClient()) {
@@ -197,6 +202,7 @@ public class TaczFixesMod {
             modBus.addListener(this::onRegisterKeyMappings);
             modBus.addListener(this::onRegisterClientReloadListeners);
             modBus.addListener(this::onRegisterGuiOverlays);
+            modBus.addListener(com.ssscript.taczfixes.client.particle.MetalSparkParticle::registerProviders);
         }
     }
 

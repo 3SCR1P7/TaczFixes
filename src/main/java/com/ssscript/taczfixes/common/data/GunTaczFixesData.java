@@ -13,6 +13,8 @@ public class GunTaczFixesData {
     public Double fire_noise;
     /** 方块穿透能力倍率；未配置时使用配置页中的枪械类型倍率。 */
     public Double bullet_penetration;
+    /** 穿透预算消耗导致的伤害衰减倍率；未配置时使用方块穿透配置。 */
+    public Double pierce_damage_reduction;
     /** 无 _s 材质贴图时的逐枪 PBR 参数；填写字段覆盖全局兜底值。 */
     public PbrMaterialConfig pbr_material;
     public SmokeConfig smoke;
@@ -288,8 +290,6 @@ public class GunTaczFixesData {
         public Double chance_min;
         public Double chance_max;
         public java.util.List<String> block_tags;
-        public Double damage_multiplier;
-        public Double damage_variation;
         public Double reflect_angle_ratio_min;
         public Double reflect_angle_ratio_max;
         public Boolean top_bottom_enable;

@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.mixin.bullet;
 
 import com.tacz.guns.api.event.server.AmmoHitBlockEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
+import com.ssscript.taczfixes.common.util.BulletPenetrationAccess;
 import com.ssscript.taczfixes.common.util.RicochetAccess;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -31,8 +32,13 @@ public abstract class MixinTaczTweaksBlockPenetration {
             return;
         }
         AmmoHitBlockEvent event = new AmmoHitBlockEvent(entity.level(), hit, state, entity);
-        MinecraftForge.EVENT_BUS.post(event);
-        if (event.isCanceled()) {
+        boolean cancelled = MinecraftForge.EVENT_BUS.post(event);
+        BulletPenetrationAccess penetration = (BulletPenetrationAccess) entity;
+        if (penetration.taczfixes$wasBlockPenetrationAttempted()) {
+            callback.setReturnValue(penetration.taczfixes$wasLastBlockPenetrated() ? null : hit);
+            return;
+        }
+        if (cancelled) {
             boolean ricocheted = entity instanceof RicochetAccess access
                     && access.taczfixes$wasRicocheted(hit);
             callback.setReturnValue(ricocheted ? hit : null);
