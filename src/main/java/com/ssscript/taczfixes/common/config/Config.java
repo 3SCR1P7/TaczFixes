@@ -182,6 +182,7 @@ public class Config {
     public static final ModConfigSpec.IntValue BULLET_IGNORE_ENTITY_COOLDOWN_MS;
     public static final ModConfigSpec.BooleanValue DISABLE_HITBOXES;
     public static final ModConfigSpec.BooleanValue DISABLE_THIRD_PERSON;
+    public static final ModConfigSpec.BooleanValue THIRD_PERSON_ANIMATION_TRACKING;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> AMMO_EMC_BLACKLIST;
     public static final ModConfigSpec.IntValue GUN_PACK_BUTTON_OFFSET_X;
     public static final ModConfigSpec.IntValue GUN_PACK_BUTTON_OFFSET_Y;
@@ -1025,6 +1026,9 @@ public class Config {
         DISABLE_THIRD_PERSON = BUILDER
                 .comment("禁用切换第三人称视角。默认值：false")
                 .define("disable_third_person", false);
+        THIRD_PERSON_ANIMATION_TRACKING = BUILDER
+                .comment("是否在第三人称中追踪枪械第一人称动画并应用到手臂和头部。默认值：true")
+                .define("third_person_animation_tracking", true);
         GUN_TRANSLUCENT_RENDER = BUILDER
                 .comment("是否允许枪械半透明渲染。默认值：false")
                 .define("gun_translucent_render", false);

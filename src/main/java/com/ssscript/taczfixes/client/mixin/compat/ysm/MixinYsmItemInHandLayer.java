@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.ssscript.taczfixes.client.util.dual.DualThirdPersonRenderer;
 import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
 import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
+import com.ssscript.taczfixes.common.compat.ysm.YsmGripPoseAdapter;
 import com.ssscript.taczfixes.common.compat.ysm.YsmHeldLayerRenderState;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import com.tacz.guns.api.item.IGun;
@@ -44,6 +45,7 @@ public abstract class MixinYsmItemInHandLayer {
                                                     CallbackInfo callbackInfo) throws ReflectiveOperationException, IllegalArgumentException {
         YsmHeldLayerRenderState.prepareForEntry();
         YsmCompatibilityDiagnostics.markHeldLayerEntry();
+        YsmGripPoseAdapter.beginHeld(animatableRenderer);
         LivingEntity entity = YsmDualWieldCompat.mirrorFinalPose(animatableRenderer);
         if (entity != null) {
             YsmHeldLayerRenderState.begin(entity);
@@ -59,7 +61,11 @@ public abstract class MixinYsmItemInHandLayer {
                                                   @Coerce Object animatableRenderer, float limbSwing,
                                                   float limbSwingAmount, float partialTick, float ageInTicks,
                                                   float netHeadYaw, float headPitch, CallbackInfo callbackInfo) {
-        YsmHeldLayerRenderState.end();
+        try {
+            YsmHeldLayerRenderState.end();
+        } finally {
+            YsmGripPoseAdapter.endHeld(animatableRenderer);
+        }
     }
 
     @Redirect(

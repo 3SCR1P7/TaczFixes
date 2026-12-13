@@ -627,11 +627,10 @@ public final class DualWieldClient {
 
     private static void updateThirdPersonGunAnimations(Minecraft minecraft, ItemStack leftGun, ItemStack rightGun) {
         LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
-        if (minecraft.options.getCameraType().isFirstPerson()) {
+        if (minecraft.options.getCameraType().isFirstPerson()
+                || ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)) {
             return;
         }
-        // 第三人称下主手换弹的收枪/掏枪覆盖动画会把枪械模型拉出画面(表现为飞到玩家身后), 这里直接不应用
-        DualReloadAnimationManager.clearHand(InteractionHand.MAIN_HAND);
         if (!leftGun.isEmpty()) {
             OffhandDisplayManager.updateThirdPersonAnimation(leftGun, 1.0f);
         }
@@ -1139,9 +1138,7 @@ public final class DualWieldClient {
     }
 
     /**
-     * 双持副手开火/换弹时补播 TaCZ 的第三人称玩家动画。
-     * TaCZ 只对主手的 GunShootEvent/GunReloadEvent 播放第三人称手臂动画, 副手缺这一段,
-     * 导致第三人称下副手看起来只有第一人称的枪械动画。
+     * 补播双持副手换弹和近战的第三人称玩家动画。
      */
     static void playOffhandThirdPersonPlayerAnimation(LocalPlayer player, ItemStack stack, String upperAnimation, String lieAnimation) {
         if (player == null || stack == null || stack.isEmpty()) {
@@ -1442,6 +1439,8 @@ public final class DualWieldClient {
                 }
                 boolean sent = false;
                 try {
+                    ThirdPersonGunCamera.updatePlayerShoulderAim(sourcePlayer);
+                    ThirdPersonGunCamera.sendCachedShoulderShotRotation();
                     NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandShoot(sourceStackId, relativeTimestamp, chargeProgress));
                     sent = true;
                     offhandShotPending = false;
@@ -1641,10 +1640,6 @@ public final class DualWieldClient {
         DualMuzzleFlashState.record(DualRenderContext.HandPhase.OFFHAND);
         markThirdPersonFlashHand(DualRenderContext.HandPhase.OFFHAND);
         com.tacz.guns.client.particle.ThirdPersonMuzzleParticleManager.onShoot(player, stack);
-        boolean aiming = IGunOperator.fromLivingEntity(player).getSynAimingProgress() > 0.0f;
-        playOffhandThirdPersonPlayerAnimation(player, stack,
-                aiming ? AnimationName.AIM_FIRE_UPPER : AnimationName.NORMAL_FIRE_UPPER,
-                aiming ? AnimationName.LIE_AIM_FIRE : AnimationName.LIE_NORMAL_FIRE);
         MuzzleFlashRender.onShoot();
         playShootSound(player, stack, display, gunData);
         taczfixes$addOffhandFireLight(player, stack);
@@ -1798,12 +1793,16 @@ public final class DualWieldClient {
                 state.beginReload(stack, sourceStackId, empty, duration);
                 NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandReload(sourceStackId, state.getReloadRequestId()));
                 SoundPlayManager.stopPlayGunSound();
-                if (com.ssscript.taczfixes.common.data.TaczFixesDataManager.usesNativeReloadAnimation(stack)) {
+                boolean thirdPerson = ThirdPersonAnimationTracker.isThirdPersonView(Minecraft.getInstance());
+                if (thirdPerson
+                        || com.ssscript.taczfixes.common.data.TaczFixesDataManager.usesNativeReloadAnimation(stack)) {
                     OffhandDisplayManager.triggerNative("reload");
                 } else {
                     DualReloadAnimationManager.beginOffhandReload(player, stack, data, feedTime);
                 }
-                playOffhandThirdPersonPlayerAnimation(player, stack, AnimationName.RELOAD_UPPER, AnimationName.LIE_RELOAD);
+                if (!thirdPerson) {
+                    playOffhandThirdPersonPlayerAnimation(player, stack, AnimationName.RELOAD_UPPER, AnimationName.LIE_RELOAD);
+                }
                 if (display != null) {
                     DualReloadSoundFilter.playOffhandLegacyReload(player, stack, display, empty);
                 }

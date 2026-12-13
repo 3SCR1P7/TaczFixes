@@ -21,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -67,11 +68,8 @@ public final class DualThirdPersonRenderer {
             handPhase = DualRenderContext.HandPhase.MAIN;
         }
         DualRenderContext.setPhase(handPhase);
-        applyMinigunPitchCorrection(entity, stack, offhand, poseStack);
-        if (offhand) {
-            // 第三人称副手模型开火后坐(仅本地玩家, applyModelRecoil 内部会按 stack 过滤)。
-            OffhandCameraController.applyModelRecoil(poseStack, stack, true);
-        }
+        applyThirdPersonGunAdjustment(entity, stack, offhand, poseStack);
+        // TaCZ 只支持右手第三人称枪械渲染; 左手位置由外层姿态提供, 这里固定用右手上下文。
         LivingEntity previousHolder = GunBarrelHeat.setRenderHolder(entity);
         try {
             Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, packedLight, packedOverlay, poseStack, buffer, entity.level(), entity.getId());
@@ -84,6 +82,21 @@ public final class DualThirdPersonRenderer {
             }
         }
         return true;
+    }
+
+    public static void applyItemInHandTransform(PoseStack poseStack, HumanoidArm arm) {
+        poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+        float side = arm == HumanoidArm.LEFT ? -1.0F : 1.0F;
+        poseStack.translate(side / 16.0F, 0.125F, -0.625F);
+    }
+
+    public static void applyThirdPersonGunAdjustment(LivingEntity entity, ItemStack stack, boolean offhand,
+                                                     PoseStack poseStack) {
+        applyMinigunPitchCorrection(entity, stack, offhand, poseStack);
+        if (offhand) {
+            OffhandCameraController.applyModelRecoil(poseStack, stack, true);
+        }
     }
 
     /* minigun 动画的枪械在双持第三人称使用 default 持枪动画时, 按两种动画的手臂俯仰差补偿枪口方向。 */

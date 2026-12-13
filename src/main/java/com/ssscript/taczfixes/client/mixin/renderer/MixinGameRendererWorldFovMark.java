@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.renderer;
 
 import com.ssscript.taczfixes.client.handler.ScopeFovTransitionHandler;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +15,7 @@ public class MixinGameRendererWorldFovMark {
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void taczfixes$markWorldFov(DeltaTracker deltaTracker, CallbackInfo ci) {
+        ThirdPersonAnimationTracker.updateFrame(deltaTracker.getGameTimeDeltaPartialTick(false));
         ScopeFovTransitionHandler.markWorldFovCall();
     }
 }

@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
 import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.api.entity.ReloadState;
 import com.tacz.guns.resource.index.CommonGunIndex;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -76,6 +77,23 @@ public abstract class MixinYsmTacAnimation {
             return Math.max(operator.getSynShootCoolDown(), YsmDualWieldCompat.getOffhandShootCoolDownForAnimationEvent(animationEvent));
         } catch (ReflectiveOperationException ignored) {
             return operator.getSynShootCoolDown();
+        }
+    }
+
+    @Redirect(
+            method = {"oOoo00O0o0oO0o0oO00OO0O0(Lcom/elfmcys/yesstevemodel/Oo0Oo0O0OoOoO0oooO00O0o0;Lnet/minecraft/world/item/ItemStack;)Lcom/elfmcys/yesstevemodel/O0o0ooO0oOoOoo0O000O0000;"},
+            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/entity/ReloadState;getCountDown()J", remap = false),
+            require = 0,
+            remap = false)
+    private static long taczDualWield$useReloadStateForRenderedHand(ReloadState reloadState,
+                                                                    @Coerce Object animationEvent,
+                                                                    ItemStack stack) {
+        long mainHandCountdown = reloadState.getCountDown();
+        try {
+            long offhandCountdown = YsmDualWieldCompat.getOffhandReloadCountDownForAnimationEvent(animationEvent, stack);
+            return offhandCountdown == Long.MIN_VALUE ? mainHandCountdown : offhandCountdown;
+        } catch (ReflectiveOperationException ignored) {
+            return mainHandCountdown;
         }
     }
 }

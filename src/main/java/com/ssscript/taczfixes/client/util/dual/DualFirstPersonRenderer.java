@@ -14,6 +14,7 @@ import com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.common.compat.CharmsOffhandRenderCompat;
 import com.ssscript.taczfixes.common.config.Config;
@@ -64,6 +65,7 @@ public final class DualFirstPersonRenderer {
         try {
             OffhandCameraController.applyPendingRecoil(player);
             OffhandDisplayManager.updateAnimation(stack, partialTick);
+            GripHandLocator.applyToLeftHand(model, stack);
             OffhandCameraController.captureFirstPersonShotCamera(player, stack, model);
             DualRenderContext.setPhase(DualRenderContext.HandPhase.OFFHAND);
             poseStack.pushPose();
