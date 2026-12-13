@@ -244,8 +244,15 @@ public final class OffhandDisplayManager {
             return;
         }
         model.cleanCameraAnimationTransform();
-        updateAnimation(stack, partialTick, false);
-        model.cleanCameraAnimationTransform();
+        try {
+            updateAnimation(stack, partialTick, false);
+            Minecraft minecraft = Minecraft.getInstance();
+            if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)) {
+                ThirdPersonAnimationTracker.capture(minecraft.player, InteractionHand.OFF_HAND, stack, model, currentDisplay);
+            }
+        } finally {
+            model.cleanCameraAnimationTransform();
+        }
     }
 
     public static void triggerNative(String input) {

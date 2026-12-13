@@ -36,6 +36,15 @@ import java.util.List;
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
 @Mixin(targets = "com.tacz.guns.client.event.CameraSetupEvent", remap = false)
 public class MixinCameraSetupEvent {
+
+    @Inject(method = "applyLevelCameraAnimation", at = @At("HEAD"), cancellable = true, remap = false)
+    private static void taczfixes$applyTrackedThirdPersonCamera(ViewportEvent.ComputeCameraAngles event,
+                                                                 CallbackInfo callback) {
+        if (com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker
+                .applyCameraAnimation(event)) {
+            callback.cancel();
+        }
+    }
     @Shadow(remap = false)
     private static long shootTimeStamp;
 

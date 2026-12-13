@@ -10,6 +10,7 @@ import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
 import com.ssscript.taczfixes.client.util.dual.DualReloadCoordinator;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -33,8 +34,10 @@ public abstract class MixinLocalPlayerReload {
     private void dualWield$replaceReloadInput(LuaAnimationStateMachine<GunAnimationStateContext> stateMachine, String input, IGun gun, GunDisplayInstance display, GunData gunData, ItemStack mainHandItem) {
         boolean z;
         float tacticalTime;
-        LocalPlayer player = Minecraft.getInstance().player;
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
         if (player == null || !DualWieldClient.isDualMode(player)
+                || ThirdPersonAnimationTracker.isThirdPersonView(minecraft)
                 || com.ssscript.taczfixes.common.data.TaczFixesDataManager.usesNativeReloadAnimation(mainHandItem)) {
             stateMachine.trigger(input);
             return;

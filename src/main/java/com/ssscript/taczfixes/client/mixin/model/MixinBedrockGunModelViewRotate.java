@@ -1,10 +1,13 @@
 package com.ssscript.taczfixes.client.mixin.model;
 
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.ssscript.taczfixes.client.util.BlockingModelTransform;
 import com.ssscript.taczfixes.client.util.refit.RefitViewMode;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.animation.screen.RefitTransform;
@@ -12,7 +15,8 @@ import com.tacz.guns.client.gui.GunRefitScreen;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -37,101 +41,49 @@ import java.util.Optional;
 @Mixin(BedrockGunModel.class)
 public abstract class MixinBedrockGunModelViewRotate {
 
-    @Unique
-    private boolean taczfixes$viewTransformPushed;
-
-    @Unique
-    private boolean taczfixes$blockingMainPushed;
-    @Unique
-    private boolean taczfixes$blockingOffhandPushed;
+    private static final String RENDER = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;"
+            + "Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;"
+            + "IIFFFFLnet/minecraft/client/renderer/MultiBufferSource;)V";
 
     @Unique
     private static final Map<ResourceLocation, float[]> taczfixes$pivotCache = new HashMap<>();
 
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IIFFFFLnet/minecraft/client/renderer/MultiBufferSource;)V",
-            at = @At("HEAD"), remap = false)
-    private void taczfixes$viewRotateHead(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                          RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha,
-                                          net.minecraft.client.renderer.MultiBufferSource bufferSource, CallbackInfo ci) {
-        taczfixes$applyViewTransform(pose, stack);
-    }
+    @Inject(method = RENDER, at = @At("HEAD"), remap = false)
+    private void taczfixes$beginRender(PoseStack pose, ItemStack stack, ItemDisplayContext context,
+                                      RenderType renderType, int light, int overlay, float red, float green,
+                                      float blue, float alpha, MultiBufferSource buffers, CallbackInfo ci,
+                                      @Share("modelTransformPushed") LocalBooleanRef pushed) {
+        if (!context.firstPerson()) return;
 
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IIFFFFLnet/minecraft/client/renderer/MultiBufferSource;)V",
-            at = @At("TAIL"), remap = false)
-    private void taczfixes$viewRotateTail(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                          RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha,
-                                          net.minecraft.client.renderer.MultiBufferSource bufferSource, CallbackInfo ci) {
-        taczfixes$popViewTransform(pose);
-    }
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean offhand = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+        boolean inRefit = minecraft.screen instanceof GunRefitScreen;
+        if (!offhand && (inRefit || RefitTransform.getOpeningProgress() > 0f)
+                && taczfixes$applyViewTransform(pose, stack)) {
+            pushed.set(true);
+            return;
+        }
 
-    // 退出改装界面时走第一人称渲染重载(7 参, 带 BufferSource), 需要在这里也应用变换, 才能看到缓动重置
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IILnet/minecraft/client/renderer/MultiBufferSource;)V",
-            at = @At("HEAD"), remap = false)
-    private void taczfixes$viewRotateHeadFp(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                            RenderType renderType, int light, int overlay,
-                                            net.minecraft.client.renderer.MultiBufferSource bufferSource,
-                                            CallbackInfo ci) {
-        taczfixes$viewTransformPushed = false;
-        taczfixes$blockingMainPushed = false;
-        if (displayContext != ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) return;
-        taczfixes$applyViewTransform(pose, stack);
-        if (!taczfixes$viewTransformPushed && !(Minecraft.getInstance().screen instanceof GunRefitScreen)) {
-            net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
-            if (player != null && com.ssscript.taczfixes.client.util.BlockingModelTransform.apply(
-                    pose, (BedrockGunModel) (Object) this, stack, player, false)) {
-                taczfixes$blockingMainPushed = true;
-            }
+        LocalPlayer player = minecraft.player;
+        if (player != null && (offhand || !inRefit)) {
+            pushed.set(BlockingModelTransform.apply(pose, (BedrockGunModel) (Object) this, stack, player, offhand));
         }
     }
 
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;II)V",
-            at = @At("HEAD"), remap = false)
-    private void taczfixes$blockingHeadOffhand(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                               RenderType renderType, int light, int overlay, CallbackInfo ci) {
-        taczfixes$blockingOffhandPushed = false;
-        if (displayContext != ItemDisplayContext.FIRST_PERSON_LEFT_HAND) return;
-        net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null) return;
-        if (com.ssscript.taczfixes.client.util.BlockingModelTransform.apply(
-                pose, (BedrockGunModel) (Object) this, stack, player, true)) {
-            taczfixes$blockingOffhandPushed = true;
-        }
-    }
-
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;II)V",
-            at = @At("TAIL"), remap = false)
-    private void taczfixes$blockingTailOffhand(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                               RenderType renderType, int light, int overlay, CallbackInfo ci) {
-        if (taczfixes$blockingOffhandPushed) {
-            pose.popPose();
-            taczfixes$blockingOffhandPushed = false;
-        }
-    }
-
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IILnet/minecraft/client/renderer/MultiBufferSource;)V",
-            at = @At("TAIL"), remap = false)
-    private void taczfixes$viewRotateTailFp(PoseStack pose, ItemStack stack, ItemDisplayContext displayContext,
-                                            RenderType renderType, int light, int overlay,
-                                            net.minecraft.client.renderer.MultiBufferSource bufferSource,
-                                            CallbackInfo ci) {
-        taczfixes$popViewTransform(pose);
-        if (taczfixes$blockingMainPushed) {
-            pose.popPose();
-            taczfixes$blockingMainPushed = false;
-        }
+    @Inject(method = RENDER, at = @At("RETURN"), remap = false)
+    private void taczfixes$finishRender(PoseStack pose, ItemStack stack, ItemDisplayContext context,
+                                       RenderType renderType, int light, int overlay, float red, float green,
+                                       float blue, float alpha, MultiBufferSource buffers, CallbackInfo ci,
+                                       @Share("modelTransformPushed") LocalBooleanRef pushed) {
+        if (pushed.get()) pose.popPose();
     }
 
     @Unique
-    private void taczfixes$applyViewTransform(PoseStack pose, ItemStack stack) {
-        taczfixes$viewTransformPushed = false;
-        Screen screen = Minecraft.getInstance().screen;
-        boolean inRefit = screen instanceof GunRefitScreen;
-        // 退出改装界面时收枪动画期间仍应用变换, 使重置能缓动完成
-        if (!inRefit && RefitTransform.getOpeningProgress() <= 0f) return;
+    private boolean taczfixes$applyViewTransform(PoseStack pose, ItemStack stack) {
         RefitViewMode.updateTransition();
-        if (RefitViewMode.isIdentity()) return;
+        if (RefitViewMode.isIdentity()) return false;
         float[] center = taczfixes$modelCenter((BedrockGunModel) (Object) this, stack);
-        if (center == null) return;
+        if (center == null) return false;
         pose.pushPose();
         // 左右摆动: 显示空间绕屏幕竖直轴(不受横滚影响); 横滚: 模型本地绕枪身轴; 无俯仰。
         float yawRad = (float) Math.toRadians(RefitViewMode.getYawDeg());
@@ -160,14 +112,7 @@ public abstract class MixinBedrockGunModelViewRotate {
                     mat.m10() * px - mat.m11() * py,
                     mat.m20() * px - mat.m21() * py);
         }
-        taczfixes$viewTransformPushed = true;
-    }
-
-    @Unique
-    private void taczfixes$popViewTransform(PoseStack pose) {
-        if (taczfixes$viewTransformPushed) {
-            pose.popPose();
-        }
+        return true;
     }
 
     @Unique

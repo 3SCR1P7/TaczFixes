@@ -1,7 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.dual;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import com.ssscript.taczfixes.client.util.dual.DualThirdPersonRenderer;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import net.minecraft.client.model.ArmedModel;
@@ -55,11 +54,18 @@ public abstract class MixinDualItemInHandLayer<T extends LivingEntity, M extends
         poseStack.pushPose();
         try {
             getParentModel().translateToHand(physicalArm, poseStack);
-            poseStack.mulPose(Axis.XP.rotationDegrees(-90.0f));
-            poseStack.mulPose(Axis.YP.rotationDegrees(180.0f));
-            // 与原版 ItemInHandLayer 一致: 左手 +1/16, 右手 -1/16。
-            float side = physicalArm == HumanoidArm.LEFT ? 1.0f : -1.0f;
-            poseStack.translate(side / 16.0f, 0.125f, -0.625f);
+            boolean nativeHeldItem = !DualThirdPersonRenderer.isDualMode(entity);
+            var playerAnimation = com.ssscript.taczfixes.client.util.dual.ThirdPersonPlayerAnimatorTransforms
+                    .capture(entity, physicalArm);
+            if (nativeHeldItem) {
+                com.ssscript.taczfixes.client.util.dual.ThirdPersonPlayerAnimatorTransforms
+                        .applyArmBend(playerAnimation, poseStack);
+            }
+            DualThirdPersonRenderer.applyItemInHandTransform(poseStack, physicalArm);
+            if (nativeHeldItem) {
+                com.ssscript.taczfixes.client.util.dual.ThirdPersonPlayerAnimatorTransforms
+                        .applyHeldItem(playerAnimation, poseStack);
+            }
             if (offhand) {
                 DualThirdPersonRenderer.renderOffhand(entity, stack, poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY);
             } else {

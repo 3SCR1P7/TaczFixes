@@ -411,6 +411,7 @@
     "config.taczfixes.entry.compat.auto_aim_when_peeking": "Auto-ADS When Peeking",
     "config.taczfixes.entry.compat.disable_hitboxes": "Disable Entity Hitbox Display",
     "config.taczfixes.entry.compat.disable_third_person": "Disable Third-Person Switching",
+    "config.taczfixes.entry.compat.third_person_animation_tracking": "Third-Person Arm and Head Animation Tracking",
     "config.taczfixes.entry.compat.gun_translucent_render": "Allow Translucent Gun Rendering",
     "config.taczfixes.entry.compat.ammo_emc_blacklist": "Ammo Types Excluded from Magazine EMC",
     "config.taczfixes.entry.compat.create_contraption_bullet_collision": "Contraption Bullet Collision Fix",

@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.ssscript.taczfixes.client.util.dual.DualThirdPersonRenderer;
 import com.ssscript.taczfixes.common.compat.ysm.YsmCompatibilityDiagnostics;
 import com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat;
+import com.ssscript.taczfixes.common.compat.ysm.YsmGripPoseAdapter;
 import com.ssscript.taczfixes.common.compat.ysm.YsmHeldLayerRenderState;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import com.tacz.guns.api.item.IGun;
@@ -31,6 +32,7 @@ public abstract class MixinYsmItemInHandLayer {
     private void taczDualWield$captureYsmEntityBase(PoseStack poseStack, MultiBufferSource buffer, int packedLight, @Coerce Object animatableRenderer, float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo callbackInfo) throws ReflectiveOperationException, IllegalArgumentException {
         YsmHeldLayerRenderState.prepareForEntry();
         YsmCompatibilityDiagnostics.markHeldLayerEntry();
+        YsmGripPoseAdapter.beginHeld(animatableRenderer);
         LivingEntity entity = YsmDualWieldCompat.mirrorFinalPose(animatableRenderer);
         if (entity != null) {
             YsmHeldLayerRenderState.begin(entity);
@@ -39,7 +41,11 @@ public abstract class MixinYsmItemInHandLayer {
 
     @Inject(method = {"Oo0Oo0o00O00Oo0OOoOOoooo(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILcom/elfmcys/yesstevemodel/oo0OooOO0oOoOoOoo00oO000;FFFFFF)V"}, at = {@At("RETURN")}, require = ServerMessageOffhandActionResult.ACTION_SHOOT, remap = false)
     private void taczDualWield$clearYsmEntityBase(PoseStack poseStack, MultiBufferSource buffer, int packedLight, @Coerce Object animatableRenderer, float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo callbackInfo) {
-        YsmHeldLayerRenderState.end();
+        try {
+            YsmHeldLayerRenderState.end();
+        } finally {
+            YsmGripPoseAdapter.endHeld(animatableRenderer);
+        }
     }
 
     @Redirect(method = {"Oo0Oo0o00O00Oo0OOoOOoooo(Lcom/elfmcys/yesstevemodel/OOOO0O0O000O000000oOOO0o;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;m_269530_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", remap = false), require = ServerMessageOffhandActionResult.ACTION_SHOOT, remap = false)

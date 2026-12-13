@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.util.RenderHelper;
+import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.util.DualWieldOverrides;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -28,7 +29,10 @@ public final class FirstPersonArmRenderHelper {
     }
 
     public static void render(BedrockAnimatedModel model, PoseStack poseStack, MultiBufferSource bufferSource, int light,
-                              HumanoidArm arm, DualWieldOverrides.ArmOffset offset, boolean mirror, boolean swapArmFrame) {
+                              HumanoidArm arm, DualWieldOverrides.ArmOffset offset, boolean mirror, boolean swapArmFrame,
+                              boolean useGripLocator) {
+        Matrix4f originalHandPose = new Matrix4f(poseStack.last().pose());
+        Matrix4f gripFrame = useGripLocator ? GripHandLocator.resolveGripFrame(model, originalHandPose) : null;
         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
         Matrix4f pose = new Matrix4f(poseStack.last().pose());
         if (offset != null && !offset.isZero()) {
@@ -37,7 +41,11 @@ public final class FirstPersonArmRenderHelper {
             if (base != null) {
                 worldOffset = new Matrix3f(base).transform(worldOffset);
             }
-            pose = new Matrix4f().translation(worldOffset).mul(pose);
+            Matrix4f offsetTransform = new Matrix4f().translation(worldOffset);
+            pose = new Matrix4f(offsetTransform).mul(pose);
+            if (gripFrame != null) {
+                gripFrame = new Matrix4f(offsetTransform).mul(gripFrame);
+            }
         }
         if (mirror) {
             Matrix4f base = DualRenderContext.currentModelBase(model);
@@ -45,14 +53,23 @@ public final class FirstPersonArmRenderHelper {
                 Matrix4f root = rootBoneMatrix(model);
                 Matrix4f mirrorBase = root == null ? base : new Matrix4f(base).mul(root);
                 Matrix4f mirrorBaseInverse = new Matrix4f(mirrorBase).invert();
-                pose = new Matrix4f(mirrorBase)
+                Matrix4f mirrorTransform = new Matrix4f(mirrorBase)
                         .mul(new Matrix4f().scaling(-1.0f, 1.0f, 1.0f))
-                        .mul(mirrorBaseInverse)
-                        .mul(pose);
+                        .mul(mirrorBaseInverse);
+                pose = new Matrix4f(mirrorTransform).mul(pose);
+                if (gripFrame != null) {
+                    gripFrame = new Matrix4f(mirrorTransform).mul(gripFrame);
+                }
             }
         }
         if (swapArmFrame) {
             pose = new Matrix4f(pose).scale(-1.0f, 1.0f, 1.0f);
+            if (gripFrame != null) {
+                gripFrame.scale(-1.0f, 1.0f, 1.0f);
+            }
+        }
+        if (gripFrame != null) {
+            GripHandLocator.applyGripLocatorCorrection(pose, gripFrame, model, arm);
         }
         Matrix3f normal = new Matrix3f(poseStack.last().normal());
         Matrix3f candidate = new Matrix3f(pose);

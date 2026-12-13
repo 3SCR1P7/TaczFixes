@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.player;
 
 import com.ssscript.taczfixes.client.util.FreezeClientState;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonGunCamera;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,5 +27,10 @@ public class MixinKeyboardInputFreeze {
         input.jumping = false;
         input.shiftKeyDown = false;
         ci.cancel();
+    }
+
+    @Inject(method = "tick(ZF)V", at = @At("TAIL"))
+    private void taczfixes$rotateMovementForShoulderCamera(boolean isMoving, float amount, CallbackInfo ci) {
+        ThirdPersonGunCamera.rotateShoulderMovement((Input) (Object) this);
     }
 }

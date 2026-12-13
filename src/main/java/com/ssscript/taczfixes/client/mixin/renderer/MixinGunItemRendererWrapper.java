@@ -6,8 +6,10 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.client.gui.GunRefitScreen;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
+import com.tacz.guns.client.renderer.item.StaticGunRenderResult;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.ssscript.taczfixes.client.util.dual.DualMuzzleFlashState;
@@ -15,6 +17,7 @@ import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import com.ssscript.taczfixes.client.util.refit.CustomSlotRenderBridge;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
@@ -36,12 +39,31 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
 @Mixin(value = {GunItemRendererWrapper.class}, remap = false)
 public abstract class MixinGunItemRendererWrapper {
+
+    @ModifyVariable(method = "m_108829_(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;"
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V",
+            at = @At("HEAD"), argsOnly = true, remap = false)
+    private PoseStack taczfixes$isolateRefitWorldRender(PoseStack pose, ItemStack stack, ItemDisplayContext context) {
+        if ((context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND && context != ItemDisplayContext.FIXED)
+                || !(Minecraft.getInstance().screen instanceof GunRefitScreen)) {
+            return pose;
+        }
+
+        // Refit updates the held gun while the world still renders its gun and attachment models.
+        // Keep those model operations off the shared entity stack.
+        PoseStack modelPose = new PoseStack();
+        modelPose.last().pose().set(pose.last().pose());
+        modelPose.last().normal().set(pose.last().normal());
+        return modelPose;
+    }
 
     @Unique
     private static final ThreadLocal<Integer> DUAL_WIELD_RENDER_INVOCATION_DEPTH = ThreadLocal.withInitial(() -> {
@@ -108,6 +130,18 @@ public abstract class MixinGunItemRendererWrapper {
             return null;
         }
         return invokedDisplay.getLodModel();
+    }
+
+    @WrapOperation(method = "lambda$renderByItem$6", at = @At(value = "INVOKE",
+            target = "Lcom/tacz/guns/client/renderer/item/ExternalGunItemVboRenderer;tryRender(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)Lcom/tacz/guns/client/renderer/item/StaticGunRenderResult;"),
+            require = 1, remap = false)
+    private static StaticGunRenderResult taczfixes$renderTrackedGunModel(ItemStack stack, ItemDisplayContext context,
+            boolean outsideHighPolyDistance, PoseStack pose, MultiBufferSource buffer, int light, int overlay,
+            Operation<StaticGunRenderResult> original) {
+        if (ThirdPersonAnimationTracker.tracksRenderedGun(stack, context)) {
+            return StaticGunRenderResult.UNSUPPORTED;
+        }
+        return original.call(stack, context, outsideHighPolyDistance, pose, buffer, light, overlay);
     }
 
     /**

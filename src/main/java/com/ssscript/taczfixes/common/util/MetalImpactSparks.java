@@ -30,8 +30,12 @@ public final class MetalImpactSparks {
         Vec3 normal = Vec3.atLowerCornerOf(face.getNormal());
         Vec3 position = hit.getLocation().add(normal.scale(0.015D));
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        level.playSound(null, position.x, position.y, position.z, SoundEvents.ANVIL_LAND,
-                SoundSource.BLOCKS, 0.45F, 0.85F + random.nextFloat() * 0.3F);
+        double damage = bullet.getDamage(hit.getLocation());
+        double soundChance = Double.isFinite(damage) ? Math.max(0.0D, Math.min(1.0D, damage / 50.0D)) : 0.0D;
+        if (random.nextDouble() < soundChance) {
+            level.playSound(null, position.x, position.y, position.z, SoundEvents.ANVIL_LAND,
+                    SoundSource.BLOCKS, 0.45F, 0.85F + random.nextFloat() * 0.3F);
+        }
 
         double remainingBudget = BlockPenetrationLogic.getRemainingPenetrationBudget(bullet, position);
         double budgetFactor = Math.max(0.0D, Math.min(1.0D, remainingBudget / BUDGET_FOR_MAX_SPARKS));

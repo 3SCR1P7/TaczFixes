@@ -4,13 +4,16 @@ import com.ssscript.taczfixes.TaczFixesMod;
 import com.tacz.guns.api.item.IGun;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
+import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -32,6 +35,8 @@ public final class YsmDualWieldCompat {
     private static final String[][] MIRROR_PAIRS = {new String[]{"RightArm", "LeftArm"}, new String[]{"RightForeArm", "LeftForeArm"}, new String[]{"RightHand", "LeftHand"}, new String[]{"RightHandLocator", "LeftHandLocator"}, new String[]{"RightHandLocator2", "LeftHandLocator2"}, new String[]{"RightHandLocator3", "LeftHandLocator3"}, new String[]{"RightHandLocator4", "LeftHandLocator4"}, new String[]{"RightHandLocator5", "LeftHandLocator5"}, new String[]{"RightHandLocator6", "LeftHandLocator6"}, new String[]{"RightHandLocator7", "LeftHandLocator7"}, new String[]{"RightHandLocator8", "LeftHandLocator8"}};
     private static final AtomicBoolean REFLECTION_WARNING_LOGGED = new AtomicBoolean();
     private static final Map<Object, Map<String, Object>> MODEL_BONE_CACHE = Collections.synchronizedMap(new WeakHashMap());
+    private static final Map<Object, TrackedBoneRotation> TRACKED_BONE_ROTATIONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ClassValue<AnimatableAccess> ANIMATABLE_ACCESS = new ClassValue<AnimatableAccess>() { // from class: com.ssscript.taczfixes.common.compat.ysm.YsmDualWieldCompat.1
         @Override // java.lang.ClassValue
         protected AnimatableAccess computeValue(Class<?> type) {
@@ -96,6 +101,65 @@ public final class YsmDualWieldCompat {
         }
     }
 
+    public static void applyThirdPersonTracking(Object animatable) {
+        if (animatable == null || !Config.THIRD_PERSON_ANIMATION_TRACKING.get()
+                || Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+            return;
+        }
+        try {
+            AnimatableAccess access = ANIMATABLE_ACCESS.get(animatable.getClass());
+            Object rawEntity = access.entityGetter().invoke(animatable, new Object[0]);
+            if (!(rawEntity instanceof LivingEntity entity) || entity != Minecraft.getInstance().player) {
+                return;
+            }
+            Object model = access.modelGetter().invoke(animatable, new Object[0]);
+            Map<String, Object> bones = getBonesByName(model);
+            YsmGripPoseAdapter.beginTracking(model);
+            YsmGripPoseAdapter.apply(model, entity, net.minecraft.world.entity.HumanoidArm.RIGHT);
+            YsmGripPoseAdapter.apply(model, entity, net.minecraft.world.entity.HumanoidArm.LEFT);
+            Vector3f head = com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker
+                    .ysmHeadRotation(entity);
+            if (head != null) {
+                addTrackedRotation(bones.get("Head"), head.x(), head.y(), head.z());
+            }
+        } catch (LinkageError | ReflectiveOperationException | RuntimeException exception) {
+            if (REFLECTION_WARNING_LOGGED.compareAndSet(false, true)) {
+                TaczFixesMod.LOGGER.warn("Failed to apply optional YSM third-person animation tracking", exception);
+            }
+        }
+    }
+
+    private static void addTrackedRotation(Object bone, float x, float y, float z)
+            throws ReflectiveOperationException {
+        if (bone == null) {
+            return;
+        }
+        BoneAccess access = BONE_ACCESS.get(bone.getClass());
+        synchronized (TRACKED_BONE_ROTATIONS) {
+            float currentX = readFloat(access.rotationXGetter(), bone);
+            float currentY = readFloat(access.rotationYGetter(), bone);
+            float currentZ = readFloat(access.rotationZGetter(), bone);
+            TrackedBoneRotation previous = TRACKED_BONE_ROTATIONS.get(bone);
+            if (previous != null && close(currentX, previous.x()) && close(currentY, previous.y())
+                    && close(currentZ, previous.z())) {
+                currentX -= previous.deltaX();
+                currentY -= previous.deltaY();
+                currentZ -= previous.deltaZ();
+            }
+            float targetX = currentX + x;
+            float targetY = currentY + y;
+            float targetZ = currentZ + z;
+            access.rotationXSetter().invoke(bone, Float.valueOf(targetX));
+            access.rotationYSetter().invoke(bone, Float.valueOf(targetY));
+            access.rotationZSetter().invoke(bone, Float.valueOf(targetZ));
+            TRACKED_BONE_ROTATIONS.put(bone, new TrackedBoneRotation(targetX, targetY, targetZ, x, y, z));
+        }
+    }
+
+    private static boolean close(float first, float second) {
+        return Math.abs(first - second) < 1.0E-5f;
+    }
+
     public static boolean isDualWieldAnimationEvent(Object animationEvent) throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
         if (animationEvent == null) {
             return false;
@@ -138,6 +202,28 @@ public final class YsmDualWieldCompat {
             logReflectionWarning("offhand fire animation event", exception);
             return 0L;
         }
+    }
+
+    public static long getOffhandReloadCountDownForAnimationEvent(Object animationEvent, ItemStack renderedStack)
+            throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
+        if (animationEvent == null || renderedStack == null || renderedStack.isEmpty()) {
+            return Long.MIN_VALUE;
+        }
+        Object animatable = EVENT_ANIMATABLE_ACCESS.get(animationEvent.getClass()).invoke(animationEvent);
+        if (animatable == null) {
+            return Long.MIN_VALUE;
+        }
+        Object rawEntity = ANIMATABLE_ACCESS.get(animatable.getClass()).entityGetter().invoke(animatable);
+        if (!(rawEntity instanceof LocalPlayer player) || !isThirdPersonDualWielding(player)) {
+            return Long.MIN_VALUE;
+        }
+        ItemStack offhand = player.getOffhandItem();
+        UUID renderedId = DualWieldStackId.get(renderedStack);
+        UUID offhandId = DualWieldStackId.get(offhand);
+        if (renderedStack != offhand && (renderedId == null || !renderedId.equals(offhandId))) {
+            return Long.MIN_VALUE;
+        }
+        return OffhandDisplayManager.getClientState().isReloading() ? 1L : 0L;
     }
 
     public static boolean isDualWieldMolangContext(Object context) throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
@@ -332,6 +418,10 @@ public final class YsmDualWieldCompat {
             this.entityGetter = entityGetter;
             this.modelGetter = modelGetter;
         }
+    }
+
+    private record TrackedBoneRotation(float x, float y, float z,
+                                       float deltaX, float deltaY, float deltaZ) {
     }
 
     private record BoneAccess(Method name, Method rotationXGetter, Method rotationXSetter, Method rotationYGetter, Method rotationYSetter, Method rotationZGetter, Method rotationZSetter, Method positionXGetter, Method positionXSetter, Method positionYGetter, Method positionYSetter, Method positionZGetter, Method positionZSetter, Method scaleXGetter, Method scaleXSetter, Method scaleYGetter, Method scaleYSetter, Method scaleZGetter, Method scaleZSetter, Method hiddenGetter, Method childrenHiddenGetter, Method hiddenSetter, Method initialRotationGetter) {

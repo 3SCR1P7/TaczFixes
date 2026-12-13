@@ -183,6 +183,7 @@ public class Config {
     public static final ForgeConfigSpec.IntValue BULLET_IGNORE_ENTITY_COOLDOWN_MS;
     public static final ForgeConfigSpec.BooleanValue DISABLE_HITBOXES;
     public static final ForgeConfigSpec.BooleanValue DISABLE_THIRD_PERSON;
+    public static final ForgeConfigSpec.BooleanValue THIRD_PERSON_ANIMATION_TRACKING;
     public static final ForgeConfigSpec.BooleanValue GUN_TRANSLUCENT_RENDER;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> AMMO_EMC_BLACKLIST;
     public static final ForgeConfigSpec.IntValue GUN_PACK_BUTTON_OFFSET_X;
@@ -1090,6 +1091,9 @@ public class Config {
         DISABLE_THIRD_PERSON = BUILDER
                 .comment("禁用切换第三人称视角。默认值：false")
                 .define("disable_third_person", false);
+        THIRD_PERSON_ANIMATION_TRACKING = BUILDER
+                .comment("是否在第三人称中追踪枪械第一人称动画并应用到手臂和头部。默认值：true")
+                .define("third_person_animation_tracking", true);
         GUN_TRANSLUCENT_RENDER = BUILDER
                 .comment("允许枪械和配件使用半透明渲染。开启后可能影响渲染性能与透明排序。默认值：false")
                 .define("gun_translucent_render", false);

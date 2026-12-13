@@ -338,13 +338,16 @@ public abstract class MixinBedrockGunModelScopeHideOthers implements CustomSlotR
         }
         if (scope.isEmpty()) return;
         pose.pushPose();
-        for (BedrockPart part : this.scopePosPath) {
-            part.translateAndRotateAndScale(pose);
+        try {
+            for (BedrockPart part : this.scopePosPath) {
+                part.translateAndRotateAndScale(pose);
+            }
+            AttachmentRender.renderAttachment(
+                    scope, gun, AttachmentType.SCOPE,
+                    pose, displayContext, light, overlay);
+        } finally {
+            pose.popPose();
         }
-        AttachmentRender.renderAttachment(
-                scope, gun, AttachmentType.SCOPE,
-                pose, displayContext, light, overlay);
-        pose.popPose();
     }
 
     @Unique
@@ -373,55 +376,58 @@ public abstract class MixinBedrockGunModelScopeHideOthers implements CustomSlotR
         BedrockPart actNode = CustomSlotMount.nodeFor(self, activeEntry, active);
         if (actNode == null) return;
         pose.pushPose();
-        CustomSlotMount.apply(pose, CustomSlotMount.sourceChain(self, gun, activeEntry), gun,
-                displayContext, light, overlay);
-        if (!activeEntry.source().isEmpty()) {
-            pose.translate(0.0F, -1.5F, 0.0F);
-        }
-        StandbySlotBuffer.applyNodePathTransform(actNode, pose);
-        StandbySlotBuffer.applyPosAlter(actNode, gun, pose, active);
-        pose.translate(0.0F, -1.5F, 0.0F);
-        StandbySlotBuffer.applySlotAdapterOffset(actItem, gun, active, pose, displayContext, light, overlay);
-        IAttachment ia = IAttachment.getIAttachmentOrNull(actItem);
-        if (ia != null) {
-            ResourceLocation actId = ia.getAttachmentId(actItem);
-            com.ssscript.taczfixes.client.util.GunRecolorManager.pushRenderStack(actItem);
-            try {
-                TimelessAPI.getClientAttachmentIndex(actId).ifPresent(index -> {
-                    com.tacz.guns.client.model.BedrockAttachmentModel actModel = index.getAttachmentModel();
-                    ResourceLocation actTexture = index.getModelTexture();
-                    if (actModel != null && actTexture != null) {
-                        RenderType renderType = RenderType.entityCutout(actTexture);
-                        java.util.Map<com.tacz.guns.client.model.bedrock.BedrockPart, Boolean> ocularRestore =
-                                new java.util.IdentityHashMap<>();
-                        StandbySlotBuffer.ensureScopeOcularVisible(actModel, ocularRestore);
-                        // Arcana 镜内放大自行处理目镜遮挡; 再补画普通目镜会盖住镜内画面。
-                        // 开镜看这把 scope 时同样不能补画普通目镜(会关 stencil 并盖黑镜片)。
-                        boolean arcanaLens = taczfixes$arcanaLensMagnified();
-                        boolean lensAim = displayContext.firstPerson() && index.isScope();
-                        java.util.Map<com.tacz.guns.client.model.bedrock.BedrockPart, Boolean> plain =
-                                (arcanaLens || lensAim) ? null : taczfixes$showPlainOcular(actModel, index);
-                        try {
-                            if (index.isScope()) {
-                                int zoomNumber = com.tacz.guns.api.item.nbt.AttachmentItemDataAccessor
-                                        .getZoomNumberFromTag(actItem.getTag());
-                                ArcanaScopeViewState.set(actModel, zoomNumber);
-                            }
-                            actModel.render(actItem, gun, pose, displayContext, renderType, light, overlay);
-                            if (!arcanaLens && !lensAim) {
-                                StandbySlotBuffer.renderPlainOcular(actModel, pose, displayContext, renderType, light, overlay);
-                            }
-                        } finally {
-                            taczfixes$restorePlainOcular(plain);
-                            StandbySlotBuffer.restoreOcularVisibility(ocularRestore);
-                        }
-                    }
-                });
-            } finally {
-                com.ssscript.taczfixes.client.util.GunRecolorManager.popRenderStack();
+        try {
+            CustomSlotMount.apply(pose, CustomSlotMount.sourceChain(self, gun, activeEntry), gun,
+                    displayContext, light, overlay);
+            if (!activeEntry.source().isEmpty()) {
+                pose.translate(0.0F, -1.5F, 0.0F);
             }
+            StandbySlotBuffer.applyNodePathTransform(actNode, pose);
+            StandbySlotBuffer.applyPosAlter(actNode, gun, pose, active);
+            pose.translate(0.0F, -1.5F, 0.0F);
+            StandbySlotBuffer.applySlotAdapterOffset(actItem, gun, active, pose, displayContext, light, overlay);
+            IAttachment ia = IAttachment.getIAttachmentOrNull(actItem);
+            if (ia != null) {
+                ResourceLocation actId = ia.getAttachmentId(actItem);
+                com.ssscript.taczfixes.client.util.GunRecolorManager.pushRenderStack(actItem);
+                try {
+                    TimelessAPI.getClientAttachmentIndex(actId).ifPresent(index -> {
+                        com.tacz.guns.client.model.BedrockAttachmentModel actModel = index.getAttachmentModel();
+                        ResourceLocation actTexture = index.getModelTexture();
+                        if (actModel != null && actTexture != null) {
+                            RenderType renderType = RenderType.entityCutout(actTexture);
+                            java.util.Map<com.tacz.guns.client.model.bedrock.BedrockPart, Boolean> ocularRestore =
+                                    new java.util.IdentityHashMap<>();
+                            StandbySlotBuffer.ensureScopeOcularVisible(actModel, ocularRestore);
+                            // Arcana 镜内放大自行处理目镜遮挡; 再补画普通目镜会盖住镜内画面。
+                            // 开镜看这把 scope 时同样不能补画普通目镜(会关 stencil 并盖黑镜片)。
+                            boolean arcanaLens = taczfixes$arcanaLensMagnified();
+                            boolean lensAim = displayContext.firstPerson() && index.isScope();
+                            java.util.Map<com.tacz.guns.client.model.bedrock.BedrockPart, Boolean> plain =
+                                    (arcanaLens || lensAim) ? null : taczfixes$showPlainOcular(actModel, index);
+                            try {
+                                if (index.isScope()) {
+                                    int zoomNumber = com.tacz.guns.api.item.nbt.AttachmentItemDataAccessor
+                                            .getZoomNumberFromTag(actItem.getTag());
+                                    ArcanaScopeViewState.set(actModel, zoomNumber);
+                                }
+                                actModel.render(actItem, gun, pose, displayContext, renderType, light, overlay);
+                                if (!arcanaLens && !lensAim) {
+                                    StandbySlotBuffer.renderPlainOcular(actModel, pose, displayContext, renderType, light, overlay);
+                                }
+                            } finally {
+                                taczfixes$restorePlainOcular(plain);
+                                StandbySlotBuffer.restoreOcularVisibility(ocularRestore);
+                            }
+                        }
+                    });
+                } finally {
+                    com.ssscript.taczfixes.client.util.GunRecolorManager.popRenderStack();
+                }
+            }
+        } finally {
+            pose.popPose();
         }
-        pose.popPose();
     }
 
     @Unique
