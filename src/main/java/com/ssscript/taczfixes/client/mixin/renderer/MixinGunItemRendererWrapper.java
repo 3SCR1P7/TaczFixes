@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.mixin.renderer;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.tacz.guns.client.gui.GunRefitScreen;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.api.TimelessAPI;
@@ -39,11 +40,27 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = {GunItemRendererWrapper.class}, remap = false)
 public abstract class MixinGunItemRendererWrapper {
+
+    @ModifyVariable(method = "renderByItem", at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = true)
+    private PoseStack taczfixes$isolateRefitWorldRender(PoseStack pose,
+                                                        @Local(argsOnly = true) ItemDisplayContext context) {
+        if ((context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND && context != ItemDisplayContext.FIXED)
+                || !(Minecraft.getInstance().screen instanceof GunRefitScreen)) {
+            return pose;
+        }
+
+        PoseStack modelPose = new PoseStack();
+        modelPose.last().pose().set(pose.last().pose());
+        modelPose.last().normal().set(pose.last().normal());
+        return modelPose;
+    }
 
     @Unique
     private static final ThreadLocal<Integer> DUAL_WIELD_RENDER_INVOCATION_DEPTH = ThreadLocal.withInitial(() -> {
