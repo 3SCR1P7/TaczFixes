@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.model.functional.LeftHandRender;
+import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.FirstPersonArmRenderHelper;
@@ -29,7 +30,11 @@ public abstract class MixinLeftHandRender {
     @Inject(method = {"render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/item/ItemDisplayContext;IILnet/minecraft/client/renderer/MultiBufferSource;)V"}, at = {@At("HEAD")}, cancellable = true)
     private void taczfixes$renderConfiguredLeftArm(PoseStack poseStack, VertexConsumer vertexBuffer, ItemDisplayContext transformType, int light, int overlay, MultiBufferSource bufferSource, CallbackInfo callback) {
         DualRenderContext.HandPhase phase = DualRenderContext.getPhase();
-        if (!transformType.firstPerson() || (phase != DualRenderContext.HandPhase.MAIN && phase != DualRenderContext.HandPhase.OFFHAND)) {
+        if (!transformType.firstPerson()) {
+            return;
+        }
+        if (phase != DualRenderContext.HandPhase.MAIN && phase != DualRenderContext.HandPhase.OFFHAND) {
+            GripHandLocator.applyNativeLeftArmCorrection(poseStack, this.bedrockGunModel);
             return;
         }
         boolean offhand = phase == DualRenderContext.HandPhase.OFFHAND;
@@ -40,11 +45,12 @@ public abstract class MixinLeftHandRender {
         DualWieldOverrides.HandPos handPos = offhand ? DualRenderContext.offhandHandPos() : DualRenderContext.mainHandPos();
         if (handPos.anchor() == DualWieldOverrides.ArmAnchor.UNSET) {
             if (!handPos.mirror()) {
+                GripHandLocator.applyNativeLeftArmCorrection(poseStack, this.bedrockGunModel);
                 return;
             }
             callback.cancel();
             if (this.bedrockGunModel.getRenderHand()) {
-                FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, null, true, DualRenderContext.getPhase() == DualRenderContext.HandPhase.MAIN);
+                FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, null, true, DualRenderContext.getPhase() == DualRenderContext.HandPhase.MAIN, true);
             }
             return;
         }
@@ -54,6 +60,6 @@ public abstract class MixinLeftHandRender {
         if (!render || !this.bedrockGunModel.getRenderHand()) {
             return;
         }
-        FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, handPos.offset(), handPos.mirror(), DualRenderContext.getPhase() == DualRenderContext.HandPhase.MAIN);
+        FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, handPos.offset(), handPos.mirror(), DualRenderContext.getPhase() == DualRenderContext.HandPhase.MAIN, true);
     }
 }

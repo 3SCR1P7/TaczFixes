@@ -46,7 +46,7 @@ public abstract class MixinRightHandRender {
             }
             callback.cancel();
             if (this.bedrockGunModel.getRenderHand()) {
-                FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, null, true, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND);
+                FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, null, true, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND, false);
             }
             return;
         }
@@ -56,6 +56,6 @@ public abstract class MixinRightHandRender {
         if (!render || !this.bedrockGunModel.getRenderHand()) {
             return;
         }
-        FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, handPos.offset(), handPos.mirror(), DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND);
+        FirstPersonArmRenderHelper.render(this.bedrockGunModel, poseStack, bufferSource, light, DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT, handPos.offset(), handPos.mirror(), DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND, false);
     }
 }
