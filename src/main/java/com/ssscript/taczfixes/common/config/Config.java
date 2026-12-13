@@ -625,11 +625,11 @@ public class Config {
                         "Example: [\"ts:c4\"]")
                 .defineList("disabled_guns", List.of("ts:c4"), it -> it instanceof String);
         BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MIN = BUILDER
-                .comment("每次跳弹时，反射角的余角与入射角的余角之比的最小值。默认值：0.2")
-                .defineInRange("reflect_angle_ratio_min", 0.2, 0.0, 1.0);
+                .comment("每次跳弹时，反射角的余角与入射角的余角之比的最小值。默认值：0.25")
+                .defineInRange("reflect_angle_ratio_min", 0.25, 0.0, 1.0);
         BULLET_RICOCHET_REFLECT_ANGLE_RATIO_MAX = BUILDER
-                .comment("每次跳弹时，反射角的余角与入射角的余角之比的最大值。默认值：0.8")
-                .defineInRange("reflect_angle_ratio_max", 0.8, 0.0, 1.0);
+                .comment("每次跳弹时，反射角的余角与入射角的余角之比的最大值。默认值：1.0")
+                .defineInRange("reflect_angle_ratio_max", 1.0, 0.0, 1.0);
         BULLET_RICOCHET_TOP_BOTTOM_ENABLE = BUILDER
                 .comment("是否允许子弹在命中方块顶面或底面时发生跳弹。默认值：false")
                 .define("top_bottom_enable", false);
@@ -750,63 +750,63 @@ public class Config {
         BUILDER.push("fire_noise");
         FIRE_NOISE_MAX = BUILDER
                 .comment("开火噪音的最大值。默认值：2000")
-                .defineInRange("max", 2000, 0, 1_000_000);
+                .defineInRange("max", 2000, 0, 1000000);
         FIRE_NOISE_FILTER_THRESHOLD = BUILDER
                 .comment("噪音超过此值后开始受到低通滤波影响。默认值：1000")
-                .defineInRange("filter_threshold", 1000, 0, 1_000_000);
+                .defineInRange("filter_threshold", 1000, 0, 1000000);
         FIRE_NOISE_FILTER_STRENGTH = BUILDER
                 .comment("噪音滤波的衰减倍率，设为 0 可关闭滤波。默认值：1.0")
-                .defineInRange("filter_strength", 1.0D, 0.0D, 2.0D);
+                .defineInRange("filter_strength", 1.0, 0.0, 2.0);
         FIRE_NOISE_SOUND_PROOFING_FILTER_STRENGTH = BUILDER
                 .comment("完全隔音时的低通滤波强度，设为 0 可关闭该滤波。默认值：1.0")
-                .defineInRange("sound_proofing_filter_strength", 1.0D, 0.0D, 1.0D);
+                .defineInRange("sound_proofing_filter_strength", 1.0, 0.0, 1.0);
         FIRE_NOISE_TINNITUS_THRESHOLD = BUILDER
                 .comment("噪音超过此值后开始出现耳鸣。默认值：1500")
-                .defineInRange("tinnitus_threshold", 1500, 0, 1_000_000);
+                .defineInRange("tinnitus_threshold", 1500, 0, 1000000);
         FIRE_NOISE_TINNITUS_STRENGTH = BUILDER
                 .comment("噪音达到最大值时的耳鸣音量，设为 0 可关闭耳鸣。默认值：0.4")
-                .defineInRange("tinnitus_strength", 0.40D, 0.0D, 1.0D);
+                .defineInRange("tinnitus_strength", 0.40, 0.0, 1.0);
         FIRE_NOISE_DECAY_PER_TICK_SEVERE = BUILDER
                 .comment("两个阈值都触发后，停火时每 tick 减少的噪音值。默认值：10")
-                .defineInRange("decay_per_tick_severe", 10, 0, 1_000_000);
+                .defineInRange("decay_per_tick_severe", 10, 0, 1000000);
         FIRE_NOISE_DECAY_PER_TICK_MILD = BUILDER
                 .comment("只有一个阈值触发后，停火时每 tick 减少的噪音值。默认值：30")
-                .defineInRange("decay_per_tick_mild", 30, 0, 1_000_000);
+                .defineInRange("decay_per_tick_mild", 30, 0, 1000000);
         FIRE_NOISE_DECAY_PER_TICK_UNAFFECTED = BUILDER
                 .comment("两个阈值都未触发时，停火时每 tick 减少的噪音值。默认值：100")
-                .defineInRange("decay_per_tick_unaffected", 100, 0, 1_000_000);
+                .defineInRange("decay_per_tick_unaffected", 100, 0, 1000000);
         FIRE_NOISE_SUPPRESSOR_MULTIPLIER = BUILDER
                 .comment("安装消音器后的开火噪音倍率。默认值：0.2")
-                .defineInRange("suppressor_multiplier", 0.2D, 0.0D, 10.0D);
+                .defineInRange("suppressor_multiplier", 0.2, 0.0, 10.0);
         BUILDER.push("gun_types");
         var fireNoiseTypes = new java.util.LinkedHashMap<String, ForgeConfigSpec.IntValue>();
         fireNoiseTypes.put("pistol", BUILDER
                 .comment("手枪每发开火增加的噪音值。默认值：35")
-                .defineInRange("pistol", 35, 0, 1_000_000));
+                .defineInRange("pistol", 35, 0, 1000000));
         fireNoiseTypes.put("sniper", BUILDER
                 .comment("狙击枪每发开火增加的噪音值。默认值：320")
-                .defineInRange("sniper", 320, 0, 1_000_000));
+                .defineInRange("sniper", 320, 0, 1000000));
         fireNoiseTypes.put("rifle", BUILDER
                 .comment("步枪每发开火增加的噪音值。默认值：50")
-                .defineInRange("rifle", 50, 0, 1_000_000));
+                .defineInRange("rifle", 50, 0, 1000000));
         fireNoiseTypes.put("shotgun", BUILDER
                 .comment("霰弹枪每发开火增加的噪音值。默认值：100")
-                .defineInRange("shotgun", 100, 0, 1_000_000));
+                .defineInRange("shotgun", 100, 0, 1000000));
         fireNoiseTypes.put("smg", BUILDER
                 .comment("冲锋枪每发开火增加的噪音值。默认值：35")
-                .defineInRange("smg", 35, 0, 1_000_000));
+                .defineInRange("smg", 35, 0, 1000000));
         fireNoiseTypes.put("rpg", BUILDER
                 .comment("火箭筒每发开火增加的噪音值。默认值：800")
-                .defineInRange("rpg", 800, 0, 1_000_000));
+                .defineInRange("rpg", 800, 0, 1000000));
         fireNoiseTypes.put("mg", BUILDER
                 .comment("机枪每发开火增加的噪音值。默认值：65")
-                .defineInRange("mg", 65, 0, 1_000_000));
+                .defineInRange("mg", 65, 0, 1000000));
         fireNoiseTypes.put("dmr", BUILDER
                 .comment("精确射手步枪每发开火增加的噪音值。默认值：120")
-                .defineInRange("dmr", 120, 0, 1_000_000));
+                .defineInRange("dmr", 120, 0, 1000000));
         fireNoiseTypes.put("other", BUILDER
                 .comment("其它类型枪械每发开火增加的噪音值。默认值：100")
-                .defineInRange("other", 100, 0, 1_000_000));
+                .defineInRange("other", 100, 0, 1000000));
         FIRE_NOISE_TYPES = java.util.Collections.unmodifiableMap(fireNoiseTypes);
         BUILDER.pop();
         BUILDER.pop();
@@ -895,11 +895,11 @@ public class Config {
                 .comment("是否对 grip、laser、scope、stock 和自定义配件槽启用配件定位调整。默认值：true")
                 .define("pos_alter_enabled", true);
         REFIT_POS_ALTER_MAX = BUILDER
-                .comment("配件定位调整的最大值。默认值：1.0")
-                .defineInRange("pos_alter_max", 1.0, -10.0, 10.0);
+                .comment("配件定位调整的最大值。默认值：2.0")
+                .defineInRange("pos_alter_max", 2.0, -10.0, 10.0);
         REFIT_POS_ALTER_MIN = BUILDER
-                .comment("配件定位调整的最小值。默认值：-1.0")
-                .defineInRange("pos_alter_min", -1.0, -10.0, 10.0);
+                .comment("配件定位调整的最小值。默认值：-2.0")
+                .defineInRange("pos_alter_min", -2.0, -10.0, 10.0);
 
         HIDE_UNAVAILABLE_DEFAULT_SLOTS = BUILDER
                 .comment("是否隐藏不可用的默认配件槽。默认值：false")

@@ -1,11 +1,5 @@
 {
   "taczfixes": {
-    "pos_alter_modifier": {
-      // pos alter滑条每移动+0.01/-0.01，对属性的增加/减少
-      // 支持所有tacz配件属性字段名和taczfixes配件属性字段名
-      "weight": 0.01,
-      "damage": -0.01
-    },
     "bullet_penetration": {
       "addend": 1,
       "multiplier": 0.5,
