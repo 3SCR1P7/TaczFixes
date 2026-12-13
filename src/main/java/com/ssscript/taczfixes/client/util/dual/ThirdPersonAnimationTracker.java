@@ -8,7 +8,6 @@ import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
-import com.tacz.guns.client.model.listener.constraint.ConstraintObject;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.renderer.item.GunItemTransforms;
 import com.tacz.guns.client.resource.GunDisplayInstance;
@@ -31,21 +30,17 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.IdentityHashMap;
 
 public final class ThirdPersonAnimationTracker {
     private static final long POSE_MAX_AGE_NANOS = 500_000_000L;
     private static final long RECENT_SHOT_NANOS = 350_000_000L;
     private static final Map<LivingEntity, EntityPose> POSES = new WeakHashMap<>();
     private static final Map<ModelPart, ArmPose> HELD_ITEM_BASELINES = new WeakHashMap<>();
+    private static final Map<BedrockGunModel, ModelPaths> MODEL_PATHS = new WeakHashMap<>();
     private static LivingEntity lastShotEntity;
     private static InteractionHand lastShotHand;
     private static long lastShotNanos;
@@ -241,53 +236,43 @@ public final class ThirdPersonAnimationTracker {
                         GunDisplayInstance display) {
         HumanoidArm heldArm = hand == InteractionHand.MAIN_HAND
                 ? player.getMainArm() : player.getMainArm().getOpposite();
-        Matrix4f animatedRight = handMatrix(model, "righthand_pos");
-        Matrix4f animatedLeft = handMatrix(model, "lefthand_pos");
+        ModelPaths paths = MODEL_PATHS.computeIfAbsent(model, ThirdPersonAnimationTracker::buildModelPaths);
+        Matrix4f animatedRight = handMatrix(paths.rightHandPath());
+        Matrix4f animatedLeft = handMatrix(paths.leftHandPath());
         Matrix4f animatedGrip = GripHandLocator.resolveGunLocalGripFrame(model, stack);
         TransformScale transformScale = display == null || display.getTransform() == null
                 ? null : display.getTransform().getScale();
         boolean slim = player.getModelName().equals("slim");
         Quaternionf camera = new Quaternionf(model.getCameraAnimationObject().rotationQuaternion);
-        List<PartState> states = savePartStates(model);
-        ConstraintState constraint = saveConstraint(model);
-        Matrix4f neutralRight;
-        Matrix4f neutralLeft;
-        Matrix4f neutralRightPalm;
-        Matrix4f neutralLeftPalm;
-        Matrix4f neutralGrip;
-        try {
-            clearPartAnimation(states);
-            clearConstraint(model);
-            neutralRight = handMatrix(model, "righthand_pos");
-            neutralLeft = handMatrix(model, "lefthand_pos");
-            neutralGrip = GripHandLocator.resolveGunLocalGripFrame(model, stack);
-            neutralRightPalm = palmMatrix(model, "righthand_pos", neutralRight, transformScale, slim);
-            neutralLeftPalm = palmMatrix(model, "lefthand_pos", neutralLeft, transformScale, slim, neutralGrip);
-        } finally {
-            restorePartStates(states);
-            restoreConstraint(model, constraint);
-        }
         Matrix4f animatedRightPalm = palmMatrix(model, "righthand_pos", animatedRight, transformScale, slim);
         Matrix4f animatedLeftPalm = palmMatrix(model, "lefthand_pos", animatedLeft, transformScale, slim, animatedGrip);
-        PoseSample sample = new PoseSample(stack, hand, heldArm, animatedRightPalm, neutralRightPalm,
-                animatedLeftPalm, neutralLeftPalm, finite(camera) ? camera : null, System.nanoTime());
+        PoseSample sample = new PoseSample(stack, hand, heldArm, animatedRightPalm,
+                animatedLeftPalm, finite(camera) ? camera : null, System.nanoTime());
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
     }
 
-    private static Matrix4f handMatrix(BedrockGunModel model, String nodeName) {
-        BedrockPart node = model.getNode(nodeName);
-        if (node == null) {
-            return null;
+    private static Matrix4f handMatrix(BedrockPart[] path) {
+        if (path == null) return null;
+        PoseStack pose = new PoseStack();
+        for (BedrockPart part : path) {
+            part.translateAndRotateAndScale(pose);
         }
+        return new Matrix4f(pose.last().pose());
+    }
+
+    private static ModelPaths buildModelPaths(BedrockGunModel model) {
+        BedrockPart[] rightPath = buildPath(model.getNode("righthand_pos"));
+        BedrockPart[] leftPath = buildPath(model.getNode("lefthand_pos"));
+        return new ModelPaths(rightPath, leftPath);
+    }
+
+    private static BedrockPart[] buildPath(BedrockPart node) {
+        if (node == null) return null;
         Deque<BedrockPart> path = new ArrayDeque<>();
         for (BedrockPart current = node; current != null; current = current.getParent()) {
             path.push(current);
         }
-        PoseStack pose = new PoseStack();
-        while (!path.isEmpty()) {
-            path.pop().translateAndRotateAndScale(pose);
-        }
-        return new Matrix4f(pose.last().pose());
+        return path.toArray(BedrockPart[]::new);
     }
 
     private static Matrix4f palmMatrix(BedrockGunModel model, String nodeName, Matrix4f hand,
@@ -297,8 +282,7 @@ public final class ThirdPersonAnimationTracker {
 
     private static Matrix4f palmMatrix(BedrockGunModel model, String nodeName, Matrix4f hand,
                                        TransformScale scale, boolean slim, Matrix4f gripFrame) {
-        BedrockPart node = model.getNode(nodeName);
-        if (node == null || hand == null || scale == null) {
+        if (hand == null || scale == null) {
             return null;
         }
         PoseStack pose = new PoseStack();
@@ -316,72 +300,6 @@ public final class ThirdPersonAnimationTracker {
                 : new Vector3f(slim ? -0.34375F : -0.375F, 0.625F, 0.0F);
         palm.translate(offset);
         return valid(palm) ? palm : null;
-    }
-
-    private static List<PartState> savePartStates(BedrockGunModel model) {
-        Set<BedrockPart> parts = Collections.newSetFromMap(new IdentityHashMap<>());
-        addAncestors(model, "righthand_pos", parts);
-        addAncestors(model, "lefthand_pos", parts);
-        List<PartState> states = new ArrayList<>(parts.size());
-        for (BedrockPart part : parts) {
-            states.add(new PartState(part, part.offsetX, part.offsetY, part.offsetZ,
-                    new Quaternionf(part.additionalQuaternion), part.xScale, part.yScale, part.zScale));
-        }
-        return states;
-    }
-
-    private static void addAncestors(BedrockGunModel model, String nodeName, Set<BedrockPart> parts) {
-        for (BedrockPart current = model.getNode(nodeName); current != null; current = current.getParent()) {
-            parts.add(current);
-        }
-    }
-
-    private static void clearPartAnimation(List<PartState> states) {
-        for (PartState state : states) {
-            BedrockPart part = state.part();
-            part.offsetX = 0.0F;
-            part.offsetY = 0.0F;
-            part.offsetZ = 0.0F;
-            part.additionalQuaternion.identity();
-            part.xScale = 1.0F;
-            part.yScale = 1.0F;
-            part.zScale = 1.0F;
-        }
-    }
-
-    private static void restorePartStates(List<PartState> states) {
-        for (PartState state : states) {
-            BedrockPart part = state.part();
-            part.offsetX = state.offsetX();
-            part.offsetY = state.offsetY();
-            part.offsetZ = state.offsetZ();
-            part.additionalQuaternion.set(state.rotation());
-            part.xScale = state.scaleX();
-            part.yScale = state.scaleY();
-            part.zScale = state.scaleZ();
-        }
-    }
-
-    private static ConstraintState saveConstraint(BedrockGunModel model) {
-        ConstraintObject constraint = model.getConstraintObject();
-        return constraint == null ? null : new ConstraintState(new Vector3f(constraint.rotationConstraint),
-                new Vector3f(constraint.translationConstraint));
-    }
-
-    private static void restoreConstraint(BedrockGunModel model, ConstraintState state) {
-        ConstraintObject constraint = model.getConstraintObject();
-        if (constraint != null && state != null) {
-            constraint.rotationConstraint.set(state.rotation());
-            constraint.translationConstraint.set(state.translation());
-        }
-    }
-
-    private static void clearConstraint(BedrockGunModel model) {
-        ConstraintObject constraint = model.getConstraintObject();
-        if (constraint != null) {
-            constraint.rotationConstraint.set(0.0F, 0.0F, 0.0F);
-            constraint.translationConstraint.set(0.0F, 0.0F, 0.0F);
-        }
     }
 
     private static PoseSample armSample(LivingEntity entity, HumanoidArm arm) {
@@ -643,19 +561,15 @@ public final class ThirdPersonAnimationTracker {
         return value != null && Float.isFinite(value.x) && Float.isFinite(value.y) && Float.isFinite(value.z);
     }
 
-    private record PartState(BedrockPart part, float offsetX, float offsetY, float offsetZ,
-                             Quaternionf rotation, float scaleX, float scaleY, float scaleZ) {
-    }
-
-    private record ConstraintState(Vector3f rotation, Vector3f translation) {
+    private record ModelPaths(BedrockPart[] rightHandPath, BedrockPart[] leftHandPath) {
     }
 
     private record ArmPose(Vector3f base, Vector3f tracked) {
     }
 
     private record PoseSample(ItemStack stack, InteractionHand hand, HumanoidArm heldArm,
-                              Matrix4f animatedRightPalm, Matrix4f neutralRightPalm,
-                              Matrix4f animatedLeftPalm, Matrix4f neutralLeftPalm,
+                              Matrix4f animatedRightPalm,
+                              Matrix4f animatedLeftPalm,
                               Quaternionf cameraRotation, long timestampNanos) {
     }
 

@@ -17,6 +17,8 @@ public abstract class MixinThirdPersonGunCamera {
     @Shadow @Final private Vector3f left;
     @Shadow private float xRot;
     @Shadow private float yRot;
+    @Shadow private float eyeHeight;
+    @Shadow private float eyeHeightOld;
     @Shadow private BlockGetter level;
     @Shadow private Entity entity;
     @Shadow protected abstract void setPosition(double x, double y, double z);
@@ -35,8 +37,11 @@ public abstract class MixinThirdPersonGunCamera {
             return;
         }
         Camera camera = (Camera) (Object) this;
+        net.minecraft.world.phys.Vec3 interpolatedEyePosition = this.entity.getPosition(partialTick)
+                .add(0.0D, net.minecraft.util.Mth.lerp(partialTick, this.eyeHeightOld, this.eyeHeight), 0.0D);
         net.minecraft.world.phys.Vec3 position = ThirdPersonGunCamera.getShoulderPosition(
-                camera, this.entity, this.level, partialTick, this.left, this.xRot, this.yRot, 1.0D);
+                camera, this.entity, this.level, partialTick, this.left, this.xRot, this.yRot,
+                1.0D, interpolatedEyePosition);
         this.setPosition(position.x, position.y, position.z);
     }
 

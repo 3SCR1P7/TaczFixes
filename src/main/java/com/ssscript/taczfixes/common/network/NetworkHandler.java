@@ -10,9 +10,9 @@ import java.util.Optional;
 public class NetworkHandler {
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath("taczfixes", "main"),
-            () -> "3",
-            "3"::equals,
-            "3"::equals);
+            () -> "4",
+            "4"::equals,
+            "4"::equals);
 
     private NetworkHandler() {
     }

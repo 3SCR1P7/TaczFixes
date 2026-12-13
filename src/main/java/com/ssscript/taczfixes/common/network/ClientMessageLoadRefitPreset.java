@@ -2,13 +2,19 @@ package com.ssscript.taczfixes.common.network;
 
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
+import com.ssscript.taczfixes.common.data.GunPosAlterManager;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
+import com.ssscript.taczfixes.common.util.GunColorStorage;
+import com.ssscript.taczfixes.common.util.PosAlterStorage;
+import com.ssscript.taczfixes.common.util.RefitPresetStorage;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.resource.modifier.AttachmentPropertyManager;
+import com.tacz.guns.util.SlotAdapterHelper;
 import com.tacz.guns.util.VirtualOemAttachment;
+import com.ssscript.taczfixes.common.util.VirtualAttachments;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,41 +22,36 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.network.NetworkEvent;
 
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
 public class ClientMessageLoadRefitPreset {
-    private final Map<String, ResourceLocation> preset;
+    private final ResourceLocation gunId;
+    private final RefitPresetStorage.PresetData preset;
 
-    public ClientMessageLoadRefitPreset(Map<String, ResourceLocation> preset) {
-        this.preset = preset;
+    public ClientMessageLoadRefitPreset(ResourceLocation gunId, RefitPresetStorage.PresetData preset) {
+        this.gunId = gunId;
+        this.preset = preset == null ? null : preset.copy();
     }
 
     public static void encode(ClientMessageLoadRefitPreset message, FriendlyByteBuf buf) {
-        buf.writeInt(message.preset.size());
-        for (Map.Entry<String, ResourceLocation> entry : message.preset.entrySet()) {
-            buf.writeUtf(entry.getKey());
-            buf.writeUtf(entry.getValue().toString());
-        }
+        buf.writeResourceLocation(message.gunId);
+        buf.writeUtf(RefitPresetStorage.encodeForNetwork(message.preset), 32767);
     }
 
     public static ClientMessageLoadRefitPreset decode(FriendlyByteBuf buf) {
-        int size = buf.readInt();
-        Map<String, ResourceLocation> preset = new LinkedHashMap<>();
-        for (int i = 0; i < size; i++) {
-            String key = buf.readUtf();
-            ResourceLocation attachmentId = ResourceLocation.tryParse(buf.readUtf());
-            if (attachmentId != null) {
-                preset.put(key, attachmentId);
-            }
-        }
-        return new ClientMessageLoadRefitPreset(preset);
+        ResourceLocation gunId = buf.readResourceLocation();
+        RefitPresetStorage.PresetData preset = RefitPresetStorage.decodeFromNetwork(buf.readUtf(32767));
+        return new ClientMessageLoadRefitPreset(gunId, preset);
     }
 
     public static void handle(ClientMessageLoadRefitPreset message, Supplier<NetworkEvent.Context> contextSupplier) {
         NetworkEvent.Context context = contextSupplier.get();
+        if (message.preset == null) {
+            context.setPacketHandled(true);
+            return;
+        }
         context.enqueueWork(() -> handleServer(context, message));
         context.setPacketHandled(true);
     }
@@ -63,10 +64,14 @@ public class ClientMessageLoadRefitPreset {
         if (gun == null) return;
         if (gun.hasAttachmentLock(gunStack)) return;
 
+        RefitPresetStorage.PresetData preset = message.preset;
+
         ResourceLocation gunId = gun.getGunId(gunStack);
+        if (!message.gunId.equals(gunId)) return;
         boolean virtual = com.ssscript.taczfixes.common.util.VirtualAttachments.isActive(player);
         Inventory inventory = player.getInventory();
 
+        Map<String, CustomSlotDefinition> initialCustomSlots = CustomSlotManager.getSlots(gunStack);
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
             ItemStack removed = gun.getAttachment(gunStack, type);
@@ -86,8 +91,8 @@ public class ClientMessageLoadRefitPreset {
                 player.drop(removed, false);
             }
         }
-        for (Map.Entry<String, CustomSlotDefinition> entry : CustomSlotManager.getSlots(gunStack).entrySet()) {
-            ItemStack removed = CustomSlotStorage.unload(gunStack, entry.getKey());
+        for (String slot : initialCustomSlots.keySet()) {
+            ItemStack removed = CustomSlotStorage.unload(gunStack, slot);
             if (removed.isEmpty()) continue;
             if (virtual || VirtualOemAttachment.isMarked(removed)) continue;
             if (!inventory.add(removed)) {
@@ -95,11 +100,14 @@ public class ClientMessageLoadRefitPreset {
             }
         }
 
-        for (Map.Entry<String, ResourceLocation> entry : message.preset.entrySet()) {
+        if (preset.complete) applyStandardAdapters(gunStack, preset);
+        for (Map.Entry<String, String> entry : preset.slots.entrySet()) {
             String slotKey = entry.getKey();
-            ResourceLocation attachmentId = entry.getValue();
-                CustomSlotDefinition def = CustomSlotManager.getSlot(gunStack, slotKey);
+            ResourceLocation attachmentId = ResourceLocation.tryParse(entry.getValue());
+            if (attachmentId == null) continue;
+            CustomSlotDefinition def = CustomSlotManager.getSlot(gunStack, slotKey);
             if (def != null) {
+                if (preset.complete) applyCustomAdapter(gunStack, slotKey, def, preset);
                 installCustom(player, gun, gunStack, gunId, slotKey, def, attachmentId);
                 continue;
             }
@@ -113,10 +121,119 @@ public class ClientMessageLoadRefitPreset {
             installStandard(player, gun, gunStack, type, attachmentId);
         }
 
+        if (preset.complete) applyCustomization(gunStack, gun, preset);
+
         CustomSlotManager.cascadeUnloadOrphans(player, gunStack);
         AttachmentPropertyManager.postChangeEvent(player, gunStack);
         player.inventoryMenu.broadcastChanges();
         com.tacz.guns.network.NetworkHandler.sendToClientPlayer(new com.tacz.guns.network.message.ServerMessageRefreshRefitScreen(), player);
+    }
+
+    private static void applyStandardAdapters(ItemStack gunStack, RefitPresetStorage.PresetData preset) {
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type == AttachmentType.NONE) continue;
+            ResourceLocation adapter = parseId(preset.adapters.get(type.name()));
+            if (adapter != null && SlotAdapterHelper.isSlotAdapterAvailable(gunStack, type, adapter)) {
+                SlotAdapterHelper.setSlotAdapter(gunStack, type, adapter);
+            } else {
+                SlotAdapterHelper.removeSlotAdapter(gunStack, type);
+            }
+        }
+        CustomSlotStorage.clearAdapters(gunStack);
+    }
+
+    private static void applyCustomAdapter(ItemStack gunStack, String slot, CustomSlotDefinition def,
+                                           RefitPresetStorage.PresetData preset) {
+        ResourceLocation adapter = parseId(preset.adapters.get(slot));
+        ResourceLocation attachmentId = parseId(preset.slots.get(slot));
+        ResourceLocation gunId = IGun.getIGunOrNull(gunStack).getGunId(gunStack);
+        ItemStack candidate = attachmentId == null ? ItemStack.EMPTY
+                : AttachmentItemBuilder.create().setId(attachmentId).build();
+        IAttachment attachment = IAttachment.getIAttachmentOrNull(candidate);
+        AttachmentType type = attachment == null ? slotType(def.type) : attachment.getType(candidate);
+        boolean allowsAttachment = attachment != null && CustomSlotManager.matchesSlot(def, gunId,
+                attachmentId, type);
+        boolean adapterAvailable = adapter != null && type != null
+                && SlotAdapterHelper.isSlotAdapterAvailable(gunStack, type, adapter)
+                && com.tacz.guns.api.TimelessAPI.getCommonSlotAdapterIndex(adapter)
+                .map(index -> index.allowsAttachment(attachmentId)).orElse(false);
+        if (allowsAttachment && adapterAvailable) {
+            CustomSlotStorage.setAdapter(gunStack, slot, adapter);
+        }
+    }
+
+    private static void applyCustomization(ItemStack gunStack, IGun gun, RefitPresetStorage.PresetData preset) {
+        PosAlterStorage.clear(gunStack);
+        preset.posAlter.forEach((slot, value) -> {
+            float[] range = GunPosAlterManager.getRange(gunStack, slot);
+            if (range != null) {
+                PosAlterStorage.set(gunStack, slot, Math.max(range[0], Math.min(range[1], value)));
+            }
+        });
+        applyAppearance(gunStack, preset.appearance.get(""));
+
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type == AttachmentType.NONE) continue;
+            ItemStack item = gun.getAttachment(gunStack, type);
+            if (applyAttachmentSettings(item, type.name(), preset)) {
+                gun.installAttachment(gunStack, item);
+            }
+        }
+        for (Map.Entry<String, CustomSlotDefinition> entry : CustomSlotManager.getSlots(gunStack).entrySet()) {
+            String slot = entry.getKey();
+            applyCustomAdapter(gunStack, slot, entry.getValue(), preset);
+            ItemStack item = CustomSlotStorage.get(gunStack, slot);
+            if (applyAttachmentSettings(item, slot, preset)) {
+                CustomSlotStorage.install(gunStack, slot, item);
+            }
+        }
+    }
+
+    private static ResourceLocation parseId(String value) {
+        return value == null ? null : ResourceLocation.tryParse(value);
+    }
+
+    private static AttachmentType slotType(String slot) {
+        if (slot == null) return null;
+        try {
+            AttachmentType type = AttachmentType.valueOf(slot.toUpperCase(Locale.ROOT));
+            return type == AttachmentType.NONE ? null : type;
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean applyAttachmentSettings(ItemStack item, String slot, RefitPresetStorage.PresetData preset) {
+        IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
+        if (attachment == null) return false;
+        ResourceLocation attachmentId = attachment.getAttachmentId(item);
+        if (attachmentId == null || !attachmentId.equals(parseId(preset.slots.get(slot)))) return false;
+        ResourceLocation variantId = parseId(preset.variants.get(slot));
+        boolean validVariant = variantId != null && com.tacz.guns.api.TimelessAPI.getCommonAttachmentVariantIndex(variantId)
+                .map(index -> index.appliesTo(attachmentId)).orElse(false);
+        if (validVariant) {
+            com.tacz.guns.util.VariantHelper.setVariant(item, variantId);
+        } else {
+            com.tacz.guns.util.VariantHelper.removeVariant(item);
+        }
+        int zoom = preset.zoomLevels.getOrDefault(slot, 0);
+        if (attachment.getZoomNumber(item) != zoom) attachment.setZoomNumber(item, zoom);
+        Integer laserColor = preset.laserColors.get(slot);
+        if (laserColor != null) {
+            attachment.setLaserColor(item, laserColor);
+        } else if (attachment.hasCustomLaserColor(item)) {
+            item.getOrCreateTag().remove("LaserColor");
+        }
+        applyAppearance(item, preset.appearance.get(slot));
+        return true;
+    }
+
+    private static void applyAppearance(ItemStack item, RefitPresetStorage.Appearance appearance) {
+        GunColorStorage.clear(item);
+        if (appearance != null) {
+            GunColorStorage.set(item, appearance.colorArray());
+            GunColorStorage.setCamo(item, appearance.camo);
+        }
     }
 
     private static void installStandard(ServerPlayer player, IGun gun, ItemStack gunStack,
@@ -152,7 +269,7 @@ public class ClientMessageLoadRefitPreset {
             return;
         }
         Inventory source = player.getInventory();
-        ItemStack item = findAndTake(player, source, attachmentId, gun, gunStack, null);
+        ItemStack item = findAndTake(source, attachmentId, gun, gunStack, type, null);
         if (item.isEmpty()) return;
         gun.installAttachment(gunStack, item);
     }
@@ -160,6 +277,8 @@ public class ClientMessageLoadRefitPreset {
     private static void installCustom(ServerPlayer player, IGun gun, ItemStack gunStack, ResourceLocation gunId,
                                       String slotKey, CustomSlotDefinition def, ResourceLocation attachmentId) {
         if (CustomSlotManager.matchesBlacklist(def, attachmentId)) return;
+        if (!CustomSlotManager.isBuiltinCandidate(def, attachmentId)
+                && !VirtualAttachments.allowsForSlot(gunStack, slotKey, attachmentId, def)) return;
         if (!CustomSlotManager.isDependenceMet(gunId, gunStack, def)) return;
         // 自定义槽的原厂候选件: 不消耗背包, 直接装上虚拟原厂件
         if (CustomSlotManager.isBuiltinCandidate(def, attachmentId)) {
@@ -179,33 +298,25 @@ public class ClientMessageLoadRefitPreset {
             return;
         }
         Inventory source = player.getInventory();
-        ItemStack item = findAndTake(player, source, attachmentId, gun, gunStack, def);
+        ItemStack item = findAndTake(source, attachmentId, gun, gunStack, null, def);
         if (item.isEmpty()) return;
         CustomSlotStorage.install(gunStack, slotKey, item.copy());
     }
 
-    private static ItemStack findAndTake(ServerPlayer player, Inventory source, ResourceLocation attachmentId,
-                                         IGun gun, ItemStack gunStack, CustomSlotDefinition def) {
+    private static ItemStack findAndTake(Inventory source, ResourceLocation attachmentId,
+                                         IGun gun, ItemStack gunStack, AttachmentType type, CustomSlotDefinition def) {
         for (int i = 0; i < source.getContainerSize(); i++) {
             ItemStack stack = source.getItem(i);
             IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
             if (attachment == null) continue;
             if (!attachmentId.equals(attachment.getAttachmentId(stack))) continue;
-            if (!gun.allowAttachment(gunStack, stack)
-                    && !CustomSlotManager.matchesWhitelist(def, attachmentId)) continue;
+            if (def == null && (attachment.getType(stack) != type || !gun.allowAttachment(gunStack, stack))) continue;
             if (def != null) {
                 boolean match = CustomSlotManager.matchesSlot(def, gun.getGunId(gunStack),
                         attachmentId, attachment.getType(stack));
                 if (!match) continue;
             }
-            if (source == player.getInventory()) {
-                // 先取副本装到枪上; 若未实际安装(allowAttachment 已通过, 预期成功)再清空原格,
-                // 避免配件在安装失败时被清空丢失(如槽位依赖/空间不足)
-                ItemStack copy = stack.copy();
-                source.setItem(i, ItemStack.EMPTY);
-                return copy;
-            }
-            return stack;
+            return stack.split(1);
         }
         return ItemStack.EMPTY;
     }

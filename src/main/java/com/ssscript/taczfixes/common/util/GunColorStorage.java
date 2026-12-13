@@ -81,6 +81,13 @@ public final class GunColorStorage {
         notifyCamoChanged();
     }
 
+    public static void clear(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getTag() == null) return;
+        boolean hadCamo = !getCamo(stack).isEmpty();
+        stack.getTag().remove(TAG_KEY);
+        if (hadCamo) notifyCamoChanged();
+    }
+
     private static CompoundTag colorTag(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;
         CompoundTag tag = stack.getTag();

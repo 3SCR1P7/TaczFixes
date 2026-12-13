@@ -25,4 +25,9 @@ public class PosAlterStorage {
         alters.putFloat(slotKey, value);
         tag.put(TAG_KEY, alters);
     }
+
+    public static void clear(ItemStack gun) {
+        if (gun == null || gun.isEmpty() || gun.getTag() == null) return;
+        gun.getTag().remove(TAG_KEY);
+    }
 }
