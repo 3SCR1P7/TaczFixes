@@ -585,7 +585,7 @@ public final class PbrRenderer {
 
     private static com.mojang.blaze3d.platform.NativeImage cloudImage;
 
-    /** 原版云层: 云格 = 12 格, 纹理 256x256 每个像素对应一个云格, 云层随游戏时间向 +X 漂移。 */
+    /** 按原版云层坐标采样太阳射线穿过云顶的位置。 */
     private static float cloudOcclusion(net.minecraft.client.multiplayer.ClientLevel level, Vec3 origin, CelestialLight light, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options == null || mc.options.getCloudsType() == net.minecraft.client.CloudStatus.OFF) {
@@ -602,16 +602,20 @@ public final class PbrRenderer {
         if (t <= 0.0D) {
             return 1f;
         }
-        double drift = (level.getGameTime() + partialTick) * 0.03D;
+        // Vanilla clouds use LevelRenderer's tick counter, not the world's game time.
+        double drift = (float) (mc.levelRenderer.getTicks() + partialTick) * 0.03F;
         double sunX = origin.x + light.x() * t;
         double sunZ = origin.z;
         com.mojang.blaze3d.platform.NativeImage image = cloudImage;
         if (image == null) {
             return 1f;
         }
-        int size = Math.max(1, image.getWidth());
-        int u = (int) Math.floorMod((long) Math.floor((sunX + drift) / 12.0D), size);
-        int v = (int) Math.floorMod((long) Math.floor((sunZ + 4.0D) / 12.0D), Math.max(1, image.getHeight()));
+        int width = Math.max(1, image.getWidth());
+        int height = Math.max(1, image.getHeight());
+        // LevelRenderer maps each 256 texture units across 256 cloud cells. Scale
+        // for resource packs that replace clouds.png with a different resolution.
+        int u = (int) Math.floorMod((long) Math.floor((sunX + drift) / 12.0D * width / 256.0D), width);
+        int v = (int) Math.floorMod((long) Math.floor((sunZ / 12.0D + 0.33D) * height / 256.0D), height);
         int pixel = image.getPixelRGBA(u, v);
         int alpha = (pixel >>> 24) & 255;
         return 1f - 0.85f * (alpha / 255f);
