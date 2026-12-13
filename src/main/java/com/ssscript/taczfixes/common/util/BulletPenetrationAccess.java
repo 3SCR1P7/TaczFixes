@@ -1,6 +1,14 @@
 package com.ssscript.taczfixes.common.util;
 
 public interface BulletPenetrationAccess {
+    BlockPenetrationLogic.PenetrationState taczfixes$getPenetrationState();
+
+    void taczfixes$setPenetrationState(BlockPenetrationLogic.PenetrationState state);
+
+    BlockPenetrationLogic.ImpactStamp taczfixes$getBlockImpact();
+
+    void taczfixes$setBlockImpact(BlockPenetrationLogic.ImpactStamp impact);
+
     void taczfixes$setPenetrationDamageMultiplier(float multiplier);
 
     double taczfixes$getPenetrationAbilityMultiplier();

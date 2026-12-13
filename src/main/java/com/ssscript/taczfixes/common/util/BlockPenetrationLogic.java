@@ -24,17 +24,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 public final class BlockPenetrationLogic {
     private static final double PASS_EPSILON = 0.006D;
     private static final double RAY_EPSILON = 1.0E-7D;
-    private static final Map<Integer, ImpactStamp> RECENT_IMPACTS = new HashMap<>();
-    private static final Map<UUID, PenetrationState> PENETRATION_STATES = new HashMap<>();
 
     private BlockPenetrationLogic() {
     }
@@ -50,24 +44,20 @@ public final class BlockPenetrationLogic {
 
         long tick = level.getGameTime();
         long blockPosition = hit.getBlockPos().asLong();
-        PenetrationState penetrationState = PENETRATION_STATES.get(bullet.getUUID());
-        if (penetrationState != null && tick - penetrationState.lastImpactTick > 200L) {
-            PENETRATION_STATES.remove(bullet.getUUID());
-        }
-        ImpactStamp previous = RECENT_IMPACTS.get(bullet.getId());
+        ImpactStamp previous = bulletAccess.taczfixes$getBlockImpact();
         if (previous != null && previous.tick == tick && previous.position == blockPosition) {
             bulletAccess.taczfixes$setBlockPenetrationOutcome(true, previous.outcome.passThrough());
             return previous.outcome;
         }
 
-        HitOutcome outcome = tryPenetrate(bullet, hit, state, level, tick);
+        HitOutcome outcome = tryPenetrate(bullet, hit, state, level);
         bulletAccess.taczfixes$setBlockPenetrationOutcome(true, outcome.passThrough());
-        rememberImpact(bullet.getId(), tick, blockPosition, outcome);
+        bulletAccess.taczfixes$setBlockImpact(new ImpactStamp(tick, blockPosition, outcome));
         return outcome;
     }
 
     private static HitOutcome tryPenetrate(EntityKineticBullet bullet, BlockHitResult hit, BlockState state,
-                                           ServerLevel level, long tick) {
+                                           ServerLevel level) {
         BlockPos pos = hit.getBlockPos().immutable();
         if (GlassBlockUtil.isGlass(state)
                 && (!Config.BULLET_PIERCE_GLASS.get() || !AmmoConfig.DESTROY_GLASS.get())) {
@@ -92,7 +82,7 @@ public final class BlockPenetrationLogic {
         }
 
         double hardness = state.getDestroySpeed(level, pos);
-        PenetrationState previousState = PENETRATION_STATES.get(bullet.getUUID());
+        PenetrationState previousState = ((BulletPenetrationAccess) bullet).taczfixes$getPenetrationState();
         double totalBudget;
         double spentBudget;
         if (previousState == null) {
@@ -132,8 +122,8 @@ public final class BlockPenetrationLogic {
                 && GlassBlockUtil.isGlass(state)) {
             level.destroyBlock(pos, false, bullet.getOwner());
         }
-        rememberPenetration(bullet.getUUID(), new PenetrationState(totalBudget, updatedSpentBudget, tick,
-                joinedNextBlock ? exit.point : null), tick);
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(new PenetrationState(totalBudget, updatedSpentBudget,
+                joinedNextBlock ? exit.point : null));
         Vec3 nextPosition = exit.point.add(direction.scale(PASS_EPSILON)).subtract(movement);
         bullet.setPos(nextPosition.x, nextPosition.y, nextPosition.z);
         return new HitOutcome(true);
@@ -148,8 +138,7 @@ public final class BlockPenetrationLogic {
             return EntityHitPreparation.NONE;
         }
 
-        long tick = level.getGameTime();
-        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition, tick);
+        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition);
         double remainingBudget = Math.max(0.0D, state.totalBudget - state.spentBudget);
         float damageMultiplier = (float) calculateDamageMultiplier(state.totalBudget, state.spentBudget,
                 ((BulletPenetrationAccess) bullet).taczfixes$getPierceDamageReduction());
@@ -162,23 +151,22 @@ public final class BlockPenetrationLogic {
                 ? Math.min(state.totalBudget, state.spentBudget + cost)
                 : state.totalBudget;
         return new EntityHitPreparation(true, damageMultiplier, state.totalBudget, updatedSpentBudget,
-                tick, canContinue);
+                canContinue);
     }
 
     public static void completeEntityHit(EntityKineticBullet bullet, EntityHitPreparation preparation) {
         if (preparation == null || !preparation.active()) {
             return;
         }
-        rememberPenetration(bullet.getUUID(), new PenetrationState(preparation.totalBudget(),
-                preparation.updatedSpentBudget(), preparation.tick(), null), preparation.tick());
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(new PenetrationState(preparation.totalBudget(),
+                preparation.updatedSpentBudget(), null));
     }
 
     public static double getRemainingPenetrationBudget(EntityKineticBullet bullet, Vec3 hitPosition) {
         if (bullet == null || hitPosition == null || bullet.level().isClientSide) {
             return 0.0D;
         }
-        long tick = bullet.level().getGameTime();
-        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition, tick);
+        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition);
         return Math.max(0.0D, state.totalBudget - state.spentBudget);
     }
 
@@ -186,8 +174,7 @@ public final class BlockPenetrationLogic {
         if (bullet == null || hitPosition == null || bullet.level().isClientSide) {
             return 0.0D;
         }
-        long tick = bullet.level().getGameTime();
-        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition, tick);
+        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition);
         if (!Double.isFinite(state.totalBudget) || state.totalBudget <= 0.0D) {
             return 0.0D;
         }
@@ -199,14 +186,13 @@ public final class BlockPenetrationLogic {
                 || !Double.isFinite(cost) || cost < 0.0D) {
             return false;
         }
-        long tick = bullet.level().getGameTime();
-        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition, tick);
+        PenetrationState state = getCurrentOrInitialState(bullet, hitPosition);
         double remainingBudget = Math.max(0.0D, state.totalBudget - state.spentBudget);
         if (!Double.isFinite(state.totalBudget) || cost > remainingBudget + RAY_EPSILON) {
             return false;
         }
         double spentBudget = Math.min(state.totalBudget, state.spentBudget + cost);
-        rememberPenetration(bullet.getUUID(), new PenetrationState(state.totalBudget, spentBudget, tick, null), tick);
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(new PenetrationState(state.totalBudget, spentBudget, null));
         return true;
     }
 
@@ -218,17 +204,16 @@ public final class BlockPenetrationLogic {
         return Math.sqrt(safeHardness) + 0.1D * safeHardness + 1.0D;
     }
 
-    private static PenetrationState getCurrentOrInitialState(EntityKineticBullet bullet, Vec3 hitPosition, long tick) {
-        PenetrationState current = PENETRATION_STATES.get(bullet.getUUID());
-        if (current != null && tick - current.lastImpactTick <= 200L) {
+    private static PenetrationState getCurrentOrInitialState(EntityKineticBullet bullet, Vec3 hitPosition) {
+        PenetrationState current = ((BulletPenetrationAccess) bullet).taczfixes$getPenetrationState();
+        if (current != null) {
             return current;
         }
-        PENETRATION_STATES.remove(bullet.getUUID());
         MixinEntityKineticBulletAccessor access = (MixinEntityKineticBulletAccessor) bullet;
         Float armorIgnore = access.taczfixes$modifyProperty("armor_ignore", Float.class, 0.0F);
         double armorIgnoreValue = armorIgnore == null ? 0.0D : armorIgnore;
         double totalBudget = createTotalBudget(bullet, hitPosition, armorIgnoreValue);
-        return new PenetrationState(totalBudget, 0.0D, tick, null);
+        return new PenetrationState(totalBudget, 0.0D, null);
     }
 
     private static double createTotalBudget(EntityKineticBullet bullet, Vec3 hitPosition, double armorIgnoreValue) {
@@ -363,18 +348,6 @@ public final class BlockPenetrationLogic {
         return false;
     }
 
-    private static void rememberPenetration(UUID bulletId, PenetrationState state, long tick) {
-        PENETRATION_STATES.put(bulletId, state);
-        if (PENETRATION_STATES.size() > 512) {
-            Iterator<Map.Entry<UUID, PenetrationState>> iterator = PENETRATION_STATES.entrySet().iterator();
-            while (iterator.hasNext()) {
-                if (iterator.next().getValue().lastImpactTick < tick - 200L) {
-                    iterator.remove();
-                }
-            }
-        }
-    }
-
     public static void sendHitEffect(ServerLevel level, EntityKineticBullet bullet, BlockPos pos,
                                      Vec3 position, Direction face) {
         if (bullet.getAmmoId() == null || bullet.getGunId() == null || bullet.getGunDisplayId() == null) {
@@ -389,18 +362,6 @@ public final class BlockPenetrationLogic {
             if (maxDistance <= 0 || player == bullet.getOwner()
                     || player.distanceToSqr(position) <= maxDistanceSqr) {
                 com.tacz.guns.network.NetworkHandler.sendToClientPlayer(message, player);
-            }
-        }
-    }
-
-    private static void rememberImpact(int bulletId, long tick, long position, HitOutcome outcome) {
-        RECENT_IMPACTS.put(bulletId, new ImpactStamp(tick, position, outcome));
-        if (RECENT_IMPACTS.size() > 512) {
-            Iterator<Map.Entry<Integer, ImpactStamp>> iterator = RECENT_IMPACTS.entrySet().iterator();
-            while (iterator.hasNext()) {
-                if (iterator.next().getValue().tick < tick - 2L) {
-                    iterator.remove();
-                }
             }
         }
     }
@@ -424,9 +385,9 @@ public final class BlockPenetrationLogic {
     }
 
     public record EntityHitPreparation(boolean active, float damageMultiplier, double totalBudget,
-                                       double updatedSpentBudget, long tick, boolean canContinue) {
+                                       double updatedSpentBudget, boolean canContinue) {
         public static final EntityHitPreparation NONE = new EntityHitPreparation(false, 1.0F,
-                0.0D, 0.0D, 0L, true);
+                0.0D, 0.0D, true);
     }
 
     private record Exit(Vec3 point, double distance, Direction face) {
@@ -435,10 +396,9 @@ public final class BlockPenetrationLogic {
     private record RayInterval(double entry, double exit, Direction exitFace) {
     }
 
-    private record ImpactStamp(long tick, long position, HitOutcome outcome) {
+    public record ImpactStamp(long tick, long position, HitOutcome outcome) {
     }
 
-    private record PenetrationState(double totalBudget, double spentBudget, long lastImpactTick,
-                                    Vec3 lastExitPoint) {
+    public record PenetrationState(double totalBudget, double spentBudget, Vec3 lastExitPoint) {
     }
 }

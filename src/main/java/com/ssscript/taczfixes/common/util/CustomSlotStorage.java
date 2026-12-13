@@ -85,6 +85,11 @@ public class CustomSlotStorage {
         });
     }
 
+    public static void clearAdapters(ItemStack gun) {
+        if (gun == null || gun.isEmpty()) return;
+        ItemNbt.mutate(gun, tag -> tag.remove(ADAPTER_TAG_KEY));
+    }
+
     public static ResourceLocation getAttachmentId(ItemStack gun, String slotId) {
         ItemStack item = get(gun, slotId);
         if (item.isEmpty()) return null;

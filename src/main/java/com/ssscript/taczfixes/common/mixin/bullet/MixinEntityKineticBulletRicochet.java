@@ -49,6 +49,31 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
     @Shadow(remap = false)
     private boolean explosion;
 
+    @org.spongepowered.asm.mixin.Unique
+    private BlockPenetrationLogic.PenetrationState taczfixes_penetrationState;
+    @org.spongepowered.asm.mixin.Unique
+    private BlockPenetrationLogic.ImpactStamp taczfixes_blockImpact;
+
+    @Override
+    public BlockPenetrationLogic.PenetrationState taczfixes$getPenetrationState() {
+        return taczfixes_penetrationState;
+    }
+
+    @Override
+    public void taczfixes$setPenetrationState(BlockPenetrationLogic.PenetrationState state) {
+        taczfixes_penetrationState = state;
+    }
+
+    @Override
+    public BlockPenetrationLogic.ImpactStamp taczfixes$getBlockImpact() {
+        return taczfixes_blockImpact;
+    }
+
+    @Override
+    public void taczfixes$setBlockImpact(BlockPenetrationLogic.ImpactStamp impact) {
+        taczfixes_blockImpact = impact;
+    }
+
     private boolean taczfixes_ricocheted = false;
     private double taczfixes_rx, taczfixes_ry, taczfixes_rz;
     private float taczfixes_penetrationDamageMultiplier = 1.0f;

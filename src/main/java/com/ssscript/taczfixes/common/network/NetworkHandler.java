@@ -12,7 +12,7 @@ public class NetworkHandler {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playBidirectional(SimpleChannel.Payload.TYPE, SimpleChannel.Payload.CODEC,
+        event.registrar("2").playBidirectional(SimpleChannel.Payload.TYPE, SimpleChannel.Payload.CODEC,
                 SimpleChannel::handleIncoming);
     }
 

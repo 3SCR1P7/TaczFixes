@@ -2,7 +2,6 @@ package com.ssscript.taczfixes.client.mixin.refit;
 
 import com.ssscript.taczfixes.common.util.TaczItemCompat;
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.network.ClientMessageLoadRefitPreset;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
@@ -39,7 +38,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -74,7 +72,7 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
     @Unique
     private ResourceLocation taczfixes$overlayGunId;
     @Unique
-    private Map<String, ResourceLocation> taczfixes$overlayPreset;
+    private RefitPresetStorage.PresetData taczfixes$overlayPreset;
     @Unique
     private String taczfixes$overlayPendingName;
     @Unique
@@ -121,7 +119,7 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
         if (gun == null) return;
         taczfixes$overlayGunStack = gunStack;
         taczfixes$overlayGunId = gunId;
-        taczfixes$overlayPreset = collectCurrentPreset(gunStack, gunId, gun);
+        taczfixes$overlayPreset = collectCurrentPreset(gunStack, gun);
         taczfixes$overlayPendingName = null;
         taczfixes$overlayError = null;
         taczfixes$overlayMode = OVERLAY_SAVE_NAME;
@@ -191,7 +189,7 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
             taczfixes$overlayWidgets.add(saveBtn);
         } else if (mode == OVERLAY_IMPORT) {
             EditBox box = new EditBox(this.font, cx - 120, cy - 20, 240, 18, Component.literal(""));
-            box.setMaxLength(4096);
+            box.setMaxLength(RefitPresetStorage.MAX_CODE_LENGTH);
             Button importBtn = new com.ssscript.taczfixes.client.util.TransparentButton(
                     Component.translatable("gui.taczfixes.refit_preset.import_confirm"),
                     b -> doImportPreset()).bounds(cx + 5, cy + 14, 110, 20);
@@ -295,8 +293,8 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
 
     private void doLoadPreset(String name) {
         if (taczfixes$overlayGunId == null) return;
-        Map<String, ResourceLocation> preset = RefitPresetStorage.getPreset(taczfixes$overlayGunId, name);
-        if (preset == null || preset.isEmpty()) return;
+        RefitPresetStorage.PresetData preset = RefitPresetStorage.getPreset(taczfixes$overlayGunId, name);
+        if (preset == null) return;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null) {
             ResourceLocation soundId = player.getRandom().nextBoolean()
@@ -304,15 +302,15 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
                     : ResourceLocation.tryParse("tacz:attachments/attachment_general_b");
             playRefitSound(soundId);
         }
-        NetworkHandler.CHANNEL.sendToServer(new ClientMessageLoadRefitPreset(preset));
+        NetworkHandler.CHANNEL.sendToServer(new ClientMessageLoadRefitPreset(taczfixes$overlayGunId, preset));
         showToast(Component.translatable("gui.taczfixes.refit_preset.loaded"));
         closeOverlay();
     }
 
     private void doExportPreset(String name) {
         if (taczfixes$overlayGunId == null) return;
-        Map<String, ResourceLocation> preset = RefitPresetStorage.getPreset(taczfixes$overlayGunId, name);
-        if (preset == null || preset.isEmpty()) return;
+        RefitPresetStorage.PresetData preset = RefitPresetStorage.getPreset(taczfixes$overlayGunId, name);
+        if (preset == null) return;
         String code = RefitPresetStorage.exportCode(taczfixes$overlayGunId, name, preset);
         Minecraft.getInstance().keyboardHandler.setClipboard(code);
         showToast(Component.translatable("gui.taczfixes.refit_preset.exported"));
@@ -346,29 +344,65 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
             return;
         }
         // gunId 匹配：进入保存流程（预填方案名）
-        taczfixes$overlayPreset = imported.slots();
+        taczfixes$overlayPreset = imported.preset();
         taczfixes$overlayPendingName = imported.name();
         taczfixes$overlayMode = OVERLAY_SAVE_NAME;
         taczfixes$rebuildOverlay();
     }
 
-    private static Map<String, ResourceLocation> collectCurrentPreset(ItemStack gunStack, ResourceLocation gunId, IGun gun) {
-        Map<String, ResourceLocation> preset = new LinkedHashMap<>();
+    private static RefitPresetStorage.PresetData collectCurrentPreset(ItemStack gunStack, IGun gun) {
+        RefitPresetStorage.PresetData preset = new RefitPresetStorage.PresetData();
+        preset.complete = true;
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
+            String slot = type.name();
+            ResourceLocation adapter = com.tacz.guns.util.SlotAdapterHelper.getSlotAdapter(gunStack, type);
+            if (adapter != null) preset.adapters.put(slot, adapter.toString());
             ItemStack item = TaczItemCompat.getAttachment(gun, gunStack, type);
             IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
-            if (attachment != null) {
-                preset.put(type.name(), attachment.getAttachmentId(item));
+            if (attachment != null && attachment.getAttachmentId(item) != null) {
+                preset.slots.put(slot, attachment.getAttachmentId(item).toString());
+                collectAttachmentSettings(preset, slot, item, attachment);
+                collectPosAlter(preset, gunStack, slot.toLowerCase(Locale.ROOT));
             }
         }
-        for (Map.Entry<String, CustomSlotDefinition> entry : CustomSlotManager.getSlots(gunStack).entrySet()) {
-            ResourceLocation attachmentId = CustomSlotStorage.getAttachmentId(gunStack, entry.getKey());
-            if (attachmentId != null) {
-                preset.put(entry.getKey(), attachmentId);
-            }
+        for (String slot : CustomSlotManager.getSlots(gunStack).keySet()) {
+            ResourceLocation adapter = CustomSlotStorage.getAdapter(gunStack, slot);
+            if (adapter != null) preset.adapters.put(slot, adapter.toString());
+            ItemStack item = CustomSlotStorage.get(gunStack, slot);
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
+            if (attachment == null) continue;
+            ResourceLocation attachmentId = attachment.getAttachmentId(item);
+            if (attachmentId == null) continue;
+            preset.slots.put(slot, attachmentId.toString());
+            collectAttachmentSettings(preset, slot, item, attachment);
+            collectPosAlter(preset, gunStack, slot);
         }
+        collectAppearance(preset, "", gunStack);
         return preset;
+    }
+
+    private static void collectAttachmentSettings(RefitPresetStorage.PresetData preset, String slot,
+                                                  ItemStack item, IAttachment attachment) {
+        ResourceLocation variant = com.tacz.guns.util.VariantHelper.getVariant(item);
+        if (variant != null) preset.variants.put(slot, variant.toString());
+        int zoom = attachment.getZoomNumber(item);
+        if (zoom > 0) preset.zoomLevels.put(slot, zoom);
+        if (attachment.hasCustomLaserColor(item)) preset.laserColors.put(slot, attachment.getLaserColor(item) & 0xFFFFFF);
+        collectAppearance(preset, slot, item);
+    }
+
+    private static void collectAppearance(RefitPresetStorage.PresetData preset, String slot, ItemStack item) {
+        int[] colors = com.ssscript.taczfixes.common.util.GunColorStorage.get(item);
+        String camo = com.ssscript.taczfixes.common.util.GunColorStorage.getCamo(item);
+        if (colors.length > 0 || !camo.isEmpty()) {
+            preset.appearance.put(slot, new RefitPresetStorage.Appearance(colors, camo));
+        }
+    }
+
+    private static void collectPosAlter(RefitPresetStorage.PresetData preset, ItemStack gun, String slot) {
+        float value = com.ssscript.taczfixes.common.util.PosAlterStorage.get(gun, slot);
+        if (value != 0.0F) preset.posAlter.put(slot, value);
     }
 
     // ==================== 搜索框 ====================

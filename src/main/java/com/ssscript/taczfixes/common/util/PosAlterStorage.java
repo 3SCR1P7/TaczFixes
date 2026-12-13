@@ -20,9 +20,15 @@ public class PosAlterStorage {
 
     public static void set(ItemStack gun, String slotKey, float value) {
         if (gun == null || gun.isEmpty()) return;
-        CompoundTag tag = ItemNbt.getOrCreate(gun);
-        CompoundTag alters = tag.contains(TAG_KEY, 10) ? tag.getCompound(TAG_KEY) : new CompoundTag();
-        alters.putFloat(slotKey, value);
-        tag.put(TAG_KEY, alters);
+        ItemNbt.mutate(gun, tag -> {
+            CompoundTag alters = tag.getCompound(TAG_KEY);
+            alters.putFloat(slotKey, value);
+            tag.put(TAG_KEY, alters);
+        });
+    }
+
+    public static void clear(ItemStack gun) {
+        if (gun == null || gun.isEmpty()) return;
+        ItemNbt.mutate(gun, tag -> tag.remove(TAG_KEY));
     }
 }

@@ -101,13 +101,19 @@ public final class ThirdPersonGunCamera {
 
         float previousXRot = player.xRotO;
         float previousYRot = player.yRotO;
+        float previousHeadYaw = player.yHeadRot;
+        float previousBodyYaw = player.yBodyRot;
         player.lookAt(EntityAnchorArgument.Anchor.EYES, target);
         float pitch = player.getXRot();
         float yaw = player.getYRot();
         player.xRotO = previousXRot;
         player.yRotO = previousYRot;
-        player.yHeadRot = yaw;
-        player.yBodyRot = yaw;
+        // Keep network/aim rotation immediate while letting the rendered model
+        // follow the crosshair over a few ticks instead of snapping its torso.
+        player.yHeadRotO = previousHeadYaw;
+        player.yBodyRotO = previousBodyYaw;
+        player.yHeadRot = smoothShoulderYaw(previousHeadYaw, yaw, 0.65F, 30.0F);
+        player.yBodyRot = smoothShoulderYaw(previousBodyYaw, yaw, 0.65F, 20.0F);
         lastPlayerAimXRot = pitch;
         lastPlayerAimYRot = yaw;
         playerAimRotationApplied = true;
@@ -175,6 +181,11 @@ public final class ThirdPersonGunCamera {
         float horizontalScale = Mth.cos(pitchRadians);
         return new Vec3(-Mth.sin(yawRadians) * horizontalScale,
                 -Mth.sin(pitchRadians), Mth.cos(yawRadians) * horizontalScale);
+    }
+
+    private static float smoothShoulderYaw(float current, float target, float responsiveness, float maxStep) {
+        float difference = Mth.wrapDegrees(target - current);
+        return current + Mth.clamp(difference * responsiveness, -maxStep, maxStep);
     }
 
     private static boolean canUseShoulderCamera(LocalPlayer player) {
@@ -252,18 +263,20 @@ public final class ThirdPersonGunCamera {
 
     public static Vec3 getShoulderPosition(Camera camera, Entity cameraEntity, BlockGetter level,
                                            float partialTick, Vector3f cameraLeft,
-                                           float cameraXRot, float cameraYRot, double offsetScale) {
-        Vec3 eyePosition = cameraEntity.getEyePosition(partialTick);
+                                           float cameraXRot, float cameraYRot, double offsetScale,
+                                           Vec3 interpolatedEyePosition) {
         Vec3 horizontalLeft = new Vec3(-cameraLeft.x(), 0.0D, -cameraLeft.z());
         if (horizontalLeft.lengthSqr() < 1.0E-6D) {
             return camera.getPosition();
         }
 
+        // Camera.setup interpolates its eye height as the player changes pose.
+        // Use that same anchor while rebuilding the orbit for the shoulder yaw.
         Vec3 forward = directionFromRotation(cameraXRot, cameraYRot);
-        double cameraDistance = eyePosition.distanceTo(camera.getPosition());
-        Vec3 target = eyePosition.subtract(forward.scale(cameraDistance))
+        double cameraDistance = interpolatedEyePosition.distanceTo(camera.getPosition());
+        Vec3 target = interpolatedEyePosition.subtract(forward.scale(cameraDistance))
                 .add(horizontalLeft.normalize().scale(SHOULDER_OFFSET * offsetScale));
-        Vec3 targetOffset = target.subtract(eyePosition);
+        Vec3 targetOffset = target.subtract(interpolatedEyePosition);
         double allowedDistance = targetOffset.length();
         double clippedDistance = allowedDistance;
 
@@ -274,18 +287,19 @@ public final class ThirdPersonGunCamera {
                     Mth.clamp(cameraEntity.getBbWidth() / 2.0D / Mth.sqrt(2.0F), 0.0D, 0.15D)),
                     cameraXRot, cameraYRot);
             Vec3 toOffset = rotateCameraOffset(direction.scale(0.15D), cameraXRot, cameraYRot);
-            Vec3 from = eyePosition.add(fromOffset);
+            Vec3 from = interpolatedEyePosition.add(fromOffset);
             Vec3 to = target.add(toOffset);
             HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, cameraEntity));
             if (hit.getType() != HitResult.Type.MISS) {
-                double distance = Math.max(0.0D, hit.getLocation().distanceTo(eyePosition) - CAMERA_CLEARANCE);
+                double distance = Math.max(0.0D,
+                        hit.getLocation().distanceTo(interpolatedEyePosition) - CAMERA_CLEARANCE);
                 clippedDistance = Math.min(clippedDistance, distance);
             }
         }
 
         return clippedDistance < allowedDistance
-                ? eyePosition.add(targetOffset.normalize().scale(clippedDistance))
+                ? interpolatedEyePosition.add(targetOffset.normalize().scale(clippedDistance))
                 : target;
     }
 

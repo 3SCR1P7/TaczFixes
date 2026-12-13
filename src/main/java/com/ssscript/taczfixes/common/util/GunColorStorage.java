@@ -43,14 +43,11 @@ public final class GunColorStorage {
         if (gun == null || gun.isEmpty()) return;
         int[] safe = targets == null ? new int[0]
                 : Arrays.copyOf(targets, Math.min(targets.length, MAX_CLUSTERS));
-        CompoundTag tag = ItemNbt.getOrCreate(gun);
-        CompoundTag color = new CompoundTag();
-        CompoundTag existing = colorTag(gun);
-        if (existing != null) {
-            color = existing.copy();
-        }
-        color.putIntArray(TARGETS_KEY, safe);
-        tag.put(TAG_KEY, color);
+        ItemNbt.mutate(gun, tag -> {
+            CompoundTag color = tag.getCompound(TAG_KEY);
+            color.putIntArray(TARGETS_KEY, safe);
+            tag.put(TAG_KEY, color);
+        });
     }
 
     /** 当前应用的动态迷彩 id, 空串表示无迷彩。 */
@@ -68,20 +65,30 @@ public final class GunColorStorage {
         if (safe.length() > MAX_CAMO_LENGTH) {
             safe = safe.substring(0, MAX_CAMO_LENGTH);
         }
-        CompoundTag tag = ItemNbt.getOrCreate(stack);
-        CompoundTag existing = colorTag(stack);
-        CompoundTag color = existing != null ? existing.copy() : new CompoundTag();
-        if (safe.isEmpty()) {
-            color.remove(CAMO_KEY);
-        } else {
-            color.putString(CAMO_KEY, safe);
-        }
-        if (color.isEmpty()) {
-            tag.remove(TAG_KEY);
-        } else {
-            tag.put(TAG_KEY, color);
-        }
+        String camo = safe;
+        ItemNbt.mutate(stack, tag -> {
+            CompoundTag color = tag.getCompound(TAG_KEY);
+            if (camo.isEmpty()) {
+                color.remove(CAMO_KEY);
+            } else {
+                color.putString(CAMO_KEY, camo);
+            }
+            if (color.isEmpty()) {
+                tag.remove(TAG_KEY);
+            } else {
+                tag.put(TAG_KEY, color);
+            }
+        });
         notifyCamoChanged();
+    }
+
+    public static void clear(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        CompoundTag tag = ItemNbt.get(stack);
+        if (tag == null || !tag.contains(TAG_KEY, 10)) return;
+        boolean hadCamo = !getCamo(stack).isEmpty();
+        ItemNbt.mutate(stack, root -> root.remove(TAG_KEY));
+        if (hadCamo) notifyCamoChanged();
     }
 
     private static CompoundTag colorTag(ItemStack stack) {
