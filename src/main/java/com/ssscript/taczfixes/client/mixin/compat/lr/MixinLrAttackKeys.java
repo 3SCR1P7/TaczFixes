@@ -29,7 +29,7 @@ public class MixinLrAttackKeys {
     }
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void taczfixes$blockTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event, CallbackInfo ci) {
+    private static void taczfixes$blockTick(CallbackInfo ci) {
         taczfixes$block(ci, true);
     }
 
