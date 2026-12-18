@@ -34,4 +34,13 @@ public interface MixinEntityKineticBulletAccessor {
 
     @Accessor(value = "igniteEntity", remap = false)
     boolean taczfixes$isIncendiary();
+
+    @Accessor(value = "gravity", remap = false)
+    float taczfixes$getGravity();
+
+    @Accessor(value = "friction", remap = false)
+    float taczfixes$getFriction();
+
+    @Accessor(value = "life", remap = false)
+    int taczfixes$getLife();
 }

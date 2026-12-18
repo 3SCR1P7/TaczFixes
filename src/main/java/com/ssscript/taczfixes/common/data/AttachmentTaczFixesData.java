@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.common.data;
 
+import com.google.gson.JsonElement;
 import com.tacz.guns.resource.pojo.data.attachment.Modifier;
 
 import java.util.List;
@@ -19,6 +20,9 @@ public class AttachmentTaczFixesData {
     public Modifier friction;
     public Modifier gravity;
     public Modifier bullet_life;
+    public JsonElement zeroing_distances;
+    public JsonElement zeroing_switch_sound;
+    public transient ZeroingSettings zeroing = ZeroingSettings.EMPTY;
     public Modifier manual_action_time;
     public Modifier reload_time;
     public Modifier sprint_time;

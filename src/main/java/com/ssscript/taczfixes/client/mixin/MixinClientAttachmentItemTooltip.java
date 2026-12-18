@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.client.util.ClientZeroingData;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesData;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -10,6 +11,7 @@ import com.tacz.guns.resource.modifier.AttachmentPropertyManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -65,17 +67,34 @@ public class MixinClientAttachmentItemTooltip {
         }
     }
 
+    private boolean hasZeroingLine() {
+        for (Component component : components) {
+            for (Component sibling : component.getSiblings()) {
+                if (sibling.getContents() instanceof TranslatableContents translated
+                        && "taczfixes.tooltip.zeroing".equals(translated.getKey())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
-     * 扩容弹匣 4 级及以上: 原版只显示 1-3 级, 这里以金色补上"弹药容量 N"一行。
-     * 注入在原版等级文本之后、修饰符列表之前, 保证和 1-3 级同位置。
+     * 在 TaCZ 特殊提示之后、普通配件属性之前补充额外提示。
      */
     @Inject(method = "lambda$addText$6", at = @At(value = "INVOKE", target = "Ljava/util/Map;forEach(Ljava/util/function/BiConsumer;)V"), remap = false)
-    private void taczfixes$appendExtendedMagLevelLine(AttachmentType type, ClientAttachmentIndex index, CallbackInfo ci) {
-        if (type != AttachmentType.EXTENDED_MAG) return;
-        int level = index.getData().getExtendedMagLevel();
-        if (level < 4) return;
-        components.add(Component.translatable("taczfixes.tooltip.extended_mag_level", roman(level))
-                .withStyle(ChatFormatting.GOLD));
+    private void taczfixes$appendLinesBeforeModifiers(AttachmentType type, ClientAttachmentIndex index, CallbackInfo ci) {
+        if (type == AttachmentType.EXTENDED_MAG) {
+            int level = index.getData().getExtendedMagLevel();
+            if (level >= 4) {
+                components.add(Component.translatable("taczfixes.tooltip.extended_mag_level", roman(level))
+                        .withStyle(ChatFormatting.GOLD));
+            }
+        }
+        if (ClientZeroingData.settings(attachmentId).enabled() && !hasZeroingLine()) {
+            components.add(Component.literal("+ ").withStyle(ChatFormatting.AQUA)
+                    .append(Component.translatable("taczfixes.tooltip.zeroing").withStyle(ChatFormatting.AQUA)));
+        }
     }
 
     private static String roman(int value) {

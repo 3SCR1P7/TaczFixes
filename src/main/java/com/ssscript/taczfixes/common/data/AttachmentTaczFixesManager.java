@@ -52,6 +52,7 @@ public class AttachmentTaczFixesManager {
         return dataId == null ? null : DATA.get(dataId);
     }
 
+    /** 返回瞄具 data 声明的归零距离，过滤非有限值和非正值。 */
     public static double applyLimbFactor(ItemStack gunItem, double baseLimbFactor) {
         List<Modifier> modifiers = collectValues(gunItem, data -> data.limb_factor);
         if (modifiers.isEmpty()) {

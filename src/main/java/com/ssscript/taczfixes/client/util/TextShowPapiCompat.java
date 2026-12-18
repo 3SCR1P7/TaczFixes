@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.util.TextShowStorage;
 import com.tacz.guns.client.model.papi.PapiManager;
 import net.neoforged.api.distmarker.Dist;
@@ -24,5 +25,12 @@ public final class TextShowPapiCompat {
             PapiManager.addPapi(name, stack -> TextShowStorage.get(stack, name));
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 注册枪包可选的归零文本占位符。枪包需自行在瞄具模型中添加 text_show 节点。 */
+    public static void registerZeroing() {
+        final String name = "taczfixes:zeroing";
+        if (!REGISTERED.add(name)) return;
+        PapiManager.addPapi(name, stack -> ClientZeroingData.displayText(stack, ScopeSwitchState.getActiveSlot(stack)));
     }
 }

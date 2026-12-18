@@ -19,9 +19,11 @@ import com.ssscript.taczfixes.client.handler.ScopeStencilHandler;
 import com.ssscript.taczfixes.client.handler.ScopeSwitchHandler;
 import com.ssscript.taczfixes.client.handler.StaminaClientHandler;
 import com.ssscript.taczfixes.client.handler.SteplessZoomHandler;
+import com.ssscript.taczfixes.client.handler.ZeroingHandler;
 import com.ssscript.taczfixes.client.render.LightManager;
 import com.ssscript.taczfixes.client.screen.ConfigScreen;
 import com.ssscript.taczfixes.client.util.ClientDisplayDataReloadListener;
+import com.ssscript.taczfixes.client.util.TextShowPapiCompat;
 import com.ssscript.taczfixes.common.data.AdapterNativeDataReloadListener;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -70,6 +72,8 @@ public final class ClientModEvents {
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(ScopeSwitchHandler.SWITCH_SCOPE_KEY);
+        event.register(ZeroingHandler.CYCLE_ZEROING_KEY);
+        event.register(ZeroingHandler.AUTO_ZEROING_KEY);
         event.register(ConfigKeyHandler.OPEN_CONFIG_KEY);
         event.register(EditDataKeyHandler.EDIT_DATA_KEY);
         event.register(HoldBreathKeyHandler.HOLD_BREATH_KEY);
@@ -83,6 +87,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationCameraHandler());
             NeoForge.EVENT_BUS.register(new SteplessZoomHandler());
             NeoForge.EVENT_BUS.register(new ScopeSwitchHandler());
+            NeoForge.EVENT_BUS.register(new ZeroingHandler());
             NeoForge.EVENT_BUS.register(new ConfigKeyHandler());
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.SmartScopeHandler());
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.FreezeInputHandler());
@@ -103,6 +108,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(new GunPackMenuButtonHandler());
             NeoForge.EVENT_BUS.register(com.ssscript.taczfixes.client.hud.CustomHudController.instance());
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationClientEvents());
+            TextShowPapiCompat.registerZeroing();
             // 启动后后台检查已安装枪包更新; 有更新时在枪包管理界面显示红点
             com.ssscript.taczfixes.client.util.curseforge.GunPackUpdateChecker.checkOnStartupAsync();
         });

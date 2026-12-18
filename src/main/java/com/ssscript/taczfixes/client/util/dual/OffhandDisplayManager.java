@@ -22,7 +22,6 @@ import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import com.tacz.guns.resource.pojo.data.gun.BulletData;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.ssscript.taczfixes.TaczFixesMod;
-import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.ssscript.taczfixes.client.mixin.MixinGunDisplayInstanceAccessor;
@@ -249,7 +248,6 @@ public final class OffhandDisplayManager {
             updateAnimation(stack, partialTick, false);
             Minecraft minecraft = Minecraft.getInstance();
             if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)) {
-                GripHandLocator.applyToLeftHand(model, stack);
                 ThirdPersonAnimationTracker.capture(minecraft.player, InteractionHand.OFF_HAND, stack, model, currentDisplay);
             }
         } finally {

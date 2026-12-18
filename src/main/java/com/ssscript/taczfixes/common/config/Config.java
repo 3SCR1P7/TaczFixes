@@ -183,6 +183,7 @@ public class Config {
     public static final ModConfigSpec.BooleanValue DISABLE_HITBOXES;
     public static final ModConfigSpec.BooleanValue DISABLE_THIRD_PERSON;
     public static final ModConfigSpec.BooleanValue THIRD_PERSON_ANIMATION_TRACKING;
+    public static final ModConfigSpec.IntValue THIRD_PERSON_ANIMATION_TRACKING_DISTANCE;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> AMMO_EMC_BLACKLIST;
     public static final ModConfigSpec.IntValue GUN_PACK_BUTTON_OFFSET_X;
     public static final ModConfigSpec.IntValue GUN_PACK_BUTTON_OFFSET_Y;
@@ -323,7 +324,6 @@ public class Config {
     public static final ModConfigSpec.BooleanValue STEPLESS_ZOOM_GLOBAL_ENABLED;
     public static final ModConfigSpec.DoubleValue STEPLESS_ZOOM_GLOBAL_SPEED;
     public static final ModConfigSpec.BooleanValue AIM_BLUR_ENABLED;
-    public static final ModConfigSpec.DoubleValue AIM_BLUR_RANGE;
     public static final ModConfigSpec.DoubleValue AIM_BLUR_STRENGTH;
     public static final ModConfigSpec.DoubleValue AIM_BLUR_FOCUS_TRANSITION;
     public static final ModConfigSpec.BooleanValue SUPPRESSION_ENABLED;
@@ -1029,9 +1029,12 @@ public class Config {
         THIRD_PERSON_ANIMATION_TRACKING = BUILDER
                 .comment("是否在第三人称中追踪枪械第一人称动画并应用到手臂和头部。默认值：true")
                 .define("third_person_animation_tracking", true);
+        THIRD_PERSON_ANIMATION_TRACKING_DISTANCE = BUILDER
+                .comment("第三人称手持枪械启用动画追踪和高模渲染的最大距离（格）。设为 0 时始终优先使用低模。默认值：16")
+                .defineInRange("third_person_animation_tracking_distance", 16, 0, Integer.MAX_VALUE);
         GUN_TRANSLUCENT_RENDER = BUILDER
-                .comment("是否允许枪械半透明渲染。默认值：false")
-                .define("gun_translucent_render", false);
+                .comment("是否允许枪械半透明渲染。默认值：true")
+                .define("gun_translucent_render", true);
         AMMO_EMC_BLACKLIST = BUILDER
                 .comment("不计入枪械弹匣 EMC 的弹药 ID 列表。默认值：[\"ts:battery_us\"]")
                 .defineListAllowEmpty("ammo_emc_blacklist", List.of("ts:battery_us"),
@@ -1653,7 +1656,6 @@ public class Config {
                 .defineInRange("enchantment_glint_strength", 1.0, 0.0, 2.0);
         BUILDER.push("aim_blur");
         AIM_BLUR_ENABLED = BUILDER.comment("是否启用开镜景深。默认值：false").define("enabled", false);
-        AIM_BLUR_RANGE = BUILDER.comment("景深光圈倍率。默认值：1.0").defineInRange("range", 1.0, 0.0, 2.0);
         AIM_BLUR_STRENGTH = BUILDER.comment("景深强度（最大模糊半径）。默认值：2.0").defineInRange("strength", 2.0, 0.0, 20.0);
         AIM_BLUR_FOCUS_TRANSITION = BUILDER.comment("焦点过渡平滑时间（秒）。设为 0 可关闭平滑。默认值：0.1")
                 .defineInRange("focus_transition", 0.1, 0.0, 2.0);

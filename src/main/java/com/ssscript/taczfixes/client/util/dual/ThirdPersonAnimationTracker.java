@@ -49,7 +49,8 @@ public final class ThirdPersonAnimationTracker {
     }
 
     public static boolean drivesThirdPersonFrame(Minecraft minecraft) {
-        return isThirdPersonView(minecraft) && Config.THIRD_PERSON_ANIMATION_TRACKING.get();
+        return isThirdPersonView(minecraft) && Config.THIRD_PERSON_ANIMATION_TRACKING.get()
+                && isWithinTrackingDistance(minecraft.player);
     }
 
     public static boolean isThirdPersonView(Minecraft minecraft) {
@@ -58,14 +59,20 @@ public final class ThirdPersonAnimationTracker {
                 && !minecraft.options.getCameraType().isFirstPerson();
     }
 
-    public static boolean tracksRenderedGun(ItemStack stack, ItemDisplayContext context) {
-        Minecraft minecraft = Minecraft.getInstance();
-        LocalPlayer player = minecraft.player;
-        if (context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
-                && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
+    public static boolean isWithinTrackingDistance(LivingEntity entity) {
+        if (entity == null) {
             return false;
         }
-        if (player == null || IGun.getIGunOrNull(stack) == null || !drivesThirdPersonFrame(minecraft)) {
+        Minecraft minecraft = Minecraft.getInstance();
+        double distance = Config.THIRD_PERSON_ANIMATION_TRACKING_DISTANCE.get();
+        return distance > 0.0 && minecraft.gameRenderer.getMainCamera().getPosition()
+                .distanceToSqr(entity.getEyePosition(1.0F)) <= distance * distance;
+    }
+
+    public static boolean tracksRenderedGun(LivingEntity holder, ItemStack stack) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player == null || player != holder || !drivesThirdPersonFrame(minecraft)) {
             return false;
         }
 
@@ -100,7 +107,10 @@ public final class ThirdPersonAnimationTracker {
         if (minecraft.isPaused()) {
             return;
         }
-        POSES.clear();
+        EntityPose pose = POSES.get(player);
+        if (pose != null) {
+            pose.samples.clear();
+        }
         updateMainHand(player, partialTick);
         if (DualThirdPersonRenderer.usesAnimatedOffhand(player)) {
             OffhandDisplayManager.updateThirdPersonAnimation(player.getOffhandItem(), partialTick);
@@ -127,7 +137,6 @@ public final class ThirdPersonAnimationTracker {
         stateMachine.processContextIfExist(context -> renderer.updateContext(context, stack, player, partialTick));
         try {
             stateMachine.update();
-            GripHandLocator.applyToLeftHand(model, stack);
             capture(player, InteractionHand.MAIN_HAND, stack, model,
                     com.tacz.guns.api.TimelessAPI.getGunDisplay(stack).orElse(null));
         } finally {
@@ -154,7 +163,7 @@ public final class ThirdPersonAnimationTracker {
 
     public static Vector3f ysmHeadRotation(LivingEntity entity) {
         PoseSample sample = cameraSample(entity);
-        return sample == null || sample.cameraRotation() == null ? null
+        return sample == null || sample.cameraRotation() == null || !isWithinTrackingDistance(entity) ? null
                 : rotationAngles(cameraRotation(sample, entity)).mul(0.65F);
     }
 
@@ -237,27 +246,31 @@ public final class ThirdPersonAnimationTracker {
                         GunDisplayInstance display) {
         HumanoidArm heldArm = hand == InteractionHand.MAIN_HAND
                 ? player.getMainArm() : player.getMainArm().getOpposite();
-        ModelPaths paths = MODEL_PATHS.computeIfAbsent(model, ThirdPersonAnimationTracker::buildModelPaths);
-        Matrix4f animatedRight = handMatrix(paths.rightHandPath());
-        Matrix4f animatedLeft = handMatrix(paths.leftHandPath());
         TransformScale transformScale = display == null || display.getTransform() == null
                 ? null : display.getTransform().getScale();
-        boolean slim = player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
-        Matrix4f animatedRightPalm = palmMatrix(model, "righthand_pos", animatedRight, transformScale, slim);
-        Matrix4f animatedLeftPalm = palmMatrix(model, "lefthand_pos", animatedLeft, transformScale, slim);
+        Matrix4f animatedRightPalm = null;
+        Matrix4f animatedLeftPalm = null;
+        if (transformScale != null) {
+            ModelPaths paths = MODEL_PATHS.computeIfAbsent(model, ThirdPersonAnimationTracker::buildModelPaths);
+            InteractionHand otherHand = hand == InteractionHand.MAIN_HAND
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            boolean support = paths.leftHandPath() != null && player.getItemInHand(otherHand).isEmpty()
+                    && !DualWieldEligibility.isDualWielding(player);
+            if (support) {
+                GripHandLocator.applyToLeftHand(model, stack);
+            }
+            Matrix4f base = gunTransform(model, transformScale);
+            boolean slim = player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+            float handOffset = slim ? 0.34375F : 0.375F;
+            animatedRightPalm = palmMatrix(base, paths.rightHandPath(), -handOffset);
+            if (support) {
+                animatedLeftPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
+            }
+        }
         Quaternionf camera = new Quaternionf(model.getCameraAnimationObject().rotationQuaternion);
         PoseSample sample = new PoseSample(stack, hand, heldArm, animatedRightPalm,
                 animatedLeftPalm, finite(camera) ? camera : null, System.nanoTime());
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
-    }
-
-    private static Matrix4f handMatrix(BedrockPart[] path) {
-        if (path == null) return null;
-        PoseStack pose = new PoseStack();
-        for (BedrockPart part : path) {
-            part.translateAndRotateAndScale(pose);
-        }
-        return new Matrix4f(pose.last().pose());
     }
 
     private static ModelPaths buildModelPaths(BedrockGunModel model) {
@@ -275,26 +288,30 @@ public final class ThirdPersonAnimationTracker {
         return path.toArray(BedrockPart[]::new);
     }
 
-    private static Matrix4f palmMatrix(BedrockGunModel model, String nodeName, Matrix4f hand,
-                                       TransformScale scale, boolean slim) {
-        if (hand == null || scale == null) {
-            return null;
-        }
+    private static Matrix4f gunTransform(BedrockGunModel model, TransformScale scale) {
         PoseStack pose = new PoseStack();
         pose.translate(-0.5, -0.5, -0.5);
         GunItemTransforms.apply(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, scale, model, pose);
         DualInspectAnimationFilter.applyThirdPersonGripTether(model, pose,
                 ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
-        Matrix4f palm = new Matrix4f(pose.last().pose()).mul(hand).rotate(Axis.ZP.rotationDegrees(180.0F));
-        Vector3f offset = "lefthand_pos".equals(nodeName)
-                ? new Vector3f(slim ? 0.34375F : 0.375F, 0.625F, 0.0F)
-                : new Vector3f(slim ? -0.34375F : -0.375F, 0.625F, 0.0F);
-        palm.translate(offset);
+        return pose.last().pose();
+    }
+
+    private static Matrix4f palmMatrix(Matrix4f base, BedrockPart[] path, float xOffset) {
+        if (path == null) {
+            return null;
+        }
+        PoseStack pose = new PoseStack();
+        for (BedrockPart part : path) {
+            part.translateAndRotateAndScale(pose);
+        }
+        Matrix4f palm = new Matrix4f(base).mul(pose.last().pose())
+                .rotate(Axis.ZP.rotationDegrees(180.0F)).translate(xOffset, 0.625F, 0.0F);
         return valid(palm) ? palm : null;
     }
 
     private static PoseSample armSample(LivingEntity entity, HumanoidArm arm) {
-        if (!eligible(entity)) {
+        if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
             return null;
         }
         InteractionHand hand = arm == entity.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;

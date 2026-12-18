@@ -6,6 +6,5 @@ package com.ssscript.taczfixes.common.util;
  */
 public class AimingBlurConfig {
     public Boolean aim_blur_enabled;
-    public Float aim_blur_range;
     public Float aim_blur_strength;
 }

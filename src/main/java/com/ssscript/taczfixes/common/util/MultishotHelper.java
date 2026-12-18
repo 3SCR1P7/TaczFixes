@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.mixin.bullet.MixinEntityKineticBulletAccessor;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.entity.EntityKineticBullet;
+import com.tacz.guns.entity.shooter.ShooterDataHolder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -26,7 +27,8 @@ public class MultishotHelper {
         FIRED_THIS_SHOT.set(Boolean.FALSE);
     }
 
-    public static void spawnExtraBullets(LivingEntity shooter, ItemStack gunItem, Projectile projectile,
+    public static void spawnExtraBullets(ShooterDataHolder dataHolder, LivingEntity shooter,
+                                         ItemStack gunItem, Projectile projectile,
                                          int bulletCnt, float processedSpeed, float inaccuracy,
                                          float pitch, float yaw) {
         if (!GunEnchantmentHelper.isEnabled()) {
@@ -82,6 +84,7 @@ public class MultishotHelper {
                 if (speedFactor != 1.0f) {
                     extra.setDeltaMovement(extra.getDeltaMovement().scale(speedFactor));
                 }
+                ZeroingHelper.apply(extra, gunItem, dataHolder, pitch);
                 world.addFreshEntity(extra);
             });
         }

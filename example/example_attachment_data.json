@@ -1,5 +1,7 @@
 {
   "taczfixes": {
+    "zeroing_distances": [50, 100, 200, 300, "auto"],
+    "zeroing_switch_sound": "minecraft:ui.button.click",
     "pierce_damage_reduction": {
       "addend": 0,
       "multiplier": 1.0,

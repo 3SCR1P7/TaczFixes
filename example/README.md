@@ -133,7 +133,7 @@ tacz/<枪包>/
 | --- | --- |
 | `group_offset` | 模型组位置偏移：`{ "laser": [2,3,4] }`，单位 1/16 格 |
 | `stepless` | 无极变倍（替代原版倍率切换）：`enable`、`zoom_min`、`zoom_max`、`speed`、`zoom_default` |
-| `aiming_blur` | 开镜模糊：`aim_blur_enabled`、`aim_blur_range`、`aim_blur_strength`、`aim_blur_far_distance`、`aim_blur_min_factor` |
+| `aiming_blur` | 开镜模糊：`aim_blur_enabled`、`aim_blur_strength`、`aim_blur_far_distance`、`aim_blur_min_factor` |
 
 ## 4. 配件动画
 

@@ -11,6 +11,7 @@ import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.renderer.item.StaticGunRenderResult;
 import com.tacz.guns.client.resource.GunDisplayInstance;
+import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.ssscript.taczfixes.client.util.dual.DualMuzzleFlashState;
 import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
@@ -20,6 +21,8 @@ import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import com.ssscript.taczfixes.client.util.refit.CustomSlotRenderBridge;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
+import com.ssscript.taczfixes.common.compat.ysm.YsmHeldLayerRenderState;
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.ssscript.taczfixes.common.util.DualWieldOverrides;
@@ -31,10 +34,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import org.apache.commons.lang3.tuple.Pair;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -121,12 +124,26 @@ public abstract class MixinGunItemRendererWrapper {
         return TimelessAPI.getGunDisplay(stack);
     }
 
-    @Redirect(method = {"lambda$renderByItem$6"}, at = @At(value = "INVOKE", target = "Lcom/tacz/guns/client/resource/GunDisplayInstance;getLodModel()Lorg/apache/commons/lang3/tuple/Pair;", remap = false), require = ServerMessageOffhandActionResult.ACTION_RELOAD, allow = ServerMessageOffhandActionResult.ACTION_RELOAD, remap = false)
-    private static Pair<BedrockGunModel, ResourceLocation> dualWield$forceThirdPersonFullModel(GunDisplayInstance invokedDisplay, ItemDisplayContext transformType, PoseStack poseStack, MultiBufferSource buffer, int light, int overlay, ItemStack stack, GunDisplayInstance display) {
-        if (transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND || transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
+    @WrapOperation(method = "lambda$renderByItem$6", at = @At(value = "INVOKE",
+            target = "Lcom/tacz/guns/util/RenderDistance;inRenderHighPolyModelDistance(Lcom/mojang/blaze3d/vertex/PoseStack;)Z"),
+            require = 1, remap = false)
+    private static boolean taczfixes$limitThirdPersonHighPolyDistance(PoseStack pose, Operation<Boolean> original,
+                                                                     ItemDisplayContext context) {
+        if (Config.THIRD_PERSON_ANIMATION_TRACKING.get()
+                && taczfixes$thirdPersonHolder(context) instanceof Player holder) {
+            return ThirdPersonAnimationTracker.isWithinTrackingDistance(holder);
+        }
+        return original.call(pose);
+    }
+
+    @Unique
+    private static LivingEntity taczfixes$thirdPersonHolder(ItemDisplayContext context) {
+        if (context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
             return null;
         }
-        return invokedDisplay.getLodModel();
+        LivingEntity holder = YsmHeldLayerRenderState.currentEntity();
+        return holder != null ? holder : GunBarrelHeat.findRenderHolder(context);
     }
 
     @WrapOperation(method = "lambda$renderByItem$6", at = @At(value = "INVOKE",
@@ -135,7 +152,8 @@ public abstract class MixinGunItemRendererWrapper {
     private static StaticGunRenderResult taczfixes$renderTrackedGunModel(ItemStack stack, ItemDisplayContext context,
             boolean outsideHighPolyDistance, PoseStack pose, MultiBufferSource buffer, int light, int overlay,
             Operation<StaticGunRenderResult> original) {
-        if (ThirdPersonAnimationTracker.tracksRenderedGun(stack, context)) {
+        if (!outsideHighPolyDistance
+                && ThirdPersonAnimationTracker.tracksRenderedGun(taczfixes$thirdPersonHolder(context), stack)) {
             return StaticGunRenderResult.UNSUPPORTED;
         }
         return original.call(stack, context, outsideHighPolyDistance, pose, buffer, light, overlay);

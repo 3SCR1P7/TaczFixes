@@ -220,6 +220,7 @@
         "MixinObjectAnimationAccessor",
         "MixinObjectAnimationRunner",
         "compat.pa.MixinPlayerAnimatorCompat",
+        "MixinCommonNetworkCache",
         "MixinRangefinderLock",
         "MixinRangefinderProjection",
         "MixinReloadKey",

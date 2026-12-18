@@ -12,7 +12,7 @@ public class NetworkHandler {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2").playBidirectional(SimpleChannel.Payload.TYPE, SimpleChannel.Payload.CODEC,
+        event.registrar("3").playBidirectional(SimpleChannel.Payload.TYPE, SimpleChannel.Payload.CODEC,
                 SimpleChannel::handleIncoming);
     }
 
@@ -236,6 +236,16 @@ public class NetworkHandler {
                 ServerMessageTokonagiFreezeEntity::encode,
                 ServerMessageTokonagiFreezeEntity::decode,
                 ServerMessageTokonagiFreezeEntity::handle,
+                false);
+        CHANNEL.registerMessage(44, ClientMessageSetZeroing.class,
+                ClientMessageSetZeroing::encode,
+                ClientMessageSetZeroing::decode,
+                ClientMessageSetZeroing::handle,
+                true);
+        CHANNEL.registerMessage(45, ServerMessageZeroingSound.class,
+                ServerMessageZeroingSound::encode,
+                ServerMessageZeroingSound::decode,
+                ServerMessageZeroingSound::handle,
                 false);
     }
 }

@@ -119,7 +119,6 @@ public class ConfigScreen {
         });
         sub(cat, entry, "aim_blur", e -> {
             bool_(e, entry, "aim_blur.enabled", Config.AIM_BLUR_ENABLED);
-            dbl_(e, entry, "aim_blur.range", Config.AIM_BLUR_RANGE);
             dbl_(e, entry, "aim_blur.strength", Config.AIM_BLUR_STRENGTH);
             dbl_(e, entry, "aim_blur.focus_transition", Config.AIM_BLUR_FOCUS_TRANSITION);
         });
@@ -514,6 +513,7 @@ public class ConfigScreen {
         bool_(cat, entry, "compat.disable_hitboxes", Config.DISABLE_HITBOXES);
         bool_(cat, entry, "compat.disable_third_person", Config.DISABLE_THIRD_PERSON);
         bool_(cat, entry, "compat.third_person_animation_tracking", Config.THIRD_PERSON_ANIMATION_TRACKING);
+        int_(cat, entry, "compat.third_person_animation_tracking_distance", Config.THIRD_PERSON_ANIMATION_TRACKING_DISTANCE);
         bool_(cat, entry, "compat.gun_translucent_render", Config.GUN_TRANSLUCENT_RENDER);
         sub(cat, entry, "gun_pack", e -> {
             int_(e, entry, "compat.gun_pack.button_offset_x", Config.GUN_PACK_BUTTON_OFFSET_X);
@@ -918,7 +918,8 @@ public class ConfigScreen {
             case "visual_effect.gun_barrel_heat_per_shot", "visual_effect.gun_barrel_heat_decay_per_tick"
                     -> "visual_effect.gun_barrel_heat";
             case "visual_effect.default_roughness", "visual_effect.default_metal", "visual_effect.default_reflection" -> "visual_effect.fallback_material";
-            case "aim_blur.range", "aim_blur.strength", "aim_blur.focus_transition" -> "aim_blur.enabled";
+            case "aim_blur.strength", "aim_blur.focus_transition" -> "aim_blur.enabled";
+            case "compat.third_person_animation_tracking_distance" -> "compat.third_person_animation_tracking";
             case "recoil_modifier.factor", "recoil_modifier.pause_factor_pitch", "recoil_modifier.pause_factor_yaw",
                     "recoil_modifier.disabled_guns" -> "recoil_modifier.enabled";
             default -> null;
@@ -937,6 +938,7 @@ public class ConfigScreen {
             case "visual_effect.ssr" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_SSR);
             case "visual_effect.fallback_material" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_FALLBACK_MATERIAL);
             case "aim_blur.enabled" -> draft(Config.AIM_BLUR_ENABLED);
+            case "compat.third_person_animation_tracking" -> draft(Config.THIRD_PERSON_ANIMATION_TRACKING);
             case "recoil_modifier.enabled" -> draft(Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED);
             default -> true;
         };
@@ -949,7 +951,7 @@ public class ConfigScreen {
         if (slug.startsWith("auto_craft.") && slug.endsWith("_seconds")) {
             return ui("seconds");
         }
-        if (slug.equals("suppression.detection_range")) {
+        if (slug.equals("suppression.detection_range") || slug.equals("compat.third_person_animation_tracking_distance")) {
             return ui("blocks");
         }
         if (slug.startsWith("fire_noise.decay_per_tick_")) {

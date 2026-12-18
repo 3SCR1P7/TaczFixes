@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
+import com.ssscript.taczfixes.common.util.ZeroingHelper;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAttachment;
@@ -46,6 +47,10 @@ public final class ScopeSwitchState {
     public static String getActiveSlot(ItemStack gun) {
         ResourceLocation gunId = gunId(gun);
         if (gunId == null) return null;
+        if (ZeroingHelper.hasSavedSlot(gun)) {
+            String saved = ZeroingHelper.activeSlot(gun);
+            return saved != null && isCandidateInstalled(gun, saved) ? saved : null;
+        }
         String active = ACTIVE.get(gunId);
         if (active != null && !isCandidateInstalled(gun, active)) {
             // 瞄具已被拆除: 失效并回到默认(标准槽瞄具/机瞄)视角。
@@ -78,7 +83,7 @@ public final class ScopeSwitchState {
         ResourceLocation gunId = gunId(gun);
         if (gunId == null) return;
         List<String> candidates = collectCandidates(gun);
-        String active = ACTIVE.get(gunId);
+        String active = getActiveSlot(gun);
         if (active != null && !candidates.contains(active)) {
             active = null;
         }
@@ -98,6 +103,7 @@ public final class ScopeSwitchState {
         } else {
             ACTIVE.put(gunId, next);
         }
+        com.ssscript.taczfixes.client.handler.ZeroingHandler.syncOptic(gun, active, next);
     }
 
     public static float aimingZoom(IGun iGun, ItemStack gun) {

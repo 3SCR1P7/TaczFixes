@@ -231,7 +231,7 @@ public final class GunBarrelHeat {
         return TimelessAPI.getClientGunIndex(gunId).map(index -> index.getGunData().getHeatData()).orElse(null);
     }
 
-    private static LivingEntity findRenderHolder(ItemDisplayContext context) {
+    public static LivingEntity findRenderHolder(ItemDisplayContext context) {
         if (context.firstPerson()) {
             return Minecraft.getInstance().player;
         }
