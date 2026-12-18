@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.common.data;
 
+import com.google.gson.JsonElement;
 import com.tacz.guns.resource.pojo.data.attachment.Modifier;
 
 import java.util.List;
@@ -7,6 +8,10 @@ import java.util.Map;
 
 public class AttachmentTaczFixesData {
     public Integer refit_point_consume;
+    /** 瞄具可用的归零距离(格)，以及可选的 "auto" 档位。 */
+    public JsonElement zeroing_distances;
+    public JsonElement zeroing_switch_sound;
+    public transient ZeroingSettings zeroing = ZeroingSettings.NONE;
     public Modifier limb_factor;
     public Map<String, GunTaczFixesData.RecoilConfig> recoil_multiplier;
     public Modifier fire_knockback_power;

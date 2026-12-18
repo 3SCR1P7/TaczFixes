@@ -56,6 +56,8 @@
     "death.attack.taczfixes.abyss_gaze": "%1$s is gazing into the abyss.",
 
     "key.taczfixes.switch_scope": "Switch Scope",
+    "key.taczfixes.cycle_zeroing": "Cycle Zeroing Distance",
+    "key.taczfixes.auto_zeroing": "Auto Zeroing",
     "key.categories.taczfixes": "TaCZ Fixes",
     "key.taczfixes.open_config": "Open Config Screen",
     "key.taczfixes.edit_data": "Edit Gun Data",
@@ -411,7 +413,8 @@
     "config.taczfixes.entry.compat.auto_aim_when_peeking": "Auto-ADS When Peeking",
     "config.taczfixes.entry.compat.disable_hitboxes": "Disable Entity Hitbox Display",
     "config.taczfixes.entry.compat.disable_third_person": "Disable Third-Person Switching",
-    "config.taczfixes.entry.compat.third_person_animation_tracking": "Third-Person Arm and Head Animation Tracking",
+    "config.taczfixes.entry.compat.third_person_animation_tracking": "Third-Person Animation Tracking",
+    "config.taczfixes.entry.compat.third_person_animation_tracking_distance": "Third-Person Animation Tracking Distance",
     "config.taczfixes.entry.compat.gun_translucent_render": "Allow Translucent Gun Rendering",
     "config.taczfixes.entry.compat.ammo_emc_blacklist": "Ammo Types Excluded from Magazine EMC",
     "config.taczfixes.entry.compat.create_contraption_bullet_collision": "Contraption Bullet Collision Fix",
@@ -508,7 +511,6 @@
     "config.taczfixes.entry.visual_effect.enchantment_glint_strength": "Enchantment Glint Strength",
 
     "config.taczfixes.entry.aim_blur.enabled": "Aim Depth of Field",
-    "config.taczfixes.entry.aim_blur.range": "Depth of Field Aperture",
     "config.taczfixes.entry.aim_blur.strength": "Depth of Field Strength",
     "config.taczfixes.entry.aim_blur.focus_transition": "Focus Transition Time (s)",
 
@@ -677,6 +679,7 @@
 
     "taczfixes.tooltip.friction": "Friction",
     "taczfixes.tooltip.bullet_penetration": "Block Penetration",
+    "taczfixes.tooltip.zeroing": "Optic Zeroing",
     "taczfixes.tooltip.pierce_damage_reduction": "Penetration Damage Reduction",
     "taczfixes.tooltip.fire_noise": "Firing Noise",
     "taczfixes.tooltip.gravity": "Gravity",

@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.entity.EntityKineticBullet;
+import com.tacz.guns.entity.shooter.ShooterDataHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
@@ -19,7 +20,8 @@ public class DoubleShotHelper {
         ROLLED_THIS_SHOT.set(Boolean.FALSE);
     }
 
-    public static void spawnExtraBullet(LivingEntity shooter, ItemStack gunItem, Projectile projectile,
+    public static void spawnExtraBullet(ShooterDataHolder dataHolder, LivingEntity shooter,
+                                         ItemStack gunItem, Projectile projectile,
                                         float processedSpeed, float inaccuracy, float pitch, float yaw) {
         if (!GunEnchantmentHelper.isEnabled() || ROLLED_THIS_SHOT.get()) {
             return;
@@ -34,11 +36,12 @@ public class DoubleShotHelper {
         }
         double chance = Config.ENCH_DOUBLE_SHOT_CHANCE_PER_LEVEL.get() * level;
         if (chance >= 1.0 || shooter.getRandom().nextDouble() < chance) {
-            spawnExtra(shooter, gunItem, bullet, processedSpeed, inaccuracy, pitch, yaw);
+            spawnExtra(dataHolder, shooter, gunItem, bullet, processedSpeed, inaccuracy, pitch, yaw);
         }
     }
 
-    private static void spawnExtra(LivingEntity shooter, ItemStack gunItem, EntityKineticBullet bullet,
+    private static void spawnExtra(ShooterDataHolder dataHolder, LivingEntity shooter,
+                                   ItemStack gunItem, EntityKineticBullet bullet,
                                    float processedSpeed, float inaccuracy, float pitch, float yaw) {
         net.minecraft.resources.ResourceLocation ammoId = bullet.getAmmoId();
         net.minecraft.resources.ResourceLocation gunId = bullet.getGunId();
@@ -52,6 +55,7 @@ public class DoubleShotHelper {
                     gunDisplayId, isTracer, index.getGunData(), index.getBulletData());
             extra.setShotDamageMultiplier(damageMultiplier);
             extra.shootFromRotation(shooter, pitch, yaw, 0.0F, processedSpeed, inaccuracy);
+            ZeroingHelper.apply(extra, gunItem, dataHolder, pitch);
             world.addFreshEntity(extra);
         });
     }

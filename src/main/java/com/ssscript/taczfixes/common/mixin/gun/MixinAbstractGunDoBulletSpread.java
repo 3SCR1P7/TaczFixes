@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.mixin.gun;
 
 import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
 import com.ssscript.taczfixes.common.util.MultishotHelper;
+import com.ssscript.taczfixes.common.util.ZeroingHelper;
 import com.tacz.guns.entity.shooter.ShooterDataHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -63,8 +64,8 @@ public class MixinAbstractGunDoBulletSpread {
         if (shooter == null || projectile == null) {
             return;
         }
-        MultishotHelper.spawnExtraBullets(shooter, gunItem, projectile, bulletCnt, processedSpeed, inaccuracy, pitch, yaw);
-        com.ssscript.taczfixes.common.util.DoubleShotHelper.spawnExtraBullet(shooter, gunItem, projectile,
+        MultishotHelper.spawnExtraBullets(dataHolder, shooter, gunItem, projectile, bulletCnt, processedSpeed, inaccuracy, pitch, yaw);
+        com.ssscript.taczfixes.common.util.DoubleShotHelper.spawnExtraBullet(dataHolder, shooter, gunItem, projectile,
                 processedSpeed, inaccuracy, pitch, yaw);
         com.ssscript.taczfixes.common.util.PatienceHelper.onShot(shooter, gunItem, projectile);
     }
@@ -82,5 +83,6 @@ public class MixinAbstractGunDoBulletSpread {
             Vec3 motion = projectile.getDeltaMovement();
             projectile.setDeltaMovement(motion.scale(factor));
         }
+        ZeroingHelper.apply(projectile, gunItem, dataHolder, pitch);
     }
 }

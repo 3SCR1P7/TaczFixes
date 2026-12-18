@@ -66,6 +66,7 @@ public class AttachmentTaczFixesReloadListener implements PreparableReloadListen
     public static AttachmentTaczFixesData parse(JsonObject tf) {
         AttachmentTaczFixesData data = GSON.fromJson(tf, AttachmentTaczFixesData.class);
         if (data == null) return null;
+        data.zeroing = ZeroingSettings.parse(tf);
         JsonElement rmElement = tf.get("recoil_multiplier");
         if (rmElement != null && rmElement.isJsonObject()) {
             RecoilConfigJsonParser.collectRecoilModifiers(data.recoil_multiplier, rmElement.getAsJsonObject());

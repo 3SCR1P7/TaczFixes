@@ -57,6 +57,8 @@
 
 
     "key.taczfixes.switch_scope":  "切换瞄具",
+    "key.taczfixes.cycle_zeroing":  "切换归零距离",
+    "key.taczfixes.auto_zeroing": "自动归零",
     "key.categories.taczfixes":  "TaCZ Fixes",
     "key.taczfixes.open_config":  "打开配置界面",
     "key.taczfixes.edit_data":  "修改数据",
@@ -413,7 +415,8 @@
     "config.taczfixes.entry.compat.auto_aim_when_peeking":  "探头自动开镜",
     "config.taczfixes.entry.compat.disable_hitboxes":  "禁用实体碰撞箱显示",
     "config.taczfixes.entry.compat.disable_third_person":  "禁用切换第三人称视角",
-    "config.taczfixes.entry.compat.third_person_animation_tracking": "第三人称手臂和头部动作追踪",
+    "config.taczfixes.entry.compat.third_person_animation_tracking": "第三人称动画追踪",
+    "config.taczfixes.entry.compat.third_person_animation_tracking_distance": "第三人称动画追踪距离",
     "config.taczfixes.entry.compat.gun_translucent_render":  "允许枪械半透明渲染",
     "config.taczfixes.entry.compat.ammo_emc_blacklist":  "弹匣中不计入EMC的弹药类型",
     "config.taczfixes.entry.compat.create_contraption_bullet_collision":  "动态结构子弹碰撞修复",
@@ -510,7 +513,6 @@
     "config.taczfixes.entry.visual_effect.enchantment_glint_strength": "附魔光效强度",
 
     "config.taczfixes.entry.aim_blur.enabled": "开镜景深",
-    "config.taczfixes.entry.aim_blur.range": "景深光圈",
     "config.taczfixes.entry.aim_blur.strength": "景深强度",
     "config.taczfixes.entry.aim_blur.focus_transition": "焦点过渡时间（秒）",
 
@@ -684,6 +686,7 @@
 
     "taczfixes.tooltip.friction":  "子弹阻力",
     "taczfixes.tooltip.bullet_penetration": "方块穿透",
+    "taczfixes.tooltip.zeroing": "瞄具归零",
     "taczfixes.tooltip.pierce_damage_reduction": "穿透伤害衰减",
     "taczfixes.tooltip.fire_noise": "开火噪音",
     "taczfixes.tooltip.gravity":  "弹道下坠",

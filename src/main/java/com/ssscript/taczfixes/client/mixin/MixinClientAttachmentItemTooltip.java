@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.mixin;
 
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesData;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
+import com.ssscript.taczfixes.client.util.ClientZeroingData;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.tacz.guns.client.tooltip.ClientAttachmentItemTooltip;
@@ -27,6 +28,7 @@ public class MixinClientAttachmentItemTooltip {
     private static final Style GOOD = Style.EMPTY.withColor(ChatFormatting.GREEN);
     private static final Style BAD = Style.EMPTY.withColor(ChatFormatting.RED);
     private static final Style YELLOW = Style.EMPTY.withColor(ChatFormatting.YELLOW);
+    private static final Style AQUA = Style.EMPTY.withColor(ChatFormatting.AQUA);
 
     @Shadow(remap = false)
     @Final
@@ -40,42 +42,45 @@ public class MixinClientAttachmentItemTooltip {
     private void taczfixes$appendTaczFixesLines(AttachmentType type, CallbackInfo ci) {
         if (attachmentId == null) return;
         AttachmentTaczFixesData data = AttachmentTaczFixesManager.resolveData(attachmentId);
-        if (data == null) return;
-        appendIncreaseIsGood(data.bullet_penetration, "taczfixes.tooltip.bullet_penetration");
-        appendIncreaseIsBad(data.pierce_damage_reduction, "taczfixes.tooltip.pierce_damage_reduction");
-        appendIncreaseIsBad(data.fire_noise, "taczfixes.tooltip.fire_noise");
-        appendIncreaseIsBad(data.friction, "taczfixes.tooltip.friction");
-        appendIncreaseIsBad(data.gravity, "taczfixes.tooltip.gravity");
-        appendIncreaseIsBad(data.sprint_time, "taczfixes.tooltip.sprint_time");
-        appendIncreaseIsBad(data.reload_time, "taczfixes.tooltip.reload_time");
-        appendIncreaseIsBad(data.manual_action_time, "taczfixes.tooltip.manual_action_time");
-        appendIncreaseIsBad(data.jump_inaccuracy == null ? null : data.jump_inaccuracy.multiplier,
-                "taczfixes.tooltip.jump_inaccuracy");
-        appendIncreaseIsBad(data.stamina == null ? null : data.stamina.consumption_multiplier,
-                "taczfixes.tooltip.stamina_consumption");
-        appendIncreaseIsGood(data.stamina == null ? null : data.stamina.recovery_multiplier,
-                "taczfixes.tooltip.stamina_recovery");
-        appendIncreaseIsGood(data.ammo_amount, "taczfixes.tooltip.ammo_amount");
-        appendIncreaseIsGood(data.limb_factor, "taczfixes.tooltip.limb_factor");
-        appendFireModes(data.fire_mode_enable, "taczfixes.tooltip.fire_mode_enable", GOOD);
-        appendFireModes(data.fire_mode_disable, "taczfixes.tooltip.fire_mode_disable", BAD);
-        if (data.refit_point_consume != null) {
+        if (data != null) {
+            appendIncreaseIsGood(data.bullet_penetration, "taczfixes.tooltip.bullet_penetration");
+            appendIncreaseIsBad(data.pierce_damage_reduction, "taczfixes.tooltip.pierce_damage_reduction");
+            appendIncreaseIsBad(data.fire_noise, "taczfixes.tooltip.fire_noise");
+            appendIncreaseIsBad(data.friction, "taczfixes.tooltip.friction");
+            appendIncreaseIsBad(data.gravity, "taczfixes.tooltip.gravity");
+            appendIncreaseIsBad(data.sprint_time, "taczfixes.tooltip.sprint_time");
+            appendIncreaseIsBad(data.reload_time, "taczfixes.tooltip.reload_time");
+            appendIncreaseIsBad(data.manual_action_time, "taczfixes.tooltip.manual_action_time");
+            appendIncreaseIsBad(data.jump_inaccuracy == null ? null : data.jump_inaccuracy.multiplier,
+                    "taczfixes.tooltip.jump_inaccuracy");
+            appendIncreaseIsBad(data.stamina == null ? null : data.stamina.consumption_multiplier,
+                    "taczfixes.tooltip.stamina_consumption");
+            appendIncreaseIsGood(data.stamina == null ? null : data.stamina.recovery_multiplier,
+                    "taczfixes.tooltip.stamina_recovery");
+            appendIncreaseIsGood(data.ammo_amount, "taczfixes.tooltip.ammo_amount");
+            appendIncreaseIsGood(data.limb_factor, "taczfixes.tooltip.limb_factor");
+            appendFireModes(data.fire_mode_enable, "taczfixes.tooltip.fire_mode_enable", GOOD);
+            appendFireModes(data.fire_mode_disable, "taczfixes.tooltip.fire_mode_disable", BAD);
+        }
+        if (data != null && data.refit_point_consume != null) {
             components.add(Component.literal(data.refit_point_consume + " ").withStyle(YELLOW)
                     .append(Component.translatable("taczfixes.tooltip.refit_point_consume").withStyle(YELLOW)));
         }
     }
 
-    /**
-     * 扩容弹匣 4 级及以上: 原版只显示 1-3 级, 这里以金色补上"弹药容量 N"一行。
-     * 注入在原版等级文本之后、修饰符列表之前, 保证和 1-3 级同位置。
-     */
+    /** 在 TaCZ 的特殊提示之后、普通配件属性之前补充额外提示。 */
     @Inject(method = "lambda$addText$6", at = @At(value = "INVOKE", target = "Ljava/util/Map;forEach(Ljava/util/function/BiConsumer;)V"), remap = false)
-    private void taczfixes$appendExtendedMagLevelLine(AttachmentType type, ClientAttachmentIndex index, CallbackInfo ci) {
-        if (type != AttachmentType.EXTENDED_MAG) return;
-        int level = index.getData().getExtendedMagLevel();
-        if (level < 4) return;
-        components.add(Component.translatable("taczfixes.tooltip.extended_mag_level", roman(level))
-                .withStyle(ChatFormatting.GOLD));
+    private void taczfixes$appendLinesBeforeModifiers(AttachmentType type, ClientAttachmentIndex index, CallbackInfo ci) {
+        if (type == AttachmentType.EXTENDED_MAG) {
+            int level = index.getData().getExtendedMagLevel();
+            if (level >= 4) {
+                components.add(Component.translatable("taczfixes.tooltip.extended_mag_level", roman(level))
+                        .withStyle(ChatFormatting.GOLD));
+            }
+        }
+        if (ClientZeroingData.settings(attachmentId).enabled()) {
+            addEffectLine("taczfixes.tooltip.zeroing", "+", AQUA);
+        }
     }
 
     private static String roman(int value) {

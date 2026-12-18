@@ -10,9 +10,9 @@ import java.util.Optional;
 public class NetworkHandler {
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath("taczfixes", "main"),
-            () -> "4",
-            "4"::equals,
-            "4"::equals);
+            () -> "5",
+            "5"::equals,
+            "5"::equals);
 
     private NetworkHandler() {
     }
@@ -237,6 +237,16 @@ public class NetworkHandler {
                 ServerMessageTokonagiFreezeEntity::encode,
                 ServerMessageTokonagiFreezeEntity::decode,
                 ServerMessageTokonagiFreezeEntity::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(44, ClientMessageSetZeroing.class,
+                ClientMessageSetZeroing::encode,
+                ClientMessageSetZeroing::decode,
+                ClientMessageSetZeroing::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(45, ServerMessageZeroingSound.class,
+                ServerMessageZeroingSound::encode,
+                ServerMessageZeroingSound::decode,
+                ServerMessageZeroingSound::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

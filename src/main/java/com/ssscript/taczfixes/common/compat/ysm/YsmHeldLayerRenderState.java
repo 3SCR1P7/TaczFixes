@@ -23,6 +23,11 @@ public final class YsmHeldLayerRenderState {
         CURRENT_FRAME.remove();
     }
 
+    public static LivingEntity currentEntity() {
+        Frame frame = CURRENT_FRAME.get();
+        return frame == null ? null : frame.entity;
+    }
+
     public static boolean isOffhandRendered(LivingEntity entity) {
         Frame frame = getFrameFor(entity);
         return frame != null && frame.offhandRendered;

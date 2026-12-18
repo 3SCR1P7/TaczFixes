@@ -104,7 +104,7 @@ public final class AimBlur {
             resetFocus();
             return;
         }
-        float maxRadius = params.strength() * 2.5f * params.range() * progress;
+        float maxRadius = params.strength() * 2.5f * progress;
         if (maxRadius < 0.35f) {
             resetFocus();
             return;
@@ -197,7 +197,7 @@ public final class AimBlur {
         }
     }
 
-    private record AimingParams(boolean enabled, float range, float strength, float focusTransition) {
+    private record AimingParams(boolean enabled, float strength, float focusTransition) {
     }
 
     private static AimingParams resolveParams(LocalPlayer player) {
@@ -205,14 +205,11 @@ public final class AimBlur {
         boolean enabled = cfg != null && cfg.aim_blur_enabled != null
                 ? cfg.aim_blur_enabled.booleanValue()
                 : Config.AIM_BLUR_ENABLED.get();
-        float range = cfg != null && cfg.aim_blur_range != null
-                ? cfg.aim_blur_range.floatValue()
-                : Config.AIM_BLUR_RANGE.get().floatValue();
         float strength = cfg != null && cfg.aim_blur_strength != null
                 ? cfg.aim_blur_strength.floatValue()
                 : Config.AIM_BLUR_STRENGTH.get().floatValue();
         float focusTransition = Config.AIM_BLUR_FOCUS_TRANSITION.get().floatValue();
-        return new AimingParams(enabled, range, strength, focusTransition);
+        return new AimingParams(enabled, strength, focusTransition);
     }
 
     private static AimingBlurConfig resolveDisplayConfig(LocalPlayer player) {

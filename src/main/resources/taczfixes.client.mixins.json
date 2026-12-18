@@ -229,6 +229,7 @@
         "compat.pa.MixinPlayerAnimatorAdjustment",
         "compat.pa.MixinPlayerAnimatorAnimationManager",
         "compat.pa.MixinPlayerAnimatorCompat",
+        "MixinCommonNetworkCache",
         "MixinRangefinderLock",
         "MixinRangefinderProjection",
         "MixinReloadKey",

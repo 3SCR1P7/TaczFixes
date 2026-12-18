@@ -1,12 +1,15 @@
 package com.ssscript.taczfixes.client.util;
 
 import com.ssscript.taczfixes.common.util.TextShowStorage;
+import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.client.model.papi.PapiManager;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /** 把 textShow 设置的占位符注册到 TACZ 的 PapiManager。 */
 @OnlyIn(Dist.CLIENT)
@@ -17,12 +20,23 @@ public final class TextShowPapiCompat {
     }
 
     public static void register(String name) {
+        registerDynamic(name, stack -> TextShowStorage.get(stack, name));
+    }
+
+    public static void registerDynamic(String name, Function<ItemStack, String> value) {
         if (name == null || name.isEmpty() || !REGISTERED.add(name)) {
             return;
         }
         try {
-            PapiManager.addPapi(name, stack -> TextShowStorage.get(stack, name));
+            PapiManager.addPapi(name, value);
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void registerZeroing() {
+        registerDynamic("taczfixes:zeroing", stack -> {
+            String slot = ScopeSwitchState.getActiveSlot(stack);
+            return ClientZeroingData.displayText(stack, slot);
+        });
     }
 }
