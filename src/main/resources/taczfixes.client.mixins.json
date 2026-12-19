@@ -138,6 +138,7 @@
         "MixinEntityKineticBulletSpawnData",
         "MixinEntitySprint",
         "MixinFirstPersonRenderGunEvent",
+        "MixinFirstPersonRenderGunEventAccessor",
         "MixinFirstPersonRenderGunEventAimScope",
         "MixinFirstPersonRenderHandlerLock",
         "MixinFirstPersonRenderHandlerOffhand",
