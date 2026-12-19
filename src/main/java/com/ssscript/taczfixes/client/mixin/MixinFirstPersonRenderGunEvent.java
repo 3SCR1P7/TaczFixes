@@ -3,13 +3,11 @@ package com.ssscript.taczfixes.client.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
-import com.ssscript.taczfixes.client.util.dual.ThirdPersonGunCamera;
 import com.ssscript.taczfixes.common.config.Config;
 
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.client.model.BedrockGunModel;
-import com.tacz.guns.util.math.SecondOrderDynamics;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -17,24 +15,11 @@ import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
 @Mixin(targets = "com.tacz.guns.client.event.FirstPersonRenderGunEvent", remap = false)
 public class MixinFirstPersonRenderGunEvent {
-    @Redirect(method = "applyFirstPersonGunTransform",
-            at = @At(value = "INVOKE",
-                    target = "Lcom/tacz/guns/util/math/SecondOrderDynamics;update(F)F",
-                    ordinal = 1), remap = false)
-    private static float taczfixes$avoidReplayingAimTransition(SecondOrderDynamics dynamics, float aimingProgress) {
-        if (ThirdPersonGunCamera.shouldUseShoulderCamera()) {
-            dynamics.update(aimingProgress);
-            return aimingProgress;
-        }
-        return dynamics.update(aimingProgress);
-    }
-
     @Inject(method = "applyFirstPersonPositioningTransform", at = @At("HEAD"), remap = false)
     private static void taczfixes$captureAimProgress(PoseStack poseStack, BedrockGunModel model, ItemStack stack, float aimingProgress, float refitScreenOpeningProgress, com.tacz.guns.client.resource.pojo.display.gun.AdsPath adsPath, CallbackInfo ci) {
         ScopeSwitchState.aimingProgressValue = aimingProgress;

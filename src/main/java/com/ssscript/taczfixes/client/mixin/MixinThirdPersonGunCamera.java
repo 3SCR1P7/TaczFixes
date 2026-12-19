@@ -1,6 +1,8 @@
 package com.ssscript.taczfixes.client.mixin;
 
 import com.ssscript.taczfixes.client.util.dual.ThirdPersonGunCamera;
+import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
+import com.tacz.guns.util.math.SecondOrderDynamics;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -31,6 +33,12 @@ public abstract class MixinThirdPersonGunCamera {
                 || !ThirdPersonGunCamera.shouldUseShoulderCamera()) {
             return;
         }
+        IClientPlayerGunOperator operator = IClientPlayerGunOperator.fromLocalPlayer(
+                net.minecraft.client.Minecraft.getInstance().player);
+        SecondOrderDynamics aimingDynamics =
+                MixinFirstPersonRenderGunEventAccessor.taczfixes$getAimingDynamics();
+        aimingDynamics.update(operator.getClientAimingProgress(partialTick));
+
         this.setRotation(ThirdPersonGunCamera.getShoulderCameraYRot(),
                 ThirdPersonGunCamera.getShoulderCameraXRot());
         if (!ThirdPersonGunCamera.shouldUseShoulderView() || this.level == null) {
