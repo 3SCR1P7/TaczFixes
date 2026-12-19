@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
+import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
@@ -144,21 +145,41 @@ public final class ThirdPersonAnimationTracker {
         }
     }
 
-    public static Matrix4f ysmAnimatedPalm(LivingEntity entity, HumanoidArm arm) {
-        PoseSample sample = armSample(entity, arm);
-        if (sample == null) {
+    public static YsmHandTarget ysmHandTarget(LivingEntity entity, HumanoidArm arm) {
+        if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
             return null;
         }
-        Matrix4f palm = sample.heldArm() == arm ? sample.animatedRightPalm()
-                : DualWieldEligibility.isDualWielding(entity) ? null : sample.animatedLeftPalm();
+        // YSM binds the main-hand item to RightHandLocator and the offhand item to LeftHandLocator.
+        InteractionHand hand = arm == HumanoidArm.RIGHT ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        PoseSample sample = currentSample(entity, hand);
+        Matrix4f palm = sample == null ? null : sample.animatedRightPalm();
+        if (sample == null && entity.getItemInHand(hand).isEmpty()) {
+            InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            sample = currentSample(entity, other);
+            palm = sample == null ? null : sample.animatedLeftPalm();
+        }
         if (!valid(palm)) {
             return null;
         }
-        PoseStack prefix = new PoseStack();
-        if (sample.hand() == InteractionHand.OFF_HAND) {
-            OffhandCameraController.applyModelRecoil(prefix, sample.stack(), true);
+        boolean offhand = sample.hand() == InteractionHand.OFF_HAND;
+        if (offhand) {
+            PoseStack prefix = new PoseStack();
+            DualThirdPersonRenderer.applyThirdPersonGunAdjustment(entity, sample.stack(), true, prefix);
+            palm = new Matrix4f(prefix.last().pose()).mul(palm);
         }
-        return new Matrix4f(prefix.last().pose()).mul(palm);
+        return new YsmHandTarget(offhand ? HumanoidArm.LEFT : HumanoidArm.RIGHT, palm);
+    }
+
+    public static boolean hasYsmReloadPose(LivingEntity entity, ItemStack stack) {
+        if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
+            return false;
+        }
+        InteractionHand hand = stack == entity.getOffhandItem() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        PoseSample sample = currentSample(entity, hand);
+        return sample != null && sameGun(sample.stack(), stack) && valid(sample.animatedRightPalm());
+    }
+
+    public record YsmHandTarget(HumanoidArm sourceArm, Matrix4f palm) {
     }
 
     public static Vector3f ysmHeadRotation(LivingEntity entity) {
@@ -261,12 +282,18 @@ public final class ThirdPersonAnimationTracker {
             float handOffset = slim ? 0.34375F : 0.375F;
             animatedRightPalm = palmMatrix(base, paths.rightHandPath(), -handOffset);
             if (support) {
-                Matrix4f grip = GripHandLocator.resolveGunLocalGripFrame(model, stack);
-                if (valid(grip)) {
-                    Matrix4f palm = new Matrix4f(base).mul(grip);
-                    animatedLeftPalm = valid(palm) ? palm : null;
+                Matrix4f animatedSupportPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
+                boolean reloading = isReloading(player, hand);
+                if (reloading && valid(animatedSupportPalm)) {
+                    animatedLeftPalm = animatedSupportPalm;
                 } else {
-                    animatedLeftPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
+                    Matrix4f grip = GripHandLocator.resolveGunLocalGripFrame(model, stack);
+                    if (valid(grip)) {
+                        Matrix4f palm = new Matrix4f(base).mul(grip);
+                        animatedLeftPalm = valid(palm) ? palm : animatedSupportPalm;
+                    } else {
+                        animatedLeftPalm = animatedSupportPalm;
+                    }
                 }
             }
         }
@@ -276,6 +303,13 @@ public final class ThirdPersonAnimationTracker {
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
     }
 
+    private static boolean isReloading(LocalPlayer player, InteractionHand hand) {
+        if (DualReloadAnimationManager.isHandActive(hand)) {
+            return true;
+        }
+        return hand == InteractionHand.MAIN_HAND
+                && IGunOperator.fromLivingEntity(player).getSynReloadState().getStateType().isReloading();
+    }
     private static ModelPaths buildModelPaths(BedrockGunModel model) {
         BedrockPart[] rightPath = buildPath(model.getNode("righthand_pos"));
         BedrockPart[] leftPath = buildPath(model.getNode("lefthand_pos"));
@@ -318,8 +352,11 @@ public final class ThirdPersonAnimationTracker {
             return null;
         }
         InteractionHand hand = arm == entity.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-        EntityPose pose = POSES.get(entity);
-        PoseSample sample = freshSample(pose, hand);
+        return currentSample(entity, hand);
+    }
+
+    private static PoseSample currentSample(LivingEntity entity, InteractionHand hand) {
+        PoseSample sample = freshSample(POSES.get(entity), hand);
         return sample != null && sameGun(sample.stack(), entity.getItemInHand(hand)) ? sample : null;
     }
 

@@ -134,21 +134,32 @@ public final class YsmGripPoseAdapter {
         }
     }
 
-    public static boolean apply(Object model, LivingEntity entity, HumanoidArm arm) {
-        if (model == null || entity == null || arm == null) {
-            return false;
+    public static void apply(Object model, LivingEntity entity) {
+        if (model == null || entity == null) {
+            return;
         }
-        Matrix4f animatedPalm = ThirdPersonAnimationTracker.ysmAnimatedPalm(entity, arm);
-        if (animatedPalm == null) {
-            return false;
+        var rightTarget = ThirdPersonAnimationTracker.ysmHandTarget(entity, HumanoidArm.RIGHT);
+        var leftTarget = ThirdPersonAnimationTracker.ysmHandTarget(entity, HumanoidArm.LEFT);
+        if (rightTarget == null && leftTarget == null) {
+            return;
         }
+        // Both hands use the same pre-IK gun anchor, including a supporting hand reaching for the magazine.
+        ArmChain right = rightTarget != null || (leftTarget != null && leftTarget.sourceArm() == HumanoidArm.RIGHT)
+                ? prepareArm(model, HumanoidArm.RIGHT) : null;
+        ArmChain left = leftTarget != null || (rightTarget != null && rightTarget.sourceArm() == HumanoidArm.LEFT)
+                ? prepareArm(model, HumanoidArm.LEFT) : null;
+        applyTarget(model, right, rightTarget, right, left);
+        applyTarget(model, left, leftTarget, right, left);
+    }
+
+    private static ArmChain prepareArm(Object model, HumanoidArm arm) {
         List<?> chainForRollback = null;
         try {
             Method getter = CHAINS.computeIfAbsent(model.getClass(), ChainAccess::new)
                     .forArm(arm);
             Object rawChain = getter.invoke(model);
             if (!(rawChain instanceof List<?> chain) || chain.size() < 4 || chain.size() > 64) {
-                return false;
+                return null;
             }
             chainForRollback = chain;
             int shoulder = namedIndex(chain, arm == HumanoidArm.RIGHT ? "RightArm" : "LeftArm");
@@ -156,7 +167,7 @@ public final class YsmGripPoseAdapter {
             int wrist = namedIndex(chain, arm == HumanoidArm.RIGHT ? "RightHand" : "LeftHand");
             int locator = namedIndex(chain, arm == HumanoidArm.RIGHT ? "RightHandLocator" : "LeftHandLocator");
             if (shoulder < 0 || elbow <= shoulder || wrist <= elbow || locator != chain.size() - 1) {
-                return false;
+                return null;
             }
             for (int index : new int[]{shoulder, elbow, wrist}) {
                 restore(model, chain.get(index), true);
@@ -166,29 +177,47 @@ public final class YsmGripPoseAdapter {
             Matrix4f locatorFrame = frames[locator];
             if (!valid(locatorFrame) || !valid(frames[shoulder]) || !valid(frames[elbow])
                     || !valid(frames[wrist])) {
-                return false;
+                return null;
             }
-            Matrix4f anchor = new Matrix4f(locatorFrame).translate(0.0F, -0.0625F, -0.1F)
-                    .rotateX((float) (-Math.PI / 2.0));
-            Matrix4f targetLocator = targetLocator(new Matrix4f(anchor).mul(animatedPalm)
-                    .rotateZ((float) -Math.PI), locatorFrame);
-            if (targetLocator == null) {
-                return false;
-            }
-            Matrix4f targetWrist = new Matrix4f(targetLocator).mul(new Matrix4f(locatorFrame).invert())
-                    .mul(frames[wrist]);
-            if (!valid(targetWrist)) {
-                return false;
-            }
-            if (solve(model, chain, frames, shoulder, elbow, wrist, targetWrist)) {
-                return true;
-            }
-            rollback(model, chain, shoulder, elbow, wrist);
-            return false;
+            return new ArmChain(chain, frames, shoulder, elbow, wrist, locatorFrame);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
             rollback(model, chainForRollback, arm == HumanoidArm.RIGHT ? "Right" : "Left");
-            return false;
+            return null;
         }
+    }
+
+    private static void applyTarget(Object model, ArmChain arm,
+                                    ThirdPersonAnimationTracker.YsmHandTarget target,
+                                    ArmChain right, ArmChain left) {
+        if (arm == null || target == null) {
+            return;
+        }
+        ArmChain source = target.sourceArm() == HumanoidArm.RIGHT ? right : left;
+        if (source == null) {
+            return;
+        }
+        try {
+            Matrix4f anchor = new Matrix4f(source.locator()).translate(0.0F, -0.0625F, -0.1F)
+                    .rotateX((float) (-Math.PI / 2.0));
+            Matrix4f targetLocator = targetLocator(anchor.mul(target.palm())
+                    .rotateZ((float) -Math.PI), arm.locator());
+            if (targetLocator == null) {
+                return;
+            }
+            Matrix4f targetWrist = targetLocator.mul(new Matrix4f(arm.locator()).invert())
+                    .mul(arm.frames()[arm.wrist()]);
+            if (!valid(targetWrist)) {
+                return;
+            }
+            if (solve(model, arm.chain(), arm.frames(), arm.shoulder(), arm.elbow(), arm.wrist(), targetWrist)) {
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        }
+        rollback(model, arm.chain(), arm.shoulder(), arm.elbow(), arm.wrist());
+    }
+
+    private record ArmChain(List<?> chain, Matrix4f[] frames, int shoulder, int elbow, int wrist, Matrix4f locator) {
     }
 
     private static void rollback(Object model, List<?> chain, String side) {

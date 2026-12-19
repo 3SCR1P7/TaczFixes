@@ -72,18 +72,32 @@ public final class YsmDualWieldCompat {
     }
 
     public static LivingEntity mirrorFinalPose(Object animatable) throws ReflectiveOperationException, IllegalArgumentException {
+        return mirrorFinalPose(animatable, false);
+    }
+
+    public static void beginHeldLayer(Object animatable) {
+        mirrorFinalPose(animatable, true);
+    }
+
+    private static LivingEntity mirrorFinalPose(Object animatable, boolean heldLayer) {
         if (animatable == null) {
             return null;
         }
         try {
             AnimatableAccess animatableAccess = ANIMATABLE_ACCESS.get(animatable.getClass());
-            Object rawEntity = animatableAccess.entityGetter().invoke(animatable, new Object[0]);
-            if (!(rawEntity instanceof LivingEntity)) {
+            Object rawEntity = animatableAccess.entityGetter().invoke(animatable);
+            if (!(rawEntity instanceof LivingEntity entity)) {
                 return null;
             }
-            LivingEntity entity = (LivingEntity) rawEntity;
-            Object model = animatableAccess.modelGetter().invoke(animatable, new Object[0]);
-            if (!isThirdPersonDualWielding(entity) || model == null) {
+            if (heldLayer) {
+                // 身体动画和枪械渲染各走一条路径，单持时也需要让枪械渲染知道实际持枪者。
+                YsmHeldLayerRenderState.begin(entity);
+            }
+            if (!isThirdPersonDualWielding(entity)) {
+                return null;
+            }
+            Object model = animatableAccess.modelGetter().invoke(animatable);
+            if (model == null) {
                 return null;
             }
             Map<String, Object> bones = getBonesByName(model);
@@ -115,8 +129,7 @@ public final class YsmDualWieldCompat {
             Object model = access.modelGetter().invoke(animatable, new Object[0]);
             Map<String, Object> bones = getBonesByName(model);
             YsmGripPoseAdapter.beginTracking(model);
-            YsmGripPoseAdapter.apply(model, entity, net.minecraft.world.entity.HumanoidArm.RIGHT);
-            YsmGripPoseAdapter.apply(model, entity, net.minecraft.world.entity.HumanoidArm.LEFT);
+            YsmGripPoseAdapter.apply(model, entity);
             Vector3f head = com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker
                     .ysmHeadRotation(entity);
             if (head != null) {
@@ -204,7 +217,7 @@ public final class YsmDualWieldCompat {
         }
     }
 
-    public static long getOffhandReloadCountDownForAnimationEvent(Object animationEvent, ItemStack renderedStack)
+    public static long getReloadCountDownOverride(Object animationEvent, ItemStack renderedStack)
             throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
         if (animationEvent == null || renderedStack == null || renderedStack.isEmpty()) {
             return Long.MIN_VALUE;
@@ -214,7 +227,14 @@ public final class YsmDualWieldCompat {
             return Long.MIN_VALUE;
         }
         Object rawEntity = ANIMATABLE_ACCESS.get(animatable.getClass()).entityGetter().invoke(animatable);
-        if (!(rawEntity instanceof LocalPlayer player) || !isThirdPersonDualWielding(player)) {
+        if (!(rawEntity instanceof LocalPlayer player)) {
+            return Long.MIN_VALUE;
+        }
+        if (com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.hasYsmReloadPose(player, renderedStack)) {
+            // Tracking supplies the authored reload. Keep the YSM holding pose as the IK baseline.
+            return 0L;
+        }
+        if (!isThirdPersonDualWielding(player)) {
             return Long.MIN_VALUE;
         }
         ItemStack offhand = player.getOffhandItem();

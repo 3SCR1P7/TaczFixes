@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.client.gui.GunRefitScreen;
 import com.tacz.guns.client.model.BedrockGunModel;
+import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.renderer.item.StaticGunRenderResult;
 import com.tacz.guns.client.resource.GunDisplayInstance;
@@ -111,18 +112,16 @@ public abstract class MixinGunItemRendererWrapper {
 
     @Redirect(method = {"m_108829_(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V"}, at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/TimelessAPI;getGunDisplay(Lnet/minecraft/world/item/ItemStack;)Ljava/util/Optional;", remap = false), require = ServerMessageOffhandActionResult.ACTION_SHOOT, remap = false)
     private Optional<GunDisplayInstance> dualWield$useIndependentThirdPersonOffhandDisplay(ItemStack stack) {
-        UUID uuid;
-        GunDisplayInstance independent;
         LocalPlayer player = Minecraft.getInstance().player;
-        UUID renderedStackId = DualWieldStackId.get(stack);
-        if (player == null) {
-            uuid = null;
-        } else {
-            uuid = DualWieldStackId.get(player.getOffhandItem());
-        }
-        UUID localOffhandStackId = uuid;
-        if (DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND && player != null && renderedStackId != null && renderedStackId.equals(localOffhandStackId) && (independent = OffhandDisplayManager.getOrCreate(stack)) != null) {
-            return Optional.of(independent);
+        if (DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND && player != null) {
+            ItemStack offhandStack = player.getOffhandItem();
+            UUID offhandId = DualWieldStackId.get(offhandStack);
+            if (stack == offhandStack || (offhandId != null && offhandId.equals(DualWieldStackId.get(stack)))) {
+                GunDisplayInstance independent = OffhandDisplayManager.getOrCreate(offhandStack);
+                if (independent != null) {
+                    return Optional.of(independent);
+                }
+            }
         }
         return TimelessAPI.getGunDisplay(stack);
     }
@@ -188,16 +187,24 @@ public abstract class MixinGunItemRendererWrapper {
         if (assignedMain) {
             DualRenderContext.setPhase(DualRenderContext.HandPhase.MAIN);
         }
+        BedrockPart additionalMagazine = model.getAdditionalMagazineNode();
+        // TaCZ draws a second magazine at this animation locator during reloads.
+        boolean additionalMagazineWasVisible = additionalMagazine != null && additionalMagazine.visible;
+        boolean hideReloadMagazine = additionalMagazineWasVisible
+                && (transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                    || transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
+        if (hideReloadMagazine) {
+            additionalMagazine.visible = false;
+        }
         try {
             original.call(new Object[]{model, poseStack, stack, transformType, renderType, Integer.valueOf(light), Integer.valueOf(overlay), Float.valueOf(f1), Float.valueOf(f2), Float.valueOf(f3), Float.valueOf(f4), bufferSource});
+        } finally {
+            if (hideReloadMagazine) {
+                additionalMagazine.visible = additionalMagazineWasVisible;
+            }
             if (assignedMain) {
                 DualRenderContext.clear();
             }
-        } catch (Throwable th) {
-            if (assignedMain) {
-                DualRenderContext.clear();
-            }
-            throw th;
         }
     }
 
