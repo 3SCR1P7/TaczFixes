@@ -37,6 +37,18 @@ public final class YsmHeldLayerRenderState {
         return frame != null && frame.offhandRendered;
     }
 
+    public static boolean isTrackedMainHandRendered(LivingEntity entity) {
+        Frame frame = getFrameFor(entity);
+        return frame != null && frame.trackedMainHandRendered;
+    }
+
+    public static void markTrackedMainHandRendered(LivingEntity entity) {
+        Frame frame = getFrameFor(entity);
+        if (frame != null) {
+            frame.trackedMainHandRendered = true;
+        }
+    }
+
     public static void markOffhandRendered(LivingEntity entity) {
         Frame frame = getFrameFor(entity);
         if (frame != null) {
@@ -57,6 +69,7 @@ public final class YsmHeldLayerRenderState {
     private static final class Frame {
         private final LivingEntity entity;
         private boolean offhandRendered;
+        private boolean trackedMainHandRendered;
 
         private Frame(LivingEntity entity) {
             this.entity = entity;

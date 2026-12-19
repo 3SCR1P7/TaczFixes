@@ -90,8 +90,8 @@ public abstract class MixinYsmTacAnimation {
                                                                     ItemStack stack) {
         long mainHandCountdown = reloadState.getCountDown();
         try {
-            long offhandCountdown = YsmDualWieldCompat.getOffhandReloadCountDownForAnimationEvent(animationEvent, stack);
-            return offhandCountdown == Long.MIN_VALUE ? mainHandCountdown : offhandCountdown;
+            long override = YsmDualWieldCompat.getReloadCountDownOverride(animationEvent, stack);
+            return override == Long.MIN_VALUE ? mainHandCountdown : override;
         } catch (ReflectiveOperationException ignored) {
             return mainHandCountdown;
         }
