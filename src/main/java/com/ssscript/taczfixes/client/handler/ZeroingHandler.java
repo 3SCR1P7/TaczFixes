@@ -108,6 +108,7 @@ public final class ZeroingHandler {
     public void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         mouseAutoRequested = false;
         ClientZeroingData.clear();
+        com.ssscript.taczfixes.common.util.DimensionWind.clearClient();
     }
 
     public static void syncOptic(ItemStack gun, String previous, String next) {

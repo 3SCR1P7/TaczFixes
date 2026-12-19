@@ -154,7 +154,7 @@ public final class ZeroingHelper {
         action.accept(stack.getOrCreateTag());
     }
 
-    public static void apply(Projectile projectile, ItemStack stack, ShooterDataHolder shooter, float pitch) {
+    public static void apply(Projectile projectile, ItemStack stack, ShooterDataHolder shooter, float pitch, float yaw) {
         if (!(projectile instanceof EntityKineticBullet bullet) || projectile.level().isClientSide()
                 || stack.isEmpty() || shooter == null || !shooter.isAiming) return;
         double distance = distance(stack, activeSlot(stack));
@@ -166,21 +166,42 @@ public final class ZeroingHelper {
         if (!(horizontal > MIN_SPEED) || !Double.isFinite(speed)) return;
 
         MixinEntityKineticBulletAccessor properties = (MixinEntityKineticBulletAccessor) (Object) bullet;
-        double correction = correction(distance, -Math.toRadians(pitch), speed,
-                properties.taczfixes$getGravity(), properties.taczfixes$getFriction(), properties.taczfixes$getLife());
-        if (correction == 0.0) return;
-        double elevation = Math.atan2(velocity.y, horizontal) + correction;
+        float gravity = properties.taczfixes$getGravity();
+        float friction = properties.taczfixes$getFriction();
+        int life = properties.taczfixes$getLife();
+        double sightElevation = -Math.toRadians(pitch);
+        var level = bullet.level();
+        Vec3 acceleration = WindBallistics.acceleration(DimensionWind.sample(level),
+                ((WindSensitiveBullet) bullet).taczfixes$windSensitivity(), gravity, friction);
+        double elevationCorrection = correction(distance, sightElevation, speed, gravity, friction, life);
+        double yawCorrection = 0.0;
+        if (acceleration.lengthSqr() > 0.0) {
+            Vec3 forward = Vec3.directionFromRotation(0.0F, yaw);
+            var flight = new WindBallistics.Flight(speed, gravity, friction, life, bullet.getY(),
+                    level.getSeaLevel(), forward, acceleration);
+            var zero = flight.zero(distance, sightElevation, elevationCorrection);
+            if (zero != null) {
+                elevationCorrection = zero.elevation();
+                yawCorrection = zero.yaw();
+            }
+        }
+        if (elevationCorrection == 0.0 && yawCorrection == 0.0) return;
+        double elevation = Math.atan2(velocity.y, horizontal) + elevationCorrection;
         if (Math.abs(elevation) >= Math.PI / 2.0) return;
         double horizontalScale = speed * Math.cos(elevation) / horizontal;
-        projectile.setDeltaMovement(velocity.x * horizontalScale, speed * Math.sin(elevation), velocity.z * horizontalScale);
+        double sinYaw = Math.sin(yawCorrection);
+        double cosYaw = Math.cos(yawCorrection);
+        double correctedX = (velocity.x * cosYaw - velocity.z * sinYaw) * horizontalScale;
+        double correctedY = speed * Math.sin(elevation);
+        double correctedZ = (velocity.z * cosYaw + velocity.x * sinYaw) * horizontalScale;
+        projectile.setDeltaMovement(correctedX, correctedY, correctedZ);
 
-        Vec3 correctedVelocity = projectile.getDeltaMovement();
-        float correctedYaw = (float) Math.toDegrees(Math.atan2(correctedVelocity.x, correctedVelocity.z));
-        float correctedPitch = (float) Math.toDegrees(Math.atan2(correctedVelocity.y, correctedVelocity.horizontalDistance()));
-        projectile.setYRot(correctedYaw);
-        projectile.setXRot(correctedPitch);
-        projectile.yRotO = correctedYaw;
-        projectile.xRotO = correctedPitch;
+        float correctedYaw = (float) Math.toDegrees(Math.atan2(correctedX, correctedZ));
+        float correctedPitch = (float) Math.toDegrees(Math.atan2(correctedY, Math.hypot(correctedX, correctedZ)));
+        bullet.setYRot(correctedYaw);
+        bullet.setXRot(correctedPitch);
+        bullet.yRotO = correctedYaw;
+        bullet.xRotO = correctedPitch;
     }
 
     public static double correction(double distance, double elevation, double speed, float gravity, float friction, int life) {

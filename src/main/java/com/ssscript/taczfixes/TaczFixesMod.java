@@ -162,6 +162,7 @@ public class TaczFixesMod {
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.BlockPenetrationHandler());
+        MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.WindHandler());
         if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
             try {
                 MinecraftForge.EVENT_BUS.register(Class.forName("com.ssscript.taczfixes.common.handler.GunSpellHandler")
@@ -251,6 +252,7 @@ public class TaczFixesMod {
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             com.ssscript.taczfixes.client.util.TextShowPapiCompat.registerZeroing();
+            com.ssscript.taczfixes.client.util.TextShowPapiCompat.registerWind();
             // 世界渲染结束(AFTER_LEVEL, 手部渲染之前)复制场景颜色/深度, 供 PBR 屏幕空间反射采样。
             MinecraftForge.EVENT_BUS.addListener(
                     com.ssscript.taczfixes.client.render.PbrRenderer::onRenderLevelStage);

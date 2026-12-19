@@ -57,6 +57,7 @@ public class ConfigScreen {
         buildLimbDamage(builder.getOrCreateCategory(cat("limb_damage")), entry);
         buildRicochet(builder.getOrCreateCategory(cat("ricochet")), entry);
         buildBlockPenetration(builder.getOrCreateCategory(cat("block_penetration")), entry);
+        buildWind(builder.getOrCreateCategory(cat("wind")), entry);
         ConfigCategory shooting = builder.getOrCreateCategory(cat("shooting_feel"));
         sub(shooting, entry, "recoil_modifier", e -> buildRecoilModifier(e, entry));
         sub(shooting, entry, "inaccuracy", true, e -> buildInaccuracy(e, entry));
@@ -351,6 +352,17 @@ public class ConfigScreen {
         sub(cat, entry, "penetration_type_multipliers", e ->
                 Config.BLOCK_PENETRATION_TYPE_MULTIPLIERS.forEach((type, value) ->
                         dbl_(e, entry, "block_penetration.type_" + type, value)));
+    }
+
+    private void buildWind(ConfigCategory cat, ConfigEntryBuilder entry) {
+        bool_(cat, entry, "wind.enabled", Config.WIND_ENABLED);
+        dbl_(cat, entry, "wind.change_speed", Config.WIND_CHANGE_SPEED);
+        dbl_(cat, entry, "wind.clear_min_speed", Config.WIND_CLEAR_MIN_SPEED);
+        dbl_(cat, entry, "wind.clear_max_speed", Config.WIND_CLEAR_MAX_SPEED);
+        dbl_(cat, entry, "wind.rain_min_speed", Config.WIND_RAIN_MIN_SPEED);
+        dbl_(cat, entry, "wind.rain_max_speed", Config.WIND_RAIN_MAX_SPEED);
+        dbl_(cat, entry, "wind.thunder_min_speed", Config.WIND_THUNDER_MIN_SPEED);
+        dbl_(cat, entry, "wind.thunder_max_speed", Config.WIND_THUNDER_MAX_SPEED);
     }
 
     private void buildRecoilKnockback(ConfigCategory cat, ConfigEntryBuilder entry) {

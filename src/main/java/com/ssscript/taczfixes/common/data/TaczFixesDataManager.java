@@ -100,6 +100,11 @@ public class TaczFixesDataManager {
         return data == null ? null : data.limb_factor;
     }
 
+    public static double windSensitivity(@Nullable GunTaczFixesData data) {
+        Double value = data == null ? null : data.wind_sensitivity;
+        return value != null && Double.isFinite(value) ? Math.max(0.0, value) : 1.0;
+    }
+
     public static Integer getGunRefitPoint(ItemStack gunStack) {
         if (gunStack == null || gunStack.isEmpty()) return null;
         IGun gun = IGun.getIGunOrNull(gunStack);

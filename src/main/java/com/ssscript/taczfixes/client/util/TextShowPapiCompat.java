@@ -1,5 +1,7 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.common.util.DimensionWind;
+import net.minecraft.client.Minecraft;
 import com.ssscript.taczfixes.common.util.TextShowStorage;
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.client.model.papi.PapiManager;
@@ -31,6 +33,17 @@ public final class TextShowPapiCompat {
             PapiManager.addPapi(name, value);
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void registerWind() {
+        PapiManager.addPapi("taczfixes:wind_speed", stack -> threeDigits(
+                (int) Math.round(DimensionWind.sample(Minecraft.getInstance().level).speed())));
+        PapiManager.addPapi("taczfixes:wind_direction", stack -> threeDigits(
+                (int) Math.round(DimensionWind.sample(Minecraft.getInstance().level).direction()) % 360));
+    }
+
+    private static String threeDigits(int value) {
+        return (value < 10 ? "00" : value < 100 ? "0" : "") + value;
     }
 
     public static void registerZeroing() {

@@ -13,6 +13,8 @@ public class GunTaczFixesData {
     public Double fire_noise;
     /** 方块穿透能力倍率；未配置时使用配置页中的枪械类型倍率。 */
     public Double bullet_penetration;
+    /** 子弹风敏感度倍率，未填写时为 1.0。 */
+    public Double wind_sensitivity;
     /** 穿透预算消耗导致的伤害衰减倍率；未配置时使用方块穿透配置。 */
     public Double pierce_damage_reduction;
     /** 无 _s 材质贴图时的逐枪 PBR 参数；填写字段覆盖全局兜底值。 */

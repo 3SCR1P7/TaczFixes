@@ -2,6 +2,9 @@
   "taczfixes": {
     "zeroing_distances": [50, 100, 200, 300, "auto"],
     "zeroing_switch_sound": "minecraft:ui.button.click",
+    "wind_sensitivity": {
+      "multiplier": 0.7
+    },
     "bullet_penetration": {
       "addend": 1,
       "multiplier": 0.5,

@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.common.util.AimingStaminaState;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,7 +28,9 @@ public class MixinLivingEntityAim {
                 com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager.resolveAimingStamina(shooter.getMainHandItem());
         float threshold = aimCfg.min_stamina_to_aim.floatValue();
         if (threshold <= 0f) return;
-        float max = (float) shooter.getAttributeValue(TaczFixesMod.AIMING_STAMINA_ATTRIBUTE.get());
+        AttributeInstance staminaAttribute = shooter.getAttribute(TaczFixesMod.AIMING_STAMINA_ATTRIBUTE.get());
+        if (staminaAttribute == null) return;
+        float max = (float) staminaAttribute.getValue();
         if (AimingStaminaState.getStamina(shooter.getUUID(), max) < threshold) {
             ci.cancel();
         }

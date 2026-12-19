@@ -5,6 +5,7 @@
     "bullet_penetration": 1.25,
     "pierce_damage_reduction": 1.0,
     "fire_noise": 100,
+    "wind_sensitivity": 1.0,
     // 缺省字段使用默认热量规则。省略整个对象时，优先使用 TaCZ 原生过热。
     "muzzle_heat": {
       "max": 1000,

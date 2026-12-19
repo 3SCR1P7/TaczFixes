@@ -2,39 +2,54 @@ package com.ssscript.taczfixes.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.ssscript.taczfixes.client.util.RangefinderDrawBudget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.ssscript.taczfixes.client.mixin.model.attachment.MixinBedrockAttachmentModelScopeSuppress;
+import com.ssscript.taczfixes.client.util.RangefinderWindProjection;
+import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
+import com.ssscript.taczfixes.client.util.refit.ScopeCullHelper;
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
+import com.ssscript.taczfixes.common.util.ZeroingHelper;
+import com.tacz.guns.api.item.IAttachment;
+import com.tacz.guns.client.model.bedrock.BedrockModel;
 import com.tacz.guns.client.resource.pojo.display.gun.RangefinderManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * 火控瞄具渲染框的锁定与去重:
- * 1. 自定义瞄具槽激活时, 预测框固定在准星中心(渲染 y 直接取锁定值, 不走
- *    getCalibratedYOffset 实时投影, 该投影在自定义槽下会被 handleScopeViewShift 污染而乱飞);
- * 2. 标准与自定义两把火控瞄具同装时, RangefinderManager 全局标志会让两框都绘制,
- *    此处仅在瞄准场景(aimingScene)放行, 备用镜/standby 附件一律抑制, 消除第二个框。
- */
+/** Wind correction for the active optic's native TaCZ impact marker. */
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
 @Mixin(targets = "com.tacz.guns.client.model.functional.RangefinderImpactPredictionRender", remap = false)
 public class MixinRangefinderProjection {
 
-    @Inject(method = "lambda$render$0",
+    @Shadow @Final
+    private BedrockModel bedrockModel;
+
+    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/item/ItemDisplayContext;IILnet/minecraft/client/renderer/MultiBufferSource;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
-    private static void taczfixes$restrictFrameParticle(
-            org.joml.Matrix3f normal, Matrix4f pose,
-            net.minecraft.client.renderer.MultiBufferSource bufferSource,
-            com.mojang.blaze3d.vertex.PoseStack poseStack,
-            com.mojang.blaze3d.vertex.VertexConsumer vertexConsumer,
-            net.minecraft.world.item.ItemDisplayContext transformType, int light, int overlay,
-            CallbackInfo ci) {
-        if (!RangefinderDrawBudget.tryConsume()) {
+    private void taczfixes$skipInactiveOptics(PoseStack pose, VertexConsumer consumer, ItemDisplayContext transform,
+                                              int light, int overlay, MultiBufferSource buffers, CallbackInfo ci) {
+        if (!transform.firstPerson() || ScopeCullHelper.isStandbyOpticPass()
+                || DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND) {
             ci.cancel();
+            return;
+        }
+        var player = Minecraft.getInstance().player;
+        if (player != null && bedrockModel instanceof MixinBedrockAttachmentModelScopeSuppress attachmentModel) {
+            ItemStack gun = player.getMainHandItem();
+            var active = ZeroingHelper.opticId(gun, ScopeSwitchState.getActiveSlot(gun));
+            ItemStack optic = attachmentModel.taczfixes$attachmentItem();
+            IAttachment attachment = optic == null ? null : IAttachment.getIAttachmentOrNull(optic);
+            if (active != null && attachment != null && !active.equals(attachment.getAttachmentId(optic))) ci.cancel();
         }
     }
 
@@ -51,5 +66,13 @@ public class MixinRangefinderProjection {
             }
         }
         return original.call(pose);
+    }
+
+    @WrapOperation(method = "lambda$render$0", at = @At(value = "INVOKE", target =
+            "Lcom/tacz/guns/client/model/functional/RangefinderImpactPredictionRender;renderBox(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lorg/joml/Matrix4f;FIF)V"), remap = false)
+    private static void taczfixes$renderWindImpact(VertexConsumer consumer, Matrix4f pose, float y,
+                                                  int color, float scale, Operation<Void> original) {
+        Matrix4f windPose = RangefinderWindProjection.offset(RenderSystem.getProjectionMatrix(), pose, y);
+        original.call(consumer, windPose, y, color, scale);
     }
 }

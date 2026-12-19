@@ -9,7 +9,6 @@ import com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer;
 import com.ssscript.taczfixes.client.util.LensDepthWriter;
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.TimelessAPI;
-import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -18,8 +17,6 @@ import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.compat.ar.ARCompat;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -48,13 +45,6 @@ public abstract class MixinBedrockGunModelCustomSlot {
             at = @At(value = "INVOKE", target = "Lcom/tacz/guns/compat/ar/ARCompat;shouldAccelerate()Z", remap = false), remap = false)
     private void taczfixes$customSlotRender(PoseStack poseStack, ItemStack itemStack, ItemDisplayContext displayContext, RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha, net.minecraft.client.renderer.MultiBufferSource bufferSource, CallbackInfo ci) {
         handleCustomSlots(poseStack, displayContext, light, overlay, bufferSource);
-
-
-        boolean aiming = taczfixes$isAiming(itemStack);
-        boolean customActive = ScopeSwitchState.getActiveSlot(itemStack) != null;
-        if (aiming && !customActive) {
-            com.ssscript.taczfixes.client.util.RangefinderDrawBudget.setAimingScene(true);
-        }
     }
 
     @Inject(
@@ -97,25 +87,6 @@ public abstract class MixinBedrockGunModelCustomSlot {
             if (optic) return true;
         }
         return false;
-    }
-
-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IIFFFFLnet/minecraft/client/renderer/MultiBufferSource;)V",
-            at = @At("RETURN"), remap = false)
-    private void taczfixes$renderEnd(PoseStack poseStack, ItemStack itemStack, ItemDisplayContext displayContext, RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha, net.minecraft.client.renderer.MultiBufferSource bufferSource, CallbackInfo ci) {
-        com.ssscript.taczfixes.client.util.RangefinderDrawBudget.setAimingScene(false);
-    }
-
-    @Unique
-    private static boolean taczfixes$isAiming(ItemStack gun) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!(mc.getCameraEntity() instanceof LocalPlayer player) || !player.isAlive()) return false;
-        IClientPlayerGunOperator operator = IClientPlayerGunOperator.fromLocalPlayer(player);
-        if (operator == null) return false;
-        float progress = ScopeSwitchState.aimingProgressValue;
-        if (progress < 0.001f) {
-            progress = operator.getClientAimingProgress(mc.getFrameTime());
-        }
-        return progress > 0.5f;
     }
 
     private void handleCustomSlots(PoseStack poseStack, ItemDisplayContext displayContext, int light, int overlay, net.minecraft.client.renderer.MultiBufferSource bufferSource) {

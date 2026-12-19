@@ -42,6 +42,6 @@ public class MixinModernKineticGunDoBulletSpread {
             Vec3 motion = projectile.getDeltaMovement();
             projectile.setDeltaMovement(motion.scale(factor));
         }
-        ZeroingHelper.apply(projectile, gunItem, dataHolder, pitch);
+        ZeroingHelper.apply(projectile, gunItem, dataHolder, pitch, yaw);
     }
 }

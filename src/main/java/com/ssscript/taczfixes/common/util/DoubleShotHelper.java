@@ -55,7 +55,7 @@ public class DoubleShotHelper {
                     gunDisplayId, isTracer, index.getGunData(), index.getBulletData());
             extra.setShotDamageMultiplier(damageMultiplier);
             extra.shootFromRotation(shooter, pitch, yaw, 0.0F, processedSpeed, inaccuracy);
-            ZeroingHelper.apply(extra, gunItem, dataHolder, pitch);
+            ZeroingHelper.apply(extra, gunItem, dataHolder, pitch, yaw);
             world.addFreshEntity(extra);
         });
     }
