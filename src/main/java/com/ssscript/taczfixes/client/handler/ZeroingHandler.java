@@ -93,6 +93,7 @@ public final class ZeroingHandler {
     @SubscribeEvent
     public void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientZeroingData.clear();
+        com.ssscript.taczfixes.common.util.DimensionWind.clearClient();
     }
 
     public static void syncOptic(ItemStack gun, String previous, String next) {

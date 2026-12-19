@@ -124,6 +124,7 @@ public class TaczFixesMod {
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.CompatCommand());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunEnchantmentHandler());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.BlockPenetrationHandler());
+        NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.WindHandler());
         if (net.neoforged.fml.ModList.get().isLoaded("irons_spellbooks")) {
             try {
                 NeoForge.EVENT_BUS.register(Class.forName("com.ssscript.taczfixes.common.handler.GunSpellHandler")

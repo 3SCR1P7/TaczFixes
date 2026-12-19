@@ -84,7 +84,7 @@ public class MultishotHelper {
                 if (speedFactor != 1.0f) {
                     extra.setDeltaMovement(extra.getDeltaMovement().scale(speedFactor));
                 }
-                ZeroingHelper.apply(extra, gunItem, dataHolder, pitch);
+                ZeroingHelper.apply(extra, gunItem, dataHolder, pitch, yaw);
                 world.addFreshEntity(extra);
             });
         }

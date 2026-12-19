@@ -102,6 +102,14 @@ public class Config {
     public static final ModConfigSpec.BooleanValue EXPLOSION_BULLET_ONLY;
     public static final ModConfigSpec.BooleanValue PREVENT_SHOOTING_UNDERWATER;
     public static final ModConfigSpec.BooleanValue BLOCK_PENETRATION_ENABLED;
+    public static final ModConfigSpec.BooleanValue WIND_ENABLED;
+    public static final ModConfigSpec.DoubleValue WIND_CHANGE_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_CLEAR_MIN_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_CLEAR_MAX_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_RAIN_MIN_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_RAIN_MAX_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_THUNDER_MIN_SPEED;
+    public static final ModConfigSpec.DoubleValue WIND_THUNDER_MAX_SPEED;
     public static final ModConfigSpec.BooleanValue ENTITY_PENETRATION_TAKEOVER;
     public static final ModConfigSpec.DoubleValue BLOCK_PENETRATION_SCALE;
     public static final ModConfigSpec.DoubleValue BLOCK_PENETRATION_VARIATION;
@@ -627,6 +635,26 @@ public class Config {
         BUILDER.pop();
         BUILDER.pop();
         SPECS.put("block_penetration", BUILDER.build());
+
+        BUILDER = new ModConfigSpec.Builder();
+        BUILDER.push("wind");
+        WIND_ENABLED = BUILDER.comment("是否启用子弹风偏。").define("enabled", true);
+        WIND_CHANGE_SPEED = BUILDER.comment("风向和风速向目标值变化的速率（每秒）。0 表示保持初始状态。")
+                .defineInRange("change_speed", 0.1, 0.0, 2.0);
+        WIND_CLEAR_MIN_SPEED = BUILDER.comment("晴天最低风速（米/秒）。")
+                .defineInRange("clear_min_speed", 2.0, 0.0, 100.0);
+        WIND_CLEAR_MAX_SPEED = BUILDER.comment("晴天最高风速（米/秒）。")
+                .defineInRange("clear_max_speed", 10.0, 0.0, 100.0);
+        WIND_RAIN_MIN_SPEED = BUILDER.comment("雨天最低风速（米/秒）。")
+                .defineInRange("rain_min_speed", 10.0, 0.0, 100.0);
+        WIND_RAIN_MAX_SPEED = BUILDER.comment("雨天最高风速（米/秒）。")
+                .defineInRange("rain_max_speed", 20.0, 0.0, 100.0);
+        WIND_THUNDER_MIN_SPEED = BUILDER.comment("雷暴最低风速（米/秒）。")
+                .defineInRange("thunder_min_speed", 20.0, 0.0, 100.0);
+        WIND_THUNDER_MAX_SPEED = BUILDER.comment("雷暴最高风速（米/秒）。")
+                .defineInRange("thunder_max_speed", 40.0, 0.0, 100.0);
+        BUILDER.pop();
+        SPECS.put("wind", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("recoil_knockback");

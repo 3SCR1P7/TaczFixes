@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 public class CustomSlotManager {
     private static final Map<ResourceLocation, Set<ResourceLocation>> ALLOW_TAGS = new ConcurrentHashMap<>();
@@ -100,10 +101,24 @@ public class CustomSlotManager {
                 && cachedEntriesStamp == dataStamp && cachedEntries != null) {
             return cachedEntries;
         }
+        IGun gun = IGun.getIGunOrNull(gunStack);
+        if (gun == null) return new LinkedHashMap<>();
+        Map<String, SlotEntry> result = resolveEntries(gunStack, getSlots(gun.getGunId(gunStack)),
+                AttachmentTaczFixesManager::resolveData);
+        cachedEntriesStack = gunStack;
+        cachedEntriesTagHash = tagHash;
+        cachedEntriesStamp = dataStamp;
+        cachedEntries = result;
+        cachedSlots = null;
+        return result;
+    }
+
+    public static Map<String, SlotEntry> resolveEntries(ItemStack gunStack, Map<String, CustomSlotDefinition> slots,
+                                                         Function<ResourceLocation, AttachmentTaczFixesData> attachments) {
         Map<String, SlotEntry> result = new LinkedHashMap<>();
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return result;
-        for (Map.Entry<String, CustomSlotDefinition> entry : getSlots(gun.getGunId(gunStack)).entrySet()) {
+        for (Map.Entry<String, CustomSlotDefinition> entry : slots.entrySet()) {
             if (entry.getValue() != null) {
                 result.put(entry.getKey(), new SlotEntry(entry.getValue(), ItemStack.EMPTY,
                         AttachmentType.NONE, null, entry.getKey()));
@@ -135,7 +150,9 @@ public class CustomSlotManager {
             if (!processedMounts.add(mountKey)) continue;
             IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
             if (attachment == null) continue;
-            AttachmentSlotsConfig config = AttachmentTaczFixesManager.getSlotsConfig(stack);
+            ResourceLocation id = attachment.getAttachmentId(stack);
+            AttachmentTaczFixesData data = id == null ? null : attachments.apply(id);
+            AttachmentSlotsConfig config = data == null ? null : data.attachment_slots;
             if (config == null || config.slots == null || config.slots.isEmpty()) continue;
             for (Map.Entry<String, CustomSlotDefinition> slot : config.slots.entrySet()) {
                 String provided = slot.getKey();
@@ -148,11 +165,6 @@ public class CustomSlotManager {
                 }
             }
         }
-        cachedEntriesStack = gunStack;
-        cachedEntriesTagHash = tagHash;
-        cachedEntriesStamp = dataStamp;
-        cachedEntries = result;
-        cachedSlots = null;
         return result;
     }
 

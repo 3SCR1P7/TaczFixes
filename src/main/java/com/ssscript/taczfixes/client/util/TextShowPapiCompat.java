@@ -1,5 +1,7 @@
 package com.ssscript.taczfixes.client.util;
 
+import com.ssscript.taczfixes.common.util.DimensionWind;
+import net.minecraft.client.Minecraft;
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.util.TextShowStorage;
 import com.tacz.guns.client.model.papi.PapiManager;
@@ -28,6 +30,17 @@ public final class TextShowPapiCompat {
     }
 
     /** 注册枪包可选的归零文本占位符。枪包需自行在瞄具模型中添加 text_show 节点。 */
+    public static void registerWind() {
+        PapiManager.addPapi("taczfixes:wind_speed", stack -> threeDigits(
+                (int) Math.round(DimensionWind.sample(Minecraft.getInstance().level).speed())));
+        PapiManager.addPapi("taczfixes:wind_direction", stack -> threeDigits(
+                (int) Math.round(DimensionWind.sample(Minecraft.getInstance().level).direction()) % 360));
+    }
+
+    private static String threeDigits(int value) {
+        return (value < 10 ? "00" : value < 100 ? "0" : "") + value;
+    }
+
     public static void registerZeroing() {
         final String name = "taczfixes:zeroing";
         if (!REGISTERED.add(name)) return;

@@ -8,6 +8,7 @@ import com.ssscript.taczfixes.common.util.BlockPenetrationLogic;
 import com.ssscript.taczfixes.common.util.MetalImpactSparks;
 import com.ssscript.taczfixes.common.util.BulletPenetrationAccess;
 import com.ssscript.taczfixes.common.util.RicochetAccess;
+import com.ssscript.taczfixes.common.util.WindBallistics;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.resource.pojo.data.gun.BulletData;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
@@ -374,10 +375,12 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
 
     @Inject(method = "tick", at = @At("RETURN"), remap = false)
     private void afterTick(CallbackInfo ci) {
+        EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
         if (this.taczfixes_ricocheted) {
-            ((EntityKineticBullet) (Object) this).setDeltaMovement(new Vec3(this.taczfixes_rx, this.taczfixes_ry, this.taczfixes_rz));
+            bullet.setDeltaMovement(new Vec3(this.taczfixes_rx, this.taczfixes_ry, this.taczfixes_rz));
             this.taczfixes_ricocheted = false;
         }
+        WindBallistics.apply(bullet);
     }
 
     @ModifyArg(method = "onHitEntity",

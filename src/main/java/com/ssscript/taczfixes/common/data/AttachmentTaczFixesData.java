@@ -15,6 +15,7 @@ public class AttachmentTaczFixesData {
     public Modifier fire_noise;
     /** 配件对方块穿透能力倍率的修饰器。 */
     public Modifier bullet_penetration;
+    public Modifier wind_sensitivity;
     /** 配件对穿透伤害衰减倍率的修饰器。 */
     public Modifier pierce_damage_reduction;
     public Modifier friction;

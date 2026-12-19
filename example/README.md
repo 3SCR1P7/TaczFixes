@@ -49,6 +49,7 @@ tacz/<枪包>/
 | `enchantment_ability` | 附魔能力值（影响附魔台可获得附魔） |
 | `allow_shooting_underwater` | 是否允许水下开火 |
 | `suppression` | 压制效果（检测范围、曝光/模糊/变暗的强度、持续时间、范围） |
+| `wind_sensitivity` | 子弹受风程度，默认 `1.0`，设为 `0` 可关闭该枪的风偏 |
 | `durability` | 枪械耐久：上限、每次开火消耗、耗尽行为（`remove`/`disable`/`none`）、铁砧修复材料与修复量、是否允许合并修复、是否显示耐久条 |
 | `blocking` | 贴墙阻挡：启用距离区间、模型倾斜角度/后退/水平偏移、子弹偏转、过近禁止开火/瞄准 |
 | `imbuement` | 法术灌注（Iron's Spells）：次数、冷却、魔力/冷却倍率 |
@@ -124,6 +125,13 @@ tacz/<枪包>/
 | `ammo_amount` | 弹容调整（`addend`） |
 | `fire_mode_enable` / `fire_mode_disable` | 装上后解锁/禁用指定开火模式 |
 | `jump_inaccuracy` | 滞空散布倍率与涨落速度调整 |
+
+### 风偏与瞄具文本
+
+- 配件 data 的 `taczfixes.wind_sensitivity` 支持 TaCZ modifier 对象，例如 `{"multiplier": 0.7}` 将风敏感度乘以 0.7。最终敏感度限制在 0 到 100。
+- 在瞄具模型的 `text_show` 中写 `%taczfixes:wind_speed% mps`，显示三位整数风速，例如 `002 mps`。
+- 写 `%taczfixes:wind_direction% d` 显示三位风向。例如 `034 d` 表示风从正北顺时针 34° 的方向吹来。
+- 风偏使用该维度的海平面高度，每刻给海平面及以上的子弹增加水平速度。实际风偏随 TaCZ 的 `friction` 增大而变强，随 `gravity` 增大而变弱。
 
 ## 3. 配件 display 扩展
 

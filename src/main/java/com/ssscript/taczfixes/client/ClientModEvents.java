@@ -109,6 +109,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(com.ssscript.taczfixes.client.hud.CustomHudController.instance());
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationClientEvents());
             TextShowPapiCompat.registerZeroing();
+            TextShowPapiCompat.registerWind();
             // 启动后后台检查已安装枪包更新; 有更新时在枪包管理界面显示红点
             com.ssscript.taczfixes.client.util.curseforge.GunPackUpdateChecker.checkOnStartupAsync();
         });

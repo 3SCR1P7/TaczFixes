@@ -178,6 +178,47 @@ public class AttachmentTaczFixesManager {
         return applyModifier(gunItem, base, data -> data.friction);
     }
 
+    public static double applyWindSensitivity(ItemStack stack, ResourceLocation gunId) {
+        if (gunId == null) return 1.0;
+        double base = TaczFixesDataManager.windSensitivity(TaczFixesDataManager.get(TaczFixesDataManager.resolveDataId(gunId)));
+        return applyWindSensitivity(stack, base, CustomSlotManager.getEntries(stack),
+                AttachmentTaczFixesManager::resolveData, AttachmentTaczFixesManager::get);
+    }
+
+    public static double applyWindSensitivity(ItemStack stack, double base,
+                                              Map<String, CustomSlotManager.SlotEntry> slots,
+                                              Function<ResourceLocation, AttachmentTaczFixesData> attachments,
+                                              Function<ResourceLocation, AttachmentTaczFixesData> adapterData) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return base;
+        List<Modifier> modifiers = new ArrayList<>();
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type == AttachmentType.NONE) continue;
+            ResourceLocation id = gun.getAttachmentId(stack, type);
+            if (id == null || DefaultAssets.isEmptyAttachmentId(id)) id = gun.getBuiltInAttachmentId(stack, type);
+            if (id != null && !DefaultAssets.isEmptyAttachmentId(id)) addWindModifier(modifiers, attachments.apply(id));
+            ResourceLocation adapter = com.tacz.guns.util.SlotAdapterHelper.getSlotAdapter(stack, type);
+            addWindModifier(modifiers, adapterData.apply(adapterDataId(adapter)));
+        }
+        for (var entry : slots.entrySet()) {
+            String slot = entry.getKey();
+            ItemStack item = CustomSlotStorage.getEffective(stack, slot, entry.getValue().def());
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
+            if (attachment != null) {
+                ResourceLocation id = attachment.getAttachmentId(item);
+                if (id != null) addWindModifier(modifiers, attachments.apply(id));
+            }
+            ResourceLocation adapter = CustomSlotStorage.getAdapter(stack, slot);
+            addWindModifier(modifiers, adapterData.apply(adapterDataId(adapter)));
+        }
+        double value = modifiers.isEmpty() ? base : AttachmentPropertyManager.eval(modifiers, base);
+        return Math.min(100.0, Double.isFinite(value) ? Math.max(0.0, value) : base);
+    }
+
+    private static void addWindModifier(List<Modifier> result, @Nullable AttachmentTaczFixesData data) {
+        if (data != null && data.wind_sensitivity != null) result.add(data.wind_sensitivity);
+    }
+
     public static int getRefitPointConsume(ItemStack attachmentStack) {
         if (attachmentStack == null || attachmentStack.isEmpty()) return 0;
         IAttachment attachment = IAttachment.getIAttachmentOrNull(attachmentStack);
@@ -678,6 +719,12 @@ public class AttachmentTaczFixesManager {
     }
 
     private static List<AttachmentTaczFixesData> collectData(ItemStack gunItem) {
+        return collectData(gunItem, AttachmentTaczFixesManager::resolveData, AttachmentTaczFixesManager::get);
+    }
+
+    private static List<AttachmentTaczFixesData> collectData(ItemStack gunItem,
+                                                            Function<ResourceLocation, AttachmentTaczFixesData> attachments,
+                                                            Function<ResourceLocation, AttachmentTaczFixesData> adapters) {
         List<AttachmentTaczFixesData> result = new ArrayList<>();
         if (gunItem == null) return result;
         IGun gun = IGun.getIGunOrNull(gunItem);
@@ -686,35 +733,62 @@ public class AttachmentTaczFixesManager {
             if (type == AttachmentType.NONE) continue;
             ResourceLocation id = gun.getAttachmentId(gunItem, type);
             if (DefaultAssets.isEmptyAttachmentId(id)) continue;
-            AttachmentTaczFixesData data = resolveData(id);
+            AttachmentTaczFixesData data = attachments.apply(id);
             if (data != null) {
                 result.add(data);
             }
         }
-        collectAdapterData(gunItem, result);
+        collectAdapterData(gunItem, result, adapters);
         return result;
     }
 
     /** 把已安装槽位适配器(标准槽 + 自定义槽)的 data 也纳入, 使其像配件一样提供加成。 */
-    private static void collectAdapterData(ItemStack gunItem, List<AttachmentTaczFixesData> result) {
+    private static void collectAdapterData(ItemStack gunItem, List<AttachmentTaczFixesData> result,
+                                           Function<ResourceLocation, AttachmentTaczFixesData> adapters) {
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
-            addAdapterData(com.tacz.guns.util.SlotAdapterHelper.getSlotAdapter(gunItem, type), result);
+            addAdapterData(com.tacz.guns.util.SlotAdapterHelper.getSlotAdapter(gunItem, type), result, adapters);
         }
         for (String slotId : CustomSlotManager.getSlots(gunItem).keySet()) {
-            addAdapterData(CustomSlotStorage.getAdapter(gunItem, slotId), result);
+            addAdapterData(CustomSlotStorage.getAdapter(gunItem, slotId), result, adapters);
         }
     }
 
-    private static void addAdapterData(@Nullable ResourceLocation adapterId, List<AttachmentTaczFixesData> result) {
-        if (adapterId == null) return;
-        ResourceLocation dataId = TimelessAPI.getCommonSlotAdapterIndex(adapterId)
-                .map(index -> index.getPojo().getData())
-                .orElse(null);
-        AttachmentTaczFixesData data = dataId == null ? null : get(dataId);
+    private static void addAdapterData(@Nullable ResourceLocation adapterId, List<AttachmentTaczFixesData> result,
+                                       Function<ResourceLocation, AttachmentTaczFixesData> adapters) {
+        AttachmentTaczFixesData data = adapters.apply(adapterDataId(adapterId));
         if (data != null) {
             result.add(data);
         }
+    }
+
+    @Nullable
+    private static ResourceLocation adapterDataId(@Nullable ResourceLocation adapterId) {
+        return adapterId == null ? null : TimelessAPI.getCommonSlotAdapterIndex(adapterId)
+                .map(index -> index.getPojo().getData()).orElse(null);
+    }
+
+    public static FlightProperties flightProperties(ItemStack stack, float gravity, float friction, float lifeSeconds,
+                                                     Function<ResourceLocation, AttachmentTaczFixesData> attachments,
+                                                     Function<ResourceLocation, AttachmentTaczFixesData> adapters) {
+        var data = collectData(stack, attachments, adapters);
+        float effectiveGravity = flightProperty(data, gravity, value -> value.gravity);
+        float effectiveFriction = flightProperty(data, friction, value -> value.friction);
+        float effectiveLife = flightProperty(data, lifeSeconds, value -> value.bullet_life);
+        return new FlightProperties(effectiveGravity, effectiveFriction, (int) (effectiveLife * 20.0F));
+    }
+
+    private static float flightProperty(List<AttachmentTaczFixesData> data, float base,
+                                        Function<AttachmentTaczFixesData, Modifier> field) {
+        List<Modifier> modifiers = new ArrayList<>();
+        for (var entry : data) {
+            Modifier modifier = field.apply(entry);
+            if (modifier != null) modifiers.add(modifier);
+        }
+        return modifiers.isEmpty() ? base : (float) AttachmentPropertyManager.eval(modifiers, base);
+    }
+
+    public record FlightProperties(float gravity, float friction, int life) {
     }
 
     public static AttachmentTaczFixesData resolveData(ResourceLocation attachmentId) {
