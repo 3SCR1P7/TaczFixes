@@ -984,7 +984,15 @@ public class ConfigScreen {
         };
     }
 
+    private boolean shaderPackActive() {
+        return com.ssscript.taczfixes.client.util.IrisShaderCompat.isShaderPackInUse();
+    }
+
     private String prerequisite(String slug) {
+        if ((slug.equals("visual_effect.bloom") || slug.equals("visual_effect.emission_strength")
+                || slug.equals("visual_effect.gun_barrel_heat")) && shaderPackActive()) {
+            return null;
+        }
         if (slug.startsWith("visual_effect.bloom_")) {
             return slug.equals("visual_effect.bloom_wide_strength") ? "visual_effect.bloom_wide" : "visual_effect.bloom";
         }
@@ -1014,9 +1022,9 @@ public class ConfigScreen {
         }
         return switch (prerequisite) {
             case "visual_effect.enabled" -> draft(Config.PBR_ENABLED);
-            case "visual_effect.gun_barrel_heat" -> draft(Config.PBR_ENABLED) && draft(Config.GUN_BARREL_HEAT);
-            case "visual_effect.bloom" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM);
-            case "visual_effect.bloom_wide" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
+            case "visual_effect.gun_barrel_heat" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.GUN_BARREL_HEAT);
+            case "visual_effect.bloom" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.PBR_BLOOM);
+            case "visual_effect.bloom_wide" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
             case "visual_effect.ssr" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_SSR);
             case "visual_effect.fallback_material" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_FALLBACK_MATERIAL);
             case "aim_blur.enabled" -> draft(Config.AIM_BLUR_ENABLED);

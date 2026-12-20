@@ -1,5 +1,6 @@
 #version 150
 #moj_import <fog.glsl>
+#moj_import <taczfixes:barrel_heat.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler3;
@@ -402,8 +403,7 @@ void main() {
     vec3 glow = base.rgb * rawVertexColor.rgb * ColorModulator.rgb * emission * EmissionStrength;
     glow += camoGlow * rawVertexColor.rgb * ColorModulator.rgb;
     float heatGlow = barrelHeat * barrelHeat;
-    vec3 barrelGlow = mix(vec3(0.8, 0.026, 0.008), vec3(1.0, 0.22, 0.035), heatGlow)
-            * heatGlow * 0.65;
+    vec3 barrelGlow = barrelRadiance(heatGlow);
     glow += barrelGlow * alpha;
     float fog = 1.0 - smoothstep(FogStart, max(FogEnd, FogStart + 0.001), vertexDistance);
 

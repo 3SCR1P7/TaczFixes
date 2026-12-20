@@ -148,7 +148,8 @@ public final class GunBarrelHeat {
 
     public static boolean beginModel(BedrockModel model, ItemDisplayContext context) {
         Draw draw = COLD;
-        if (PbrRenderer.enabled() && Config.GUN_BARREL_HEAT.get() && (context.firstPerson()
+        if ((PbrRenderer.enabled() || ShaderPackGunEffects.collectingHeat())
+                && Config.GUN_BARREL_HEAT.get() && (context.firstPerson()
                 || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 || context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
                 || context == ItemDisplayContext.GROUND || context == ItemDisplayContext.FIXED)) {

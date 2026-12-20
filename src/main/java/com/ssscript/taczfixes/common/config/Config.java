@@ -1815,7 +1815,7 @@ public class Config {
 
         BUILDER = new ForgeConfigSpec.Builder();
         GUN_BARREL_HEAT = BUILDER
-                .comment("是否启用枪管与枪口配件的发热、发红和反射热扰动（需要开启 PBR 反光）。默认值：true")
+                .comment("是否启用枪管与枪口配件的红热效果。使用光影包时可独立开启，反射热扰动需要内置 PBR 反光。默认值：true")
                 .define("gun_barrel_heat", true);
         GUN_BARREL_HEAT_PER_SHOT = BUILDER
                 .comment("默认每发开火增加的枪管热量。默认值：20")

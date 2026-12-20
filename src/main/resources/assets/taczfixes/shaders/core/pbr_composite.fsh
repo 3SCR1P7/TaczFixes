@@ -1,4 +1,5 @@
 #version 150
+#moj_import <taczfixes:barrel_heat.glsl>
 #moj_import <taczfixes:gun_effects.glsl>
 // 窄光晕 + 宽光晕合成到主目标(一次全屏 pass)。
 // 遮挡: 模糊链把每个像素的光源深度留在 alpha 里, 这里和场景深度比较, 前景(手臂等)比光源近时
@@ -9,6 +10,8 @@ uniform sampler2D SceneDepth;
 uniform sampler2D NarrowDepth;
 uniform sampler2D WideDepth;
 uniform sampler2D OutlineDepth;
+uniform sampler2D HeatMask;
+uniform int HasHeat;
 uniform float Strength;
 uniform float WideStrength;
 uniform int ReticleOnly;
@@ -44,6 +47,15 @@ void main() {
     if (insideScope != (ReticleOnly != 0)) {
         discard;
     }
+    // Match the direct heat contributions of gun_pbr (0.25 + 0.65) at full resolution.
+    vec3 heat = vec3(0.0);
+    if (HasHeat != 0) {
+        heat = barrelRadiance(texelFetch(HeatMask, ivec2(gl_FragCoord.xy), 0).a) * 0.90;
+        if (Strength == 0.0) {
+            fragColor = vec4(heat, 0.0);
+            return;
+        }
+    }
     float sceneDepth = texture(SceneDepth, texCoord).r;
     vec4 narrow = texture(Sampler0, texCoord);
     // Temporal smoothing keeps only color. Otherwise the blur texture already carries depth.
@@ -59,7 +71,7 @@ void main() {
                 : StrictDepth != 0 ? worldOcclusion(sceneDepth, wide) : occlusion(sceneDepth, wideDepth);
         color += wide.rgb * WideStrength * wideVisibility;
     }
-    color *= 1.6;
+    color = color * 1.6 + heat;
     // 在裁剪矩形边缘做平滑淡出, 避免硬切出一条跳动的亮线。
     if (HasScissor != 0) {
         float edge = min(min(gl_FragCoord.x - ScissorRect.x, ScissorRect.z - gl_FragCoord.x),
@@ -73,9 +85,9 @@ void main() {
         vec4 data = texelFetch(OutlineDepth, pixel, 0);
         float depth = unpackDepth(data);
         if (CosmeticParticles != 0 && gunStyle(data) == 0) {
-            float sourceDepth;
-            vec4 particle = edgeParticle(OutlineDepth, SceneDepth, gl_FragCoord.xy, sourceDepth);
-            if (particle.a > 0.0 && sourceDepth <= sceneDepth + 0.000001) {
+            ivec2 source;
+            vec4 particle = readParticle(pixel, textureSize(OutlineDepth, 0), source);
+            if (particle.a > 0.0) {
                 fragColor = vec4(particle.rgb + color, particle.a);
                 return;
             }
