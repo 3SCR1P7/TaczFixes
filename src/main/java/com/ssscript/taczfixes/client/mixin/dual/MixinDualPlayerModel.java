@@ -2,7 +2,6 @@ package com.ssscript.taczfixes.client.mixin.dual;
 
 import com.ssscript.taczfixes.client.util.dual.DualThirdPersonArmPose;
 import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
-import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -45,8 +44,8 @@ public abstract class MixinDualPlayerModel<T extends LivingEntity> extends Human
         }
         boolean slimArms = entity instanceof AbstractClientPlayer player
                 && player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
-        taczfixes$trackedLastPose = ThirdPersonAnimationTracker.applyHumanoidPose(entity, rightArm, leftArm,
-                head, (ArmedModel) this, slimArms);
+        taczfixes$trackedLastPose = ThirdPersonAnimationTracker.applyHumanoidPose(entity, this,
+                slimArms, limbSwing, limbSwingAmount);
         if (taczfixes$trackedLastPose) {
             PlayerModel<?> model = (PlayerModel<?>) (Object) this;
             model.rightSleeve.copyFrom(rightArm);
