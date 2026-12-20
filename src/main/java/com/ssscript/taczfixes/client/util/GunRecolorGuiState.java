@@ -16,6 +16,7 @@ import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.network.ClientMessageGunColor;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
+import com.ssscript.taczfixes.common.compat.LrWeapons;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
@@ -117,6 +118,10 @@ public final class GunRecolorGuiState {
         targetSlot = null;
         targetItem = ItemStack.EMPTY;
         ItemStack gun = gun();
+        if (LrWeapons.supports(gun)) {
+            GunRecolorManager.applyClusterCountFor(gun);
+            return;
+        }
         if (gun.isEmpty()) {
             return;
         }
@@ -228,11 +233,11 @@ public final class GunRecolorGuiState {
         PANEL.clear();
         CLUSTER_ROWS.clear();
         ACTION_BUTTONS.clear();
-        boolean gunTarget = targetSlot == null && IGun.getIGunOrNull(target()) != null;
+        boolean gunTarget = targetSlot == null && (IGun.getIGunOrNull(target()) != null || LrWeapons.supports(target()));
         if (effectsPage && gunTarget) {
             new RecolorEffectsPanel(GunCosmetics.get(target()), settings -> {
                 ItemStack gun = gun();
-                if (IGun.getIGunOrNull(gun) == null) return;
+                if (IGun.getIGunOrNull(gun) == null && !LrWeapons.supports(gun)) return;
                 settings.save(gun);
                 changedCosmetics = settings;
             }, GunRecolorGuiState::send).build(X, Y, W,

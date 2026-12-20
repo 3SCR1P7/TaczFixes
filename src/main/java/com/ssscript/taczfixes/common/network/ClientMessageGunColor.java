@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.common.util.TaczItemCompat;
 import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
+import com.ssscript.taczfixes.common.compat.LrWeapons;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -65,7 +66,8 @@ public class ClientMessageGunColor {
         ServerPlayer player = context.getSender();
         if (player == null) return;
         ItemStack gunStack = player.getMainHandItem();
-        if (IGun.getIGunOrNull(gunStack) == null) return;
+        if (IGun.getIGunOrNull(gunStack) == null
+                && (!message.slotId.isEmpty() || !LrWeapons.supports(gunStack))) return;
         int[] targets = message.targets;
         if (targets.length > GunColorStorage.MAX_CLUSTERS) {
             targets = Arrays.copyOf(targets, GunColorStorage.MAX_CLUSTERS);
