@@ -5,6 +5,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.ssscript.taczfixes.common.data.GunPackInfoScanner;
+import com.ssscript.taczfixes.common.data.GunPackSettings;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.apache.logging.log4j.LogManager;
@@ -57,18 +59,12 @@ public final class CamoPackScanner {
         if (!Files.isDirectory(taczDir)) {
             return result;
         }
-        List<Path> packs = new ArrayList<>();
-        try (Stream<Path> stream = Files.list(taczDir)) {
-            stream.filter(path -> Files.isDirectory(path)
-                            || path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip"))
-                    .sorted()
-                    .forEach(packs::add);
-        } catch (IOException ex) {
-            LOGGER.warn("taczfixes: failed to list gun pack directory {}", taczDir, ex);
-            return result;
-        }
         Map<ResourceLocation, String> owners = new HashMap<>();
-        for (Path pack : packs) {
+        for (GunPackInfoScanner.PackInfoData info : GunPackInfoScanner.scan(taczDir, language)) {
+            if (GunPackSettings.isDisabled(info.id())) {
+                continue;
+            }
+            Path pack = info.path();
             try {
                 if (Files.isDirectory(pack)) {
                     scanDirectoryPack(pack, result, owners, language);

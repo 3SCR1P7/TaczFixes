@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v1.client.handler.FirstPersonRenderHandler;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.animation.AnimationController;
@@ -596,11 +597,22 @@ public final class OffhandDisplayManager {
         }
         if (restartMain && player != null && !nextMainStack.isEmpty() && (renderer = getGunRenderer(nextMainStack)) != null) {
             try {
-                renderer.tryInit(nextMainStack, player, 0.0f);
+                resumeMainDraw(renderer, nextMainStack, player);
             } catch (RuntimeException exception) {
                 TaczFixesMod.LOGGER.error("Failed to restart compensated main-hand draw animation", exception);
             }
         }
+    }
+
+    private static void resumeMainDraw(GunItemRendererWrapper renderer, ItemStack stack, LocalPlayer player) {
+        if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(Minecraft.getInstance())) {
+            // A same-model hotbar switch can finish before or after our offhand timer.
+            // Only compensate a missing draw if SBM is neither switching nor already active.
+            if (FirstPersonRenderHandler.shouldLockVanilla(InteractionHand.MAIN_HAND)) return;
+            var machine = renderer.getStateMachine(stack);
+            if (machine != null && machine.isInitialized()) return;
+        }
+        renderer.tryInit(stack, player, 0.0f);
     }
 
     private static boolean restartActiveOffhandDisplay(ItemStack nextOffhandStack) {
@@ -810,7 +822,7 @@ public final class OffhandDisplayManager {
         clear();
         if (restartMain && player != null && mainStack != null && !mainStack.isEmpty() && (renderer = getGunRenderer(mainStack)) != null) {
             try {
-                renderer.tryInit(mainStack, player, 0.0f);
+                resumeMainDraw(renderer, mainStack, player);
             } catch (RuntimeException exception) {
                 TaczFixesMod.LOGGER.error("Failed to cancel compensated main-hand put-away", exception);
             }

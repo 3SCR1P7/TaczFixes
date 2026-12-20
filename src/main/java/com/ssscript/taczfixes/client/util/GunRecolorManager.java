@@ -5,6 +5,7 @@ import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
 import com.tacz.guns.api.TimelessAPI;
+import com.ssscript.taczfixes.common.compat.LrWeapons;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -165,7 +166,7 @@ public final class GunRecolorManager {
         ItemStack owner = currentCamoSource();
         if (owner != null && owner.getItem() instanceof IGun) return owner;
         for (ItemStack item : RENDER_STACK.get()) {
-            if (item.getItem() instanceof IGun) return item;
+            if (item.getItem() instanceof IGun || LrWeapons.supports(item)) return item;
         }
         return ItemStack.EMPTY;
     }
@@ -303,7 +304,8 @@ public final class GunRecolorManager {
         if (isSuppressed()) return null;
         ItemStack stack = currentStack();
         if (stack == null || stack.isEmpty()) return null;
-        if (!(stack.getItem() instanceof IGun) && !(stack.getItem() instanceof IAttachment)) return null;
+        if (!(stack.getItem() instanceof IGun) && !(stack.getItem() instanceof IAttachment)
+                && !LrWeapons.supports(stack)) return null;
         // 只允许用物品自己的贴图做调色, 防止残留/错误的渲染上下文把别的调色板套到当前贴图上
         ResourceLocation own = originalTexture(stack);
         if (own == null || !own.equals(original)) return null;
@@ -400,6 +402,10 @@ public final class GunRecolorManager {
         try {
             if (item.getItem() instanceof IGun) {
                 return TimelessAPI.getGunDisplay(item).map(GunDisplayInstance::getModelTexture).orElse(null);
+            }
+            if (LrWeapons.supports(item)) {
+                var renderer = LrWeaponRender.renderer(item);
+                return renderer == null ? null : renderer.getTextureLocation(item);
             }
             IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
             if (attachment == null) return null;

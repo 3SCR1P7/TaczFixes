@@ -35,14 +35,14 @@ public abstract class MixinMouseHandlerRefitViewInput {
     @Inject(method = "m_91530_", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$refitModelPress(long windowPointer, int button, int action, int mods, CallbackInfo ci) {
         Screen screen = Minecraft.getInstance().screen;
-        if (!(screen instanceof GunRefitScreen refitScreen)) return;
+        if (!(screen instanceof GunRefitScreen)) return;
         if (ci.isCancelled()) return;
         double mx = taczfixes$refitToGuiX(Minecraft.getInstance().mouseHandler.xpos());
         double my = taczfixes$refitToGuiY(Minecraft.getInstance().mouseHandler.ypos());
         if (button == 0) {
             if (action == GLFW.GLFW_PRESS) {
                 if (PosAlterGuiState.isHoveringSlider(mx, my) || taczfixes$passToScreen(mx, my)
-                        || taczfixes$overWidget(refitScreen, mx, my)) {
+                        || taczfixes$overWidget(screen, mx, my)) {
                     return;
                 }
                 RefitViewMode.beginDrag(mx, my);
@@ -55,7 +55,7 @@ public abstract class MixinMouseHandlerRefitViewInput {
             }
         } else if (button == 1) {
             if (action == GLFW.GLFW_PRESS) {
-                if (taczfixes$passToScreen(mx, my) || taczfixes$overWidget(refitScreen, mx, my)) {
+                if (taczfixes$passToScreen(mx, my) || taczfixes$overWidget(screen, mx, my)) {
                     return;
                 }
                 RefitViewMode.beginPan(mx, my);
@@ -68,7 +68,7 @@ public abstract class MixinMouseHandlerRefitViewInput {
             }
         } else if (button == 2) {
             if (action == GLFW.GLFW_PRESS) {
-                taczfixes$resetViewModel(refitScreen);
+                taczfixes$resetViewModel((GunRefitScreen) screen);
                 ci.cancel();
             } else if (action == GLFW.GLFW_RELEASE) {
                 ci.cancel();
@@ -95,11 +95,11 @@ public abstract class MixinMouseHandlerRefitViewInput {
     @Inject(method = "m_91526_", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$refitModelScroll(long windowPointer, double xOffset, double yOffset, CallbackInfo ci) {
         Screen screen = Minecraft.getInstance().screen;
-        if (!(screen instanceof GunRefitScreen refitScreen)) return;
+        if (!(screen instanceof GunRefitScreen)) return;
         if (taczfixes$pickerExpanded()) return;
         double mx = taczfixes$refitToGuiX(Minecraft.getInstance().mouseHandler.xpos());
         double my = taczfixes$refitToGuiY(Minecraft.getInstance().mouseHandler.ypos());
-        if (PosAlterGuiState.isHoveringSlider(mx, my) || taczfixes$overWidget(refitScreen, mx, my)) {
+        if (PosAlterGuiState.isHoveringSlider(mx, my) || taczfixes$overWidget(screen, mx, my)) {
             return;
         }
         RefitViewMode.addScroll(yOffset);
@@ -108,7 +108,8 @@ public abstract class MixinMouseHandlerRefitViewInput {
 
     @Inject(method = "m_91561_", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$refitModelMove(long windowPointer, double xpos, double ypos, CallbackInfo ci) {
-        if (!(Minecraft.getInstance().screen instanceof GunRefitScreen)) return;
+        Screen screen = Minecraft.getInstance().screen;
+        if (!(screen instanceof GunRefitScreen)) return;
         double gx = taczfixes$refitToGuiX(xpos);
         double gy = taczfixes$refitToGuiY(ypos);
         RefitViewMode.updateCursor(gx, gy);

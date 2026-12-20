@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.mixin.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.handler.ScopeFovTransitionHandler;
+import com.ssscript.taczfixes.client.screen.LrRecolorScreen;
 import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,6 +17,7 @@ public class MixinGameRendererWorldFovMark {
 
     @Inject(method = "renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"))
     private void taczfixes$markWorldFov(float partialTicks, long nanoTime, PoseStack poseStack, CallbackInfo ci) {
+        LrRecolorScreen.updateFrame();
         ThirdPersonAnimationTracker.updateFrame(partialTicks);
         ScopeFovTransitionHandler.markWorldFovCall();
     }
