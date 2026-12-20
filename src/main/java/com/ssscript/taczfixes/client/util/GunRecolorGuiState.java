@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.util;
 import com.ssscript.taczfixes.client.util.recolor.RecolorActionButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorCamoButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorClusterButton;
+import com.ssscript.taczfixes.client.util.recolor.RecolorEffectsPanel;
 import com.ssscript.taczfixes.client.util.recolor.RecolorPanelBackground;
 import com.ssscript.taczfixes.client.util.recolor.RecolorPanelWidget;
 import com.ssscript.taczfixes.client.util.recolor.RecolorSlider;
@@ -12,6 +13,7 @@ import com.ssscript.taczfixes.common.network.ClientMessageGunColor;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
+import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
@@ -41,6 +43,8 @@ public final class GunRecolorGuiState {
     private static final int SLIDER_H = 18;
 
     private static boolean open;
+    private static boolean effectsPage;
+    private static GunCosmetics changedCosmetics;
     private static int selected = -1;
     private static String targetSlot;
     private static ItemStack targetItem = ItemStack.EMPTY;
@@ -104,6 +108,8 @@ public final class GunRecolorGuiState {
 
     public static void open() {
         open = true;
+        effectsPage = false;
+        changedCosmetics = null;
         selected = -1;
         PANEL.clear();
         targetSlot = null;
@@ -151,6 +157,8 @@ public final class GunRecolorGuiState {
     /** 直接关闭并重置状态(不发送)。用于安装涂装模块后强制让位。 */
     public static void close() {
         open = false;
+        effectsPage = false;
+        changedCosmetics = null;
         selected = -1;
         targetSlot = null;
         targetItem = ItemStack.EMPTY;
@@ -182,7 +190,8 @@ public final class GunRecolorGuiState {
         // 空数组也要发送: 否则"全部重置"不会被服务端记录, 之后服务端同步物品时会把旧调色板覆盖回来。
         NetworkHandler.CHANNEL.sendToServer(new ClientMessageGunColor(
                 targetSlot == null ? "" : targetSlot, GunRecolorManager.rawTargets(target),
-                GunColorStorage.getCamo(target)));
+                GunColorStorage.getCamo(target), changedCosmetics));
+        changedCosmetics = null;
     }
 
     /** 把配件调色板写回枪械的自定义槽 NBT(客户端预览用), 服务端由消息写回。 */
@@ -217,6 +226,21 @@ public final class GunRecolorGuiState {
         PANEL.clear();
         CLUSTER_ROWS.clear();
         ACTION_BUTTONS.clear();
+        boolean gunTarget = targetSlot == null && IGun.getIGunOrNull(target()) != null;
+        if (effectsPage && gunTarget) {
+            new RecolorEffectsPanel(GunCosmetics.get(target()), settings -> {
+                ItemStack gun = gun();
+                if (IGun.getIGunOrNull(gun) == null) return;
+                settings.save(gun);
+                changedCosmetics = settings;
+            }, GunRecolorGuiState::send).build(X, Y, W,
+                    widget -> add(adder, widget), () -> {
+                        send();
+                        effectsPage = false;
+                        rebuild.run();
+                    }, () -> done(rebuild));
+            return;
+        }
         hueSlider = null;
         saturationSlider = null;
         lightnessSlider = null;
@@ -228,10 +252,18 @@ public final class GunRecolorGuiState {
         camoIndex = camoIndexOfCurrent();
         background = new RecolorPanelBackground(X, Y, W, 100);
         add(adder, background);
+        int tabsHeight = gunTarget ? ROW_H + 2 : 0;
+        if (gunTarget) {
+            add(adder, new RecolorActionButton(X + 2, Y + 4, W - 4, SLIDER_H,
+                    Component.translatable("gui.taczfixes.recolor.effects.open"), button -> {
+                        effectsPage = true;
+                        rebuild.run();
+                    }));
+        }
 
         // 分组数量滑条: 拖动时实时改变分组数(下方行数/布局每帧动态刷新)
         int range = GunRecolorManager.MAX_CLUSTERS - GunRecolorManager.MIN_CLUSTERS;
-        clusterSlider = new RecolorSlider(X + 2, Y + 4, W - 4, SLIDER_H,
+        clusterSlider = new RecolorSlider(X + 2, Y + 4 + tabsHeight, W - 4, SLIDER_H,
                 (GunRecolorManager.clusterCount() - GunRecolorManager.MIN_CLUSTERS) / (double) range,
                 () -> {
                     int count = clusterCountOf(clusterSlider.value());
@@ -280,7 +312,8 @@ public final class GunRecolorGuiState {
                 Component.translatable("gui.taczfixes.recolor.done"), button -> done(rebuild)));
         for (AbstractWidget widget : PANEL) {
             // 迷彩行的左右箭头单独定位, 不参与底部按钮行的纵向排布。
-            if (widget instanceof RecolorActionButton && widget != camoPrev && widget != camoNext) {
+            if (widget instanceof RecolorActionButton && widget != camoPrev && widget != camoNext
+                    && widget.getY() == Y) {
                 ACTION_BUTTONS.add(widget);
             }
         }
@@ -299,7 +332,7 @@ public final class GunRecolorGuiState {
     /** 按当前分组数刷新面板布局(每帧调用, 支持滑条实时改分组数)。 */
     private static void layout() {
         int rows = Math.min(GunRecolorManager.clustersOf(target()).size(), GunRecolorManager.MAX_CLUSTERS);
-        int rowY = Y + 4 + (SLIDER_H + 6) + 14;
+        int rowY = clusterSlider.getY() + (SLIDER_H + 6) + 14;
         for (int i = 0; i < CLUSTER_ROWS.size(); i++) {
             RecolorClusterButton row = CLUSTER_ROWS.get(i);
             boolean visible = i < rows;
@@ -358,6 +391,7 @@ public final class GunRecolorGuiState {
         } else {
             DynamicCamo.Entry entry = DynamicCamo.byIndex(camoIndex);
             name = entry == null ? String.valueOf(camoIndex)
+                    : entry.localizedName() != null ? entry.localizedName()
                     : Component.translatable(entry.nameKey()).getString();
         }
         return Component.translatable("gui.taczfixes.recolor.camo", name);
@@ -386,10 +420,10 @@ public final class GunRecolorGuiState {
 
     /** 打开调色面板时移除其它所有界面控件, 只保留面板控件。 */
     public static void sweep(Screen screen) {
-        layout();
+        if (!effectsPage) layout();
         List<? extends GuiEventListener> children = screen.children();
         for (Renderable renderable : new ArrayList<>(screen.renderables)) {
-            if (renderable instanceof AbstractWidget widget && !(widget instanceof RecolorPanelWidget)) {
+            if (renderable instanceof AbstractWidget widget && !PANEL.contains(widget)) {
                 widget.visible = false;
                 widget.active = false;
                 screen.renderables.remove(renderable);

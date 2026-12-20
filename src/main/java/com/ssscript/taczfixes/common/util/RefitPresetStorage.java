@@ -130,6 +130,7 @@ public final class RefitPresetStorage {
         putIfPresent(out, "z", copy.zoomLevels);
         putIfPresent(out, "p", copy.posAlter);
         putIfPresent(out, "a", copy.adapters);
+        if (copy.cosmetics != null) out.put("e", copy.cosmetics);
         if (!copy.appearance.isEmpty()) {
             Map<String, Object> appearance = new LinkedHashMap<>();
             copy.appearance.forEach((slot, value) -> {
@@ -156,6 +157,7 @@ public final class RefitPresetStorage {
         copyField(compact, expanded, "z", "zoomLevels");
         copyField(compact, expanded, "p", "posAlter");
         copyField(compact, expanded, "a", "adapters");
+        copyField(compact, expanded, "e", "cosmetics");
         if (compact.has("o") && compact.get("o").isJsonObject()) {
             JsonObject appearance = new JsonObject();
             for (Map.Entry<String, JsonElement> entry : compact.getAsJsonObject("o").entrySet()) {
@@ -282,6 +284,8 @@ public final class RefitPresetStorage {
 
     public static final class PresetData {
         public boolean complete;
+        // Missing on older presets. An explicit disabled style still restores the saved settings.
+        public GunCosmetics cosmetics;
         public Map<String, Integer> laserColors = new LinkedHashMap<>();
         public Map<String, String> slots = new LinkedHashMap<>();
         public Map<String, String> variants = new LinkedHashMap<>();
@@ -293,6 +297,7 @@ public final class RefitPresetStorage {
         public PresetData copy() {
             PresetData copy = new PresetData();
             copy.complete = complete;
+            copy.cosmetics = cosmetics;
             copy.laserColors.putAll(laserColors);
             copy.slots.putAll(slots);
             copy.variants.putAll(variants);
@@ -304,6 +309,7 @@ public final class RefitPresetStorage {
         }
 
         public boolean sanitize() {
+            if (cosmetics != null && cosmetics.colors().stream().anyMatch(c -> c < 0 || c > 0xFFFFFF)) return false;
             if (!limit(slots) || !limit(variants) || !limit(zoomLevels) || !limit(posAlter)
                     || !limit(adapters) || !limit(appearance) || !limit(laserColors)) return false;
             slots.entrySet().removeIf(entry -> !validSlot(entry.getKey())
@@ -327,6 +333,7 @@ public final class RefitPresetStorage {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("slots", slots);
             if (complete) result.put("complete", true);
+            if (cosmetics != null) result.put("cosmetics", cosmetics);
             if (!laserColors.isEmpty()) result.put("laserColors", laserColors);
             if (!variants.isEmpty()) result.put("variants", variants);
             if (!zoomLevels.isEmpty()) result.put("zoomLevels", zoomLevels);

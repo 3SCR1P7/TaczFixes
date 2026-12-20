@@ -171,6 +171,7 @@ public class ClientMessageLoadRefitPreset {
             }
         });
         applyAppearance(gunStack, preset.appearance.get(""));
+        if (preset.cosmetics != null) preset.cosmetics.save(gunStack);
 
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;

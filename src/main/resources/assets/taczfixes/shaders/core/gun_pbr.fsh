@@ -46,6 +46,7 @@ uniform float Time;
 uniform int CamoIndex;
 uniform float CamoStrength;
 uniform float CamoEmissive;
+uniform int CosmeticId;
 uniform vec3 CameraPos;
 uniform vec3 ViewRotX;
 uniform vec3 ViewRotY;
@@ -104,16 +105,14 @@ float surfaceWetDetail() { return clamp(WetDetail, 0.0, 1.0) * surfaceRainGate()
 
 vec3 safeNormalize(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-8)); }
 
-// 把深度打包进第二/第三颜色附件的 RGB(24 位), alpha 固定写 1。
-// 透明枪身绘制时颜色附件的混合是开着的: 如果 alpha 也参与打包, 深度附件会被混合成接近 0,
-// 遮罩就认为"没有光源深度", 于是被手臂挡住的光源像素会漏到前景上。alpha=1 时混合结果等于源值。
+// The depth attachment is always unblended. Its alpha identifies the complete gun silhouette.
 vec4 taczfixesPackDepth(float depth) {
     float d = clamp(depth, 0.0, 1.0) * 255.0;
     float b0 = floor(d);
     d = (d - b0) * 255.0;
     float b1 = floor(d);
     float b2 = floor((d - b1) * 255.0);
-    return vec4(b0 / 255.0, b1 / 255.0, b2 / 255.0, 1.0);
+    return vec4(b0, b1, b2, float(CosmeticId)) / 255.0;
 }
 
 // 法线贴图: 切线基由 UV 导数构造。导数值由 main() 算一次后传入(mappedNormal 与
@@ -500,12 +499,11 @@ void main() {
             glare = glareHighlight(n, v, roughness, f0, linearBase, lCelV, l1v, l2v, l3v, l4v)
                     * (GlareStrength * 0.25) * backDim;
         }
-        vec3 total = (glow + glare) * fog;
         if (GlareDepthTest != 0) {
             float sceneDepth = texture(Sampler5, gl_FragCoord.xy / ScreenSize).r;
             if (gl_FragCoord.z > sceneDepth + 0.000001) discard;
         }
-        fragColor = vec4(total, alpha);
+        fragColor = vec4((glow + glare) * fog, alpha);
         fragEmission = taczfixesPackDepth(gl_FragCoord.z);
         return;
     }

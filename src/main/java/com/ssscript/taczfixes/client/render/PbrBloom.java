@@ -447,12 +447,18 @@ public final class PbrBloom {
     }
 
     public static void composite() {
-        if (!canCapture()) { dirty = false; return; }
+        if (!canCapture()) {
+            chainValid = smoothValid = dirty = false;
+            return;
+        }
         if (thirdPerson && !dirty) return;
         int scopeTexture = scopeMaskTexture();
         if (scopeTexture != 0) smoothValid = false;
         boolean drawReticle = scopeTexture != 0 && reticleDirty;
-        boolean build = (buildThisFrame || scopeTexture != 0) && dirty;
+        if (GunEffectPalette.prepare()) {
+            chainValid = smoothValid = false;
+        }
+        boolean build = (buildThisFrame || !chainValid || scopeTexture != 0) && dirty;
         boolean drawScene = build || (scopeTexture == 0 && chainValid);
         if (!drawScene && !drawReticle) { dirty = false; return; }
         var main = Minecraft.getInstance().getMainRenderTarget();
@@ -493,6 +499,7 @@ public final class PbrBloom {
                 PbrRenderer.maskShader.setSampler("ScopeMask", scopeTexture);
                 PbrRenderer.maskShader.safeGetUniform("HasScopeMask").set(scopeTexture != 0 ? 1 : 0);
                 PbrRenderer.maskShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
+                GunEffectPalette.bind(PbrRenderer.maskShader, true);
                 PbrRenderer.blurShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
                 draw(emission, masked, PbrRenderer.maskShader);
                 RenderSystem.setShaderTexture(1, 0);
@@ -512,10 +519,9 @@ public final class PbrBloom {
                 wideSource = wide ? smoothWide : smoothNarrow;
             }
             // 4) 全分辨率合成: 直接采样两张低分辨率模糊结果(线性放大), 加法混合到主画面。
-            // ShaderInstance caches BlendMode. If its additive mode is already cached,
-            // apply() will not undo the disableBlend() above, and the quad replaces the world.
+            // Bloom has alpha zero. Only an outline pixel replaces the underlying color.
             RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
+            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
             main.bindWrite(true);
             float wideStrength = wide ? strength * Config.PBR_BLOOM_WIDE_STRENGTH.get().floatValue() : 0f;
             // 模糊链的 alpha 里存着"光源窗口深度": 合成时用它和场景深度比较, 被后画前景(手臂)挡住
@@ -607,12 +613,13 @@ public final class PbrBloom {
         shader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
         shader.setSampler("NarrowDepth", separateDepth ? narrowDepthTexture : 0);
         shader.setSampler("WideDepth", separateDepth ? wideDepthTexture : 0);
+        GunEffectPalette.bind(shader, !reticleOnly && dirty);
+        shader.setSampler("OutlineDepth", emissionDepth == null ? 0 : emissionDepth.getColorTextureId());
         PbrRenderer.setBloomStrength(strength);
         PbrRenderer.setWideBloomStrength(wideStrength);
         PbrRenderer.setHasScopeMask(maskTexture != 0 ? 1 : 0);
         PbrRenderer.setSeparateBloomDepth(separateDepth);
         quad.bind();
-        shader.apply();
         RenderTarget mainTarget = Minecraft.getInstance().getMainRenderTarget();
         boolean scissored = findPassScissor(mainTarget);
         if (scissored) {
@@ -623,12 +630,13 @@ public final class PbrBloom {
         PbrRenderer.setCompositeScissor(scissored, SCISSOR_RECT[0], SCISSOR_RECT[1],
                 SCISSOR_RECT[0] + SCISSOR_RECT[2], SCISSOR_RECT[1] + SCISSOR_RECT[3],
                 Math.max(16.0F, Math.min(scissorMarginPixels, 0.45F * Math.min(SCISSOR_RECT[2], SCISSOR_RECT[3]))));
+        shader.apply();
         try {
             RenderSystem.disableDepthTest();
             RenderSystem.disableCull();
             RenderSystem.enableBlend();
             RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
+            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
             quad.draw();
         } finally {
             shader.clear();
@@ -727,6 +735,7 @@ public final class PbrBloom {
     }
 
     public static void release() {
+        GunEffectPalette.release();
         releaseTargets();
         releaseScopeMask();
         if (quad != null) { quad.close(); quad = null; }

@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.network;
 
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
+import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.nbt.CompoundTag;
@@ -19,30 +20,38 @@ public class ClientMessageGunColor {
     private final String slotId;
     private final int[] targets;
     private final String camo;
+    private final GunCosmetics cosmetics;
 
     public ClientMessageGunColor(String slotId, int[] targets) {
         this(slotId, targets, "");
     }
 
     public ClientMessageGunColor(String slotId, int[] targets, String camo) {
+        this(slotId, targets, camo, null);
+    }
+
+    public ClientMessageGunColor(String slotId, int[] targets, String camo, GunCosmetics cosmetics) {
         this.slotId = slotId == null ? "" : slotId;
         this.targets = targets == null ? new int[0] : targets;
         String safe = camo == null ? "" : camo;
         this.camo = safe.length() > GunColorStorage.MAX_CAMO_LENGTH
                 ? safe.substring(0, GunColorStorage.MAX_CAMO_LENGTH) : safe;
+        this.cosmetics = cosmetics;
     }
 
     public static void encode(ClientMessageGunColor message, FriendlyByteBuf buf) {
         buf.writeUtf(message.slotId);
         buf.writeVarIntArray(message.targets);
         buf.writeUtf(message.camo, GunColorStorage.MAX_CAMO_LENGTH);
+        if (message.cosmetics != null) message.cosmetics.encode(buf);
     }
 
     public static ClientMessageGunColor decode(FriendlyByteBuf buf) {
         String slotId = buf.readUtf();
         int[] targets = buf.readVarIntArray();
         String camo = buf.readUtf(GunColorStorage.MAX_CAMO_LENGTH);
-        return new ClientMessageGunColor(slotId, targets, camo);
+        GunCosmetics cosmetics = buf.isReadable() ? GunCosmetics.decode(buf) : null;
+        return new ClientMessageGunColor(slotId, targets, camo, cosmetics);
     }
 
     public static void handle(ClientMessageGunColor message, Supplier<NetworkEvent.Context> contextSupplier) {
@@ -64,6 +73,7 @@ public class ClientMessageGunColor {
         if (message.slotId.isEmpty()) {
             GunColorStorage.set(gunStack, targets);
             GunColorStorage.setCamo(gunStack, message.camo);
+            if (message.cosmetics != null) message.cosmetics.save(gunStack);
         } else if (message.slotId.startsWith("t:")) {
             AttachmentType type;
             try {

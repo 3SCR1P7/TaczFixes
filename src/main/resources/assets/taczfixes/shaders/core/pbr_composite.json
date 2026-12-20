@@ -18,11 +18,17 @@
     },
     {
       "name": "WideDepth"
-    }
+    },
+    { "name": "CosmeticPalette" },
+    { "name": "CosmeticLetters" },
+    { "name": "OutlineDepth" }
   ],
   "uniforms": [
     { "name": "ReticleOnly", "type": "int", "count": 1, "values": [0] },
     { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] },
+    { "name": "HasCosmetics", "type": "int", "count": 1, "values": [0] },
+    { "name": "CosmeticParticles", "type": "int", "count": 1, "values": [0] },
+    { "name": "CosmeticTime", "type": "float", "count": 1, "values": [0.0] },
     {
       "type": "float",
       "count": 1,
@@ -88,7 +94,7 @@
     "srcalpha": "zero",
     "func": "add",
     "srcrgb": "one",
-    "dstrgb": "one"
+    "dstrgb": "1-srcalpha"
   },
   "attributes": [
     "Position",

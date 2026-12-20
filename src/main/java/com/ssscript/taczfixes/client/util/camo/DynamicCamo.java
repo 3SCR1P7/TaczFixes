@@ -17,7 +17,8 @@ import java.util.List;
  */
 public final class DynamicCamo {
     /** index 从 1 开始, 0 表示无迷彩。 */
-    public record Entry(int index, ResourceLocation id, String nameKey, float strength, float emissive) {
+    public record Entry(int index, ResourceLocation id, String nameKey, String localizedName,
+                        float strength, float emissive) {
     }
 
     private static volatile List<CamoDefinition> staged = List.of();

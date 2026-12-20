@@ -134,7 +134,7 @@
 
 ## 枪包作者
 
-详见 [example/readme.md](example/readme.md)。
+详见 [example/README.md](example/README.md)。
 
 ## 构建
 
