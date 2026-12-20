@@ -21,14 +21,27 @@ vec4 bloomSource(vec3 color, float depth) {
 
 vec4 visibleEmission(ivec2 pixel) {
     vec4 data = texelFetch(Sampler1, pixel, 0);
+    // Filter the visible particle samples together with the other sources. The
+    // source offset and style id are discrete and cannot be bilinearly sampled.
+    vec4 glow = vec4(0.0);
+    if (CosmeticParticles != 0 && gunStyle(data) == 0) {
+        ivec2 source;
+        vec4 particle = readParticle(pixel, textureSize(Sampler1, 0), source);
+        if (particle.a > 0.0) {
+            glow = bloomSource(particle.rgb * 0.65, unpackDepth(texelFetch(Sampler1, source, 0)));
+        }
+    }
     float depth = unpackDepth(data);
-    if (!visibleDepth(depth, texelFetch(Sampler2, pixel, 0).r)) return vec4(0.0);
+    if (!visibleDepth(depth, texelFetch(Sampler2, pixel, 0).r)) return glow;
     if (HasScopeMask != 0 && texelFetch(ScopeMask, pixel, 0).r > 0.5) return vec4(0.0);
     vec3 color = texelFetch(Sampler0, pixel, 0).rgb;
     if (HasCosmetics != 0) {
         color += gunOutline(Sampler1, pixel, data).rgb * 0.65;
     }
-    return bloomSource(color, depth);
+    vec4 emission = bloomSource(color, depth);
+    emission.rgb += glow.rgb;
+    emission.a = StrictDepth != 0 ? emission.a + glow.a : max(emission.a, glow.a);
+    return emission;
 }
 
 void main() {
@@ -54,13 +67,4 @@ void main() {
     vec4 top = mix(visibleEmission(clamp(origin + ivec2(0, 1), ivec2(0), end)),
                    visibleEmission(clamp(origin + ivec2(1, 1), ivec2(0), end)), weights.x);
     fragColor = mix(bottom, top, weights.y);
-    if (CosmeticParticles != 0 && styleAt(Sampler1, ivec2(position)) == 0) {
-        float depth;
-        vec4 particle = edgeParticle(Sampler1, Sampler2, position, depth);
-        if (particle.a > 0.0 && visibleDepth(depth, texture(Sampler2, texCoord).r)) {
-            vec4 glow = bloomSource(particle.rgb * 0.65, depth);
-            fragColor.rgb += glow.rgb;
-            fragColor.a = StrictDepth != 0 ? fragColor.a + glow.a : max(fragColor.a, glow.a);
-        }
-    }
 }

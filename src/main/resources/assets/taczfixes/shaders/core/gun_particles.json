@@ -1,0 +1,16 @@
+{
+  "vertex": "taczfixes:gun_particles",
+  "fragment": "taczfixes:gun_particles",
+  "attributes": ["Position", "UV0"],
+  "samplers": [
+    { "name": "OutlineDepth" },
+    { "name": "SceneDepth" },
+    { "name": "ScopeMask" },
+    { "name": "CosmeticPalette" },
+    { "name": "CosmeticLetters" }
+  ],
+  "uniforms": [
+    { "name": "HasScopeMask", "type": "int", "count": 1, "values": [0] },
+    { "name": "CosmeticTime", "type": "float", "count": 1, "values": [0.0] }
+  ]
+}

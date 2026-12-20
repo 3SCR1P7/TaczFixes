@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
 public final class ThirdPersonGunCamera {
     private static final double SHOULDER_OFFSET = 0.75D;
     private static final double CAMERA_CLEARANCE = 0.08D;
+    private static final double CAMERA_ORBIT_DISTANCE = 4.0D;
     private static final double AIM_RAY_DISTANCE = 128.0D;
     private static volatile ShotRotation shoulderShotRotation;
     private static LocalPlayer shoulderCameraPlayer;
@@ -273,8 +274,7 @@ public final class ThirdPersonGunCamera {
         // Camera.setup interpolates its eye height as the player changes pose.
         // Use that same anchor while rebuilding the orbit for the shoulder yaw.
         Vec3 forward = directionFromRotation(cameraXRot, cameraYRot);
-        double cameraDistance = interpolatedEyePosition.distanceTo(camera.getPosition());
-        Vec3 target = interpolatedEyePosition.subtract(forward.scale(cameraDistance))
+        Vec3 target = interpolatedEyePosition.subtract(forward.scale(CAMERA_ORBIT_DISTANCE))
                 .add(horizontalLeft.normalize().scale(SHOULDER_OFFSET * offsetScale));
         Vec3 targetOffset = target.subtract(interpolatedEyePosition);
         double allowedDistance = targetOffset.length();

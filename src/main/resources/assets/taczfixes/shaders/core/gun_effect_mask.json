@@ -1,0 +1,15 @@
+{
+  "vertex": "taczfixes:gun_effect_mask",
+  "fragment": "taczfixes:gun_effect_mask",
+  "attributes": ["Position", "Color", "UV0", "UV1", "UV2", "Normal"],
+  "samplers": [
+    { "name": "Sampler0" },
+    { "name": "SceneDepth" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1.0] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1.0] },
+    { "name": "CosmeticId", "type": "int", "count": 1, "values": [0] },
+    { "name": "EmissionStrength", "type": "float", "count": 1, "values": [1.0] }
+  ]
+}

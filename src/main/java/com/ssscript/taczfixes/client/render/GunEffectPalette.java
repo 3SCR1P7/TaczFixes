@@ -71,14 +71,24 @@ final class GunEffectPalette {
         return alpha << 24 | (rgb & 255) << 16 | (rgb & 0xFF00) | (rgb >>> 16);
     }
 
-    static void bind(ShaderInstance shader, boolean scene) {
+    static boolean hasParticles() {
+        return particles && texture != null;
+    }
+
+    static void bindParticles(ShaderInstance shader) {
+        shader.setSampler("CosmeticPalette", texture.getId());
+        shader.setSampler("CosmeticLetters", letters
+                ? Minecraft.getInstance().getTextureManager().getTexture(ALPHABET).getId() : 0);
+        shader.safeGetUniform("CosmeticTime").set(time);
+    }
+
+    static void bind(ShaderInstance shader, boolean scene, int particleTexture) {
         boolean active = scene && count > 0 && texture != null;
         shader.setSampler("CosmeticPalette", active ? texture.getId() : 0);
-        shader.setSampler("CosmeticLetters", active && letters
-                ? Minecraft.getInstance().getTextureManager().getTexture(ALPHABET).getId() : 0);
+        shader.setSampler("ParticleLayer", particleTexture);
         shader.safeGetUniform("HasCosmetics").set(active ? 1 : 0);
         shader.safeGetUniform("CosmeticTime").set(time);
-        shader.safeGetUniform("CosmeticParticles").set(active && particles ? 1 : 0);
+        shader.safeGetUniform("CosmeticParticles").set(active && particleTexture != 0 ? 1 : 0);
     }
 
     static void release() {

@@ -16,7 +16,7 @@
       "name": "Sampler2"
     },
     { "name": "ScopeMask" },
-    { "name": "CosmeticLetters" },
+    { "name": "ParticleLayer" },
     { "name": "CosmeticPalette" }
   ],
   "uniforms": [

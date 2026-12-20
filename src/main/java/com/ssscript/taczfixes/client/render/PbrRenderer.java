@@ -14,6 +14,7 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.client.util.IrisShaderCompat;
 
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
@@ -47,7 +48,9 @@ import java.util.Optional;
 
 @net.neoforged.fml.common.EventBusSubscriber(modid = TaczFixesMod.MOD_ID, value = Dist.CLIENT)
 public final class PbrRenderer {
-    static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader;
+    static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader, particleShader;
+    static ShaderInstance effectMaskShader;
+    private static boolean shaderPackActive;
     private static AbstractUniform uHasSpecular, uHasNormal, uEmissionPass;
     private static AbstractUniform uReflectionStrength, uGlareStrength, uEmissionStrength;
     private static AbstractUniform uGlareDepthTest, uFallbackMaterial, uMaterialProfile;
@@ -976,9 +979,18 @@ public final class PbrRenderer {
         return value;
     }
 
+    static boolean shaderPackActive() {
+        enabled();
+        return shaderPackActive;
+    }
+
+    static boolean canCaptureGunPart() {
+        return camoSuppression == 0 && colorWritesEnabled() && !isEmissionReplay();
+    }
+
     private static boolean computeEnabled() {
-        if (shader == null || !Config.PBR_ENABLED.get()
-                || com.ssscript.taczfixes.client.util.IrisShaderCompat.isShaderPackInUse()) return false;
+        shaderPackActive = IrisShaderCompat.isShaderPackInUse();
+        if (shader == null || !Config.PBR_ENABLED.get() || shaderPackActive) return false;
         // TaCZ's AR compatibility entry point selects conventional gun rendering
         // while this shader is active. Do not query it here: that would recurse.
         return true;
@@ -1000,7 +1012,7 @@ public final class PbrRenderer {
         PbrBloom.release();
         if (mesh != null) { mesh.close(); mesh = null; }
         releaseSceneColor();
-        shader = blurShader = compositeShader = maskShader = smoothShader = null;
+        shader = blurShader = compositeShader = maskShader = smoothShader = particleShader = effectMaskShader = null;
         sceneCaptureShader = null;
         clearUniformCache();
         enabledFrameValid = false;
@@ -1037,7 +1049,11 @@ public final class PbrRenderer {
                     cacheGunUniforms(shader);
                 });
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_effect_mask"), DefaultVertexFormat.NEW_ENTITY), s -> effectMaskShader = s);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_mask"), DefaultVertexFormat.POSITION_TEX), s -> maskShader = s);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particles"), DefaultVertexFormat.POSITION_TEX), s -> particleShader = s);
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_blur"), DefaultVertexFormat.POSITION_TEX), s -> {
                     blurShader = s;
