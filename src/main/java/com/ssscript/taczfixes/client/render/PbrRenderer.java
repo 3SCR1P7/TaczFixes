@@ -37,6 +37,7 @@ import net.neoforged.fml.common.Mod;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
+import com.ssscript.taczfixes.common.util.GunCosmetics;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -66,6 +67,7 @@ public final class PbrRenderer {
     private static AbstractUniform uViewRotX, uViewRotY, uViewRotZ;
     private static AbstractUniform uCameraPos;
     private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive;
+    private static AbstractUniform uCosmeticId;
     private static AbstractUniform uBlurDirection, uCompositeStrength, uWideStrength, uHasScopeMask;
     private static AbstractUniform uHasSeparateBloomDepth;
     private static AbstractUniform uCompositeScissorRect, uCompositeScissorFade, uCompositeHasScissor;
@@ -150,7 +152,7 @@ public final class PbrRenderer {
     public static boolean emissionPossible(RenderType type) {
         RenderType resolved = resolve(type);
         if (resolved instanceof PbrType pbr) {
-            return pbr.material.emissive() || pbr.camo.emissive() > 0f;
+            return pbr.emitsLight();
         }
         return false;
     }
@@ -205,7 +207,7 @@ public final class PbrRenderer {
             };
     private static volatile ShaderInstance camoShader;
 
-    private record CamoKey(RenderType original, int index, float strength, float emissive,
+    private record CamoKey(RenderType original, CamoUniforms camo, GunCosmetics cosmetics,
                            boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
     }
 
@@ -235,6 +237,7 @@ public final class PbrRenderer {
     /** 每帧开头清空自发光来源标记(由 {@link PbrBloom#beginFrame()} 调用)。 */
     public static void beginFrame() {
         GunBarrelHeat.beginFrame();
+        GunEffectPalette.beginFrame();
         frameEmission = false;
         enabledFrameValid = false;
         acceleratedEmissionWrites = 0;
@@ -1077,6 +1080,7 @@ public final class PbrRenderer {
         uViewRotX = uViewRotY = uViewRotZ = null;
         uCameraPos = null;
         uCamoIndex = uCamoStrength = uCamoEmissive = null;
+        uCosmeticId = null;
         uBlurDirection = uCompositeStrength = uWideStrength = uHasScopeMask = null;
         uHasSeparateBloomDepth = null;
         uCompositeScissorRect = uCompositeScissorFade = uCompositeHasScissor = null;
@@ -1137,6 +1141,7 @@ public final class PbrRenderer {
         uCamoIndex = s.safeGetUniform("CamoIndex");
         uCamoStrength = s.safeGetUniform("CamoStrength");
         uCamoEmissive = s.safeGetUniform("CamoEmissive");
+        uCosmeticId = s.safeGetUniform("CosmeticId");
     }
 
     static void setUniform(AbstractUniform uniform, int value) {
@@ -1524,16 +1529,20 @@ public final class PbrRenderer {
         boolean rainExposed = currentWorldRainExposed();
         PbrMaterialProfile profile = materialFallbackSuppression == 0
                 ? pbrMaterialProfileForCurrentItem() : null;
+        // AR flushes after the item stack has been popped. Capture the owner's style at submission.
+        GunCosmetics cosmetics = camoSuppression > 0 || PbrBloom.isCapturingReticle()
+                || BeamPbrRouting.isBeamType(original) ? GunCosmetics.DEFAULT
+                : GunCosmetics.get(com.ssscript.taczfixes.client.util.GunRecolorManager.currentGun());
         // 绝大多数几何提交是同一个 RenderType 连续解析: 命中上一次的结果就不用再查表/建 key。
         // 动态迷彩/材质兜底抑制会改变结果, 这两类情况不走快路径。
-        if (camoShader == null && camoSuppression == 0 && materialFallbackSuppression == 0) {
+        if (!cosmetics.visible() && camoShader == null && camoSuppression == 0 && materialFallbackSuppression == 0) {
             if (lastResolveOriginal == original && lastResolveResult != null
                     && lastResolveHand == hand && lastResolveRain == rainExposed
                     && java.util.Objects.equals(lastResolveProfile, profile)) {
                 return lastResolveResult;
             }
             RenderType resolved = TYPES.computeIfAbsent(new TypeKey(original, hand, rainExposed, profile),
-                    k -> resolveType(k.original(), composite, true, CamoUniforms.NONE,
+                    k -> resolveType(k.original(), composite, true, CamoUniforms.NONE, GunCosmetics.DEFAULT,
                             k.hand(), k.rainExposed(), k.profile()));
             lastResolveOriginal = original;
             lastResolveResult = resolved;
@@ -1544,17 +1553,18 @@ public final class PbrRenderer {
         }
         CamoUniforms camo = camoSuppression > 0 ? CamoUniforms.NONE : camoForCurrentItem();
         if (materialFallbackSuppression > 0) {
-            return resolveType(original, composite, false, camo, hand, rainExposed, null);
+            return resolveType(original, composite, false, camo, cosmetics, hand, rainExposed, null);
         }
-        if (camo.index() > 0) {
-            CamoKey key = new CamoKey(original, camo.index(), camo.strength(), camo.emissive(),
-                    hand, rainExposed, profile);
+        if (camo.index() > 0 || cosmetics.visible()) {
+            CamoKey key = new CamoKey(original, camo, cosmetics, hand, rainExposed, profile);
             return CAMO_TYPES.computeIfAbsent(key,
-                    k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed(), k.profile()));
+                    k -> resolveType(k.original(), composite, true, k.camo(), k.cosmetics(),
+                            k.hand(), k.rainExposed(), k.profile()));
         }
         TypeKey key = new TypeKey(original, hand, rainExposed, profile);
         return TYPES.computeIfAbsent(key,
-                k -> resolveType(k.original(), composite, true, camo, k.hand(), k.rainExposed(), k.profile()));
+                k -> resolveType(k.original(), composite, true, camo, GunCosmetics.DEFAULT,
+                        k.hand(), k.rainExposed(), k.profile()));
     }
 
     private static RenderType lastResolveOriginal;
@@ -1636,7 +1646,7 @@ public final class PbrRenderer {
     }
 
     private static RenderType resolveType(RenderType original, PbrCompositeAccessor composite,
-                                          boolean allowFallback, CamoUniforms camo,
+                                          boolean allowFallback, CamoUniforms camo, GunCosmetics cosmetics,
                                           boolean hand, boolean rainExposed, PbrMaterialProfile profile) {
         var textureState = ((PbrStateAccessor) (Object) composite.taczfixes$pbrState()).taczfixes$pbrTexture();
         var texture = ((PbrTextureAccessor) textureState).taczfixes$pbrTextureLocation();
@@ -1652,7 +1662,7 @@ public final class PbrRenderer {
                 }
             }
         }
-        return material == null ? original : new PbrType(original, material, camo, hand, rainExposed, profile);
+        return material == null ? original : new PbrType(original, material, camo, cosmetics, hand, rainExposed, profile);
     }
 
     private static Material material(ResourceLocation base) {
@@ -1716,6 +1726,7 @@ public final class PbrRenderer {
         private final boolean laser;
         private final Material material;
         private final CamoUniforms camo;
+        private final GunCosmetics cosmetics;
         private final boolean hand;
         private final boolean rainExposed;
         private final PbrMaterialProfile profile;
@@ -1725,7 +1736,7 @@ public final class PbrRenderer {
         private boolean texturesSaved;
         private int savedSpecularSlot, savedNormalSlot, savedDepthSlot, savedSceneSlot, savedSceneDepthSlot;
 
-        PbrType(RenderType original, Material material, CamoUniforms camo, boolean hand,
+        PbrType(RenderType original, Material material, CamoUniforms camo, GunCosmetics cosmetics, boolean hand,
                 boolean rainExposed, PbrMaterialProfile profile) {
             super("taczfixes_pbr", original.format(), original.mode(), original.bufferSize(),
                     original.affectsCrumbling(), true, original::setupRenderState, original::clearRenderState);
@@ -1733,12 +1744,22 @@ public final class PbrRenderer {
             this.laser = BeamPbrRouting.isBeamType(original);
             this.material = material;
             this.camo = camo;
+            this.cosmetics = cosmetics;
             this.hand = hand;
             this.rainExposed = rainExposed;
             this.profile = profile;
         }
 
         @Override public Optional<RenderType> outline() { return original.outline(); }
+
+        private boolean emitsLight() {
+            return material.emissive() || camo.emissive() > 0f || cosmetics.visible();
+        }
+
+        private void applyAppearance() {
+            applyCamoUniforms(camo);
+            setUniform(uCosmeticId, GunEffectPalette.idFor(cosmetics));
+        }
 
         @Override
         public void setupRenderState() {
@@ -1757,11 +1778,11 @@ public final class PbrRenderer {
                 // applyMaterialState() 内部会 bindGlareDepth(), 不需要在这之前再查一次绘制 FBO。
                 applyMaterialState(material, hand, rainExposed, profile);
                 applyLaserScopeMask();
-                applyCamoUniforms(camo);
+                applyAppearance();
                 // AR 的 drawBuffers 会在 setupRenderState() 之后紧接着 drawElements():
                 // 这里把发光 MRT 打开, 主绘制一次就同时写出泛光光源, 不用再补画整遍几何。
                 acceleratedEmissionWrite = false;
-                if (material.emissive() || camo.emissive() > 0f) {
+                if (emitsLight()) {
                     markEmissionSource();
                 }
                 if (PbrBloom.canCapture()) {
@@ -1817,8 +1838,7 @@ public final class PbrRenderer {
             ShaderInstance previous = RenderSystem.getShader();
             try {
                 // Read vertices before upload and use the matrices installed by setupRenderState().
-                boolean allEmitted = material.emissive() || camo.emissive() > 0f;
-                boolean geometryEmitted = analyzeEmissionGeometry(data, allEmitted);
+                boolean geometryEmitted = analyzeEmissionGeometry(data, emitsLight());
                 if (geometryEmitted) {
                     markEmissionSource();
                 }
@@ -1839,7 +1859,7 @@ public final class PbrRenderer {
                 setUniform(uGlareStrength, materialGlareStrength(material));
                 setUniform(uEmissionStrength, Config.PBR_EMISSION.get().floatValue());
                 setUniform(uEmissionPass, 0);
-                applyCamoUniforms(camo);
+                applyAppearance();
 
                 RenderSystem.setShader(() -> shader);
                 if (PbrBloom.isCapturingReticle()) {

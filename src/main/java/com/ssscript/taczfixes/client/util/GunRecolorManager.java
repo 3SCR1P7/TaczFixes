@@ -161,6 +161,16 @@ public final class GunRecolorManager {
         return currentStack();
     }
 
+    /** Native attachments pass their owner explicitly. Custom slots may only push the attachment. */
+    public static ItemStack currentGun() {
+        ItemStack owner = currentCamoSource();
+        if (owner != null && owner.getItem() instanceof IGun) return owner;
+        for (ItemStack item : RENDER_STACK.get()) {
+            if (item.getItem() instanceof IGun) return item;
+        }
+        return ItemStack.EMPTY;
+    }
+
     /** 渲染配件模型期间记录它所属的枪, 供动态迷彩兜底。 */
     public static void pushCamoSource(ItemStack gunStack) {
         CAMO_SOURCE_STACK.get().push(gunStack);

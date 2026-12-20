@@ -161,7 +161,7 @@ public final class CamoShaderBuilder {
         List<DynamicCamo.Entry> entries = new ArrayList<>(valid.size());
         for (int i = 0; i < valid.size(); i++) {
             CamoDefinition definition = valid.get(i);
-            entries.add(new DynamicCamo.Entry(i + 1, definition.id(), definition.nameKey(),
+            entries.add(new DynamicCamo.Entry(i + 1, definition.id(), definition.nameKey(), definition.localizedName(),
                     definition.strength(), definition.emissive()));
         }
         LOGGER.info("taczfixes: dynamic camo program built with {} entries ({} rejected snippet(s))",

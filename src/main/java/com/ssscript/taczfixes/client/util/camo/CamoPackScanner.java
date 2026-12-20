@@ -51,7 +51,7 @@ public final class CamoPackScanner {
     }
 
     /** 扫描全部枪包, 返回按 id 排序、去重后的迷彩定义。 */
-    public static List<CamoDefinition> scan() {
+    public static List<CamoDefinition> scan(String language) {
         List<CamoDefinition> result = new ArrayList<>();
         Path taczDir = FMLPaths.GAMEDIR.get().resolve("tacz");
         if (!Files.isDirectory(taczDir)) {
@@ -71,9 +71,9 @@ public final class CamoPackScanner {
         for (Path pack : packs) {
             try {
                 if (Files.isDirectory(pack)) {
-                    scanDirectoryPack(pack, result, owners);
+                    scanDirectoryPack(pack, result, owners, language);
                 } else {
-                    scanZipPack(pack, result, owners);
+                    scanZipPack(pack, result, owners, language);
                 }
             } catch (Throwable t) {
                 LOGGER.warn("taczfixes: failed to scan gun pack {} for dynamic camo", pack.getFileName(), t);
@@ -85,7 +85,8 @@ public final class CamoPackScanner {
 
     // ---------------- 目录枪包 ----------------
 
-    private static void scanDirectoryPack(Path packDir, List<CamoDefinition> out, Map<ResourceLocation, String> owners) {
+    private static void scanDirectoryPack(Path packDir, List<CamoDefinition> out,
+                                          Map<ResourceLocation, String> owners, String language) {
         Path dataDir = packDir.resolve("data");
         if (!Files.isDirectory(dataDir)) {
             return;
@@ -102,7 +103,7 @@ public final class CamoPackScanner {
         }
         for (String relative : jsonFiles) {
             try {
-                addDefinition(reader, relative, out, owners, packDir.getFileName().toString());
+                addDefinition(reader, relative, out, owners, packDir.getFileName().toString(), language);
             } catch (Throwable t) {
                 LOGGER.warn("taczfixes: failed to load camo definition {} from {}", relative, packDir.getFileName(), t);
             }
@@ -111,7 +112,8 @@ public final class CamoPackScanner {
 
     // ---------------- zip 枪包 ----------------
 
-    private static void scanZipPack(Path zipPath, List<CamoDefinition> out, Map<ResourceLocation, String> owners) {
+    private static void scanZipPack(Path zipPath, List<CamoDefinition> out,
+                                    Map<ResourceLocation, String> owners, String language) {
         try (ZipFile zip = new ZipFile(zipPath.toFile())) {
             ZipPackReader reader = new ZipPackReader(zip);
             List<String> jsonFiles = new ArrayList<>();
@@ -125,7 +127,7 @@ public final class CamoPackScanner {
             }
             for (String relative : jsonFiles) {
                 try {
-                    addDefinition(reader, relative, out, owners, zipPath.getFileName().toString());
+                    addDefinition(reader, relative, out, owners, zipPath.getFileName().toString(), language);
                 } catch (Throwable t) {
                     LOGGER.warn("taczfixes: failed to load camo definition {} from {}", relative, zipPath.getFileName(), t);
                 }
@@ -138,7 +140,7 @@ public final class CamoPackScanner {
     // ---------------- 声明解析 ----------------
 
     private static void addDefinition(PackReader reader, String relativeJson, List<CamoDefinition> out,
-                                      Map<ResourceLocation, String> owners, String packName) {
+                                      Map<ResourceLocation, String> owners, String packName, String language) {
         ResourceLocation id = camoIdOf(relativeJson);
         if (id == null) {
             return;
@@ -175,12 +177,43 @@ public final class CamoPackScanner {
             return;
         }
         String name = readString(root, "name");
+        String nameKey = name == null ? id.toString() : name;
         out.add(new CamoDefinition(id,
-                name == null ? id.toString() : name,
+                nameKey,
+                readLocalizedName(reader, id, nameKey, language),
                 shaderSource,
                 clamp01(readFloat(root, "strength", 1.0f)),
                 clamp01(readFloat(root, "emissive", 0.0f)),
                 readParams(root)));
+    }
+
+    private static String readLocalizedName(PackReader reader, ResourceLocation id,
+                                            String nameKey, String language) {
+        String namespace = id.getNamespace();
+        String selected = readTranslation(reader, namespace, language, nameKey);
+        return selected != null ? selected : readTranslation(reader, namespace, "en_us", nameKey);
+    }
+
+    private static String readTranslation(PackReader reader, String namespace,
+                                          String language, String nameKey) {
+        if (language == null || language.isBlank()) {
+            return null;
+        }
+        String path = "assets/" + namespace + "/lang/" + language.toLowerCase(Locale.ROOT) + ".json";
+        String json = reader.read(path);
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            JsonElement root = JsonParser.parseString(json);
+            if (root == null || !root.isJsonObject()) {
+                return null;
+            }
+            JsonElement value = root.getAsJsonObject().get(nameKey);
+            return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     /** data/&lt;ns&gt;/camo/&lt;name&gt;.json -&gt; &lt;ns&gt;:&lt;name&gt;。 */

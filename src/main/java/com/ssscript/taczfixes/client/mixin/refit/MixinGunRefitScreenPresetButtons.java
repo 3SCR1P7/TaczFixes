@@ -6,6 +6,7 @@ import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.common.network.ClientMessageLoadRefitPreset;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
+import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.ssscript.taczfixes.common.util.RefitPresetStorage;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
@@ -353,6 +354,7 @@ public abstract class MixinGunRefitScreenPresetButtons extends Screen {
     private static RefitPresetStorage.PresetData collectCurrentPreset(ItemStack gunStack, IGun gun) {
         RefitPresetStorage.PresetData preset = new RefitPresetStorage.PresetData();
         preset.complete = true;
+        preset.cosmetics = GunCosmetics.get(gunStack);
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
             String slot = type.name();

@@ -1,16 +1,16 @@
 #version 150
+#moj_import <taczfixes:gun_effects.glsl>
 // 窄光晕 + 宽光晕合成到主目标(一次全屏 pass)。
 // 遮挡: 模糊链把每个像素的光源深度留在 alpha 里, 这里和场景深度比较, 前景(手臂等)比光源近时
 // 光晕就衰减掉 —— 只在模糊前按光源像素剔除是不够的, 光晕本身会从旁边漏到前景上。
 uniform sampler2D Sampler0;
 uniform sampler2D Wide;
-uniform sampler2D ScopeMask;
 uniform sampler2D SceneDepth;
 uniform sampler2D NarrowDepth;
 uniform sampler2D WideDepth;
+uniform sampler2D OutlineDepth;
 uniform float Strength;
 uniform float WideStrength;
-uniform int HasScopeMask;
 uniform int ReticleOnly;
 uniform int HasSeparateDepth;
 uniform int StrictDepth;
@@ -67,7 +67,26 @@ void main() {
         float fade = clamp(edge / max(ScissorFade, 1.0), 0.0, 1.0);
         color *= fade * fade * (3.0 - 2.0 * fade);
     }
-    // 泛光为 0 的像素直接丢弃: 加法混合下写 0 和不写结果相同, 但省掉主渲染目标的读写带宽。
+    // Sharp effects use premultiplied coverage. Bloom alone stays additive.
+    if (HasCosmetics != 0 && ReticleOnly == 0) {
+        ivec2 pixel = ivec2(gl_FragCoord.xy);
+        vec4 data = texelFetch(OutlineDepth, pixel, 0);
+        float depth = unpackDepth(data);
+        if (CosmeticParticles != 0 && gunStyle(data) == 0) {
+            float sourceDepth;
+            vec4 particle = edgeParticle(OutlineDepth, SceneDepth, gl_FragCoord.xy, sourceDepth);
+            if (particle.a > 0.0 && sourceDepth <= sceneDepth + 0.000001) {
+                fragColor = vec4(particle.rgb + color, particle.a);
+                return;
+            }
+        } else if (depth > 0.0 && depth <= sceneDepth + 0.000001) {
+            vec4 line = gunOutline(OutlineDepth, pixel, data);
+            if (line.a > 0.0) {
+                fragColor = line;
+                return;
+            }
+        }
+    }
     if (max(color.r, max(color.g, color.b)) <= 0.0001) {
         discard;
     }

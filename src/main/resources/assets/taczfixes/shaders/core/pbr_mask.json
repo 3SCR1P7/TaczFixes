@@ -15,10 +15,15 @@
     {
       "name": "Sampler2"
     },
-    { "name": "ScopeMask" }
+    { "name": "ScopeMask" },
+    { "name": "CosmeticLetters" },
+    { "name": "CosmeticPalette" }
   ],
   "uniforms": [
     { "name": "HasScopeMask", "type": "int", "count": 1, "values": [0] },
-    { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] }
+    { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] },
+    { "name": "HasCosmetics", "type": "int", "count": 1, "values": [0] },
+    { "name": "CosmeticParticles", "type": "int", "count": 1, "values": [0] },
+    { "name": "CosmeticTime", "type": "float", "count": 1, "values": [0.0] }
   ]
 }

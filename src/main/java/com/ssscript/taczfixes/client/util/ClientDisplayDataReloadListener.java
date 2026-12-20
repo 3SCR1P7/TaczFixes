@@ -11,6 +11,7 @@ import com.ssscript.taczfixes.common.data.AttachmentGroupOffsetManager;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.data.TaczFixesDataReloadListener;
 import com.tacz.guns.util.ResourceScanner;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -32,6 +33,7 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                                           ResourceManager resourceManager, ProfilerFiller prepareProfiler,
                                           ProfilerFiller applyProfiler, Executor backgroundExecutor,
                                           Executor gameExecutor) {
+        String selectedLanguage = Minecraft.getInstance().getLanguageManager().getSelected();
         return CompletableFuture.supplyAsync(() -> {
                     // 枪包 HUD 资源复制是纯文件 IO, 放在后台线程; AUI 模板注册在 apply 阶段完成。
                     if (ApricityHudSupport.isAuiModLoaded()) {
@@ -41,7 +43,7 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                     // 完成 stage, 因为原版 shader 重载(RegisterShadersEvent)发生在各监听器 apply 阶段。
                     try {
                         com.ssscript.taczfixes.client.util.camo.DynamicCamo.stage(
-                                com.ssscript.taczfixes.client.util.camo.CamoPackScanner.scan());
+                                com.ssscript.taczfixes.client.util.camo.CamoPackScanner.scan(selectedLanguage));
                     } catch (Throwable t) {
                         LOGGER.warn("taczfixes: dynamic camo scan failed", t);
                         com.ssscript.taczfixes.client.util.camo.DynamicCamo.stage(java.util.List.of());
