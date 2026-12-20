@@ -17,7 +17,7 @@ public abstract class MixinThirdPersonHeldItemAnchor {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/geom/ModelPart;translateAndRotate(Lcom/mojang/blaze3d/vertex/PoseStack;)V")
     )
     private void taczfixes$keepGunAtBaseArmPose(ModelPart arm, PoseStack poseStack, Operation<Void> original) {
-        ThirdPersonAnimationTracker.withHeldItemAnchor(arm,
+        ThirdPersonAnimationTracker.withHeldItemAnchor(arm, poseStack,
                 () -> original.call(new Object[]{arm, poseStack}));
     }
 }

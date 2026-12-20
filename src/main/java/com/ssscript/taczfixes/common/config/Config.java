@@ -1687,19 +1687,19 @@ public class Config {
                 .comment("爬行时晃动幅度与速度的倍率。默认值：0.5")
                 .defineInRange("sway_crawl_multiplier", 0.5, 0.0, 20.0);
         AIMING_STAMINA_MELEE_COST = BUILDER
-                .comment("枪械近战消耗的上肢耐力。默认值：12")
-                .defineInRange("melee_cost", 12.0, 0.0, 100000.0);
+                .comment("枪械近战消耗的上肢耐力。默认值：10")
+                .defineInRange("melee_cost", 10.0, 0.0, 100000.0);
         AIMING_STAMINA_SHOOT_COST = BUILDER
                 .comment("枪械每次开火消耗的上肢耐力。默认值：0")
                 .defineInRange("shoot_cost", 0.0, 0.0, 100000.0);
         AIMING_STAMINA_LR_MELEE_LIGHT_COST = BUILDER
-                .comment("lrtactical 近战武器轻击消耗的上肢耐力。默认值：8",
+                .comment("lrtactical 近战武器轻击消耗的上肢耐力。默认值：6",
                         "需要LesRaisins Tactical Equipments模组。")
-                .defineInRange("lr_melee_light_cost", 8.0, 0.0, 100000.0);
+                .defineInRange("lr_melee_light_cost", 6.0, 0.0, 100000.0);
         AIMING_STAMINA_LR_MELEE_HEAVY_COST = BUILDER
-                .comment("lrtactical 近战武器重击消耗的上肢耐力。默认值：16",
+                .comment("lrtactical 近战武器重击消耗的上肢耐力。默认值：12",
                         "需要LesRaisins Tactical Equipments模组。")
-                .defineInRange("lr_melee_heavy_cost", 16.0, 0.0, 100000.0);
+                .defineInRange("lr_melee_heavy_cost", 12.0, 0.0, 100000.0);
         AIMING_STAMINA_SWAY_CALM_MS = BUILDER
                 .comment("按下屏息后，准星晃动完全平息所需的时间(毫秒)。默认值：1000")
                 .defineInRange("sway_hold_breath_calm_ms", 1000, 0, 60000);
