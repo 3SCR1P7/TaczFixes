@@ -24,7 +24,6 @@ import com.ssscript.taczfixes.client.util.refit.CustomSlotRenderBridge;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
 import com.ssscript.taczfixes.common.compat.ysm.YsmHeldLayerRenderState;
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.ssscript.taczfixes.common.util.DualWieldOverrides;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
@@ -193,24 +192,9 @@ public abstract class MixinGunItemRendererWrapper {
         if (hideReloadMagazine) {
             additionalMagazine.visible = false;
         }
-        BedrockPart gripHand = model.getNode("lefthand_pos");
-        float previousGripOffsetX = gripHand == null ? 0.0F : gripHand.offsetX;
-        float previousGripOffsetY = gripHand == null ? 0.0F : gripHand.offsetY;
-        float previousGripOffsetZ = gripHand == null ? 0.0F : gripHand.offsetZ;
-        boolean adjustedGripHand = false;
         try {
-            if (gripHand != null && (transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
-                    || transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND)) {
-                GripHandLocator.applyToLeftHand(model, stack);
-                adjustedGripHand = true;
-            }
             original.call(new Object[]{model, poseStack, stack, transformType, renderType, Integer.valueOf(light), Integer.valueOf(overlay), Float.valueOf(f1), Float.valueOf(f2), Float.valueOf(f3), Float.valueOf(f4), bufferSource});
         } finally {
-            if (adjustedGripHand) {
-                gripHand.offsetX = previousGripOffsetX;
-                gripHand.offsetY = previousGripOffsetY;
-                gripHand.offsetZ = previousGripOffsetZ;
-            }
             if (hideReloadMagazine) {
                 additionalMagazine.visible = additionalMagazineWasVisible;
             }
@@ -355,7 +339,6 @@ public abstract class MixinGunItemRendererWrapper {
                 && DualReloadAnimationManager.areArmsHidden(net.minecraft.world.InteractionHand.MAIN_HAND)) {
             return;
         }
-        GripHandLocator.applyToLeftHand(model, stack);
         original.call(model, poseStack, stack, transformType, renderType, light, overlay, bufferSource);
     }
 

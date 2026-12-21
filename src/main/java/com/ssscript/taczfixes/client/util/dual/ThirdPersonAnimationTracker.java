@@ -6,7 +6,6 @@ import com.mojang.math.Axis;
 import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
-import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.item.IGun;
 import com.ssscript.taczfixes.client.util.LrWeaponRender;
 import com.ssscript.taczfixes.common.compat.LrWeapons;
@@ -342,22 +341,17 @@ public final class ThirdPersonAnimationTracker {
             if (support) {
                 animatedLeftPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
                 if (model instanceof BedrockGunModel gunModel) {
-                    GripHandLocator.GripTarget grip = isReloading(player, hand) && animatedLeftPalm != null
-                            ? null : GripHandLocator.resolveGunLocalGripFrame(gunModel, stack);
+                    GripHandLocator.GripTarget grip = GripHandLocator.resolveGunLocalGripFrame(gunModel, stack);
                     Matrix4f mountedPalm = grip == null ? null : new Matrix4f(base).mul(grip.pose());
-                    if (valid(mountedPalm) && !grip.automatic()) {
+                    foregrip = foregripWeight(base, paths.muzzlePath(), animatedRightPalm, animatedLeftPalm);
+                    if (valid(mountedPalm) && valid(animatedLeftPalm)) {
+                        // The support hand can finish its return before the reload state ends.
+                        float weight = grip.trackingWeight(gunModel, stack, HumanoidArm.LEFT);
+                        animatedLeftPalm = blendSupportPalm(animatedLeftPalm, mountedPalm, weight, grip.automatic());
+                        foregrip = Mth.lerp(weight, foregrip, 1f);
+                    } else if (valid(mountedPalm) && !grip.automatic()) {
                         animatedLeftPalm = mountedPalm;
                         foregrip = 1f;
-                    } else {
-                        foregrip = foregripWeight(base, paths.muzzlePath(), animatedRightPalm, animatedLeftPalm);
-                        if (valid(mountedPalm) && valid(animatedLeftPalm)) {
-                            // Geometry supplies a point only. Keep the animated wrist rotation.
-                            float weight = grip.trackingWeight(gunModel, stack);
-                            Vector3f wrist = animatedLeftPalm.getTranslation(new Vector3f());
-                            wrist.lerp(mountedPalm.getTranslation(new Vector3f()), weight);
-                            animatedLeftPalm.setTranslation(wrist);
-                            foregrip = Mth.lerp(weight, foregrip, 1f);
-                        }
                     }
                 }
             }
@@ -368,13 +362,22 @@ public final class ThirdPersonAnimationTracker {
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
     }
 
-    private static boolean isReloading(LocalPlayer player, InteractionHand hand) {
-        if (DualReloadAnimationManager.isHandActive(hand)) {
-            return true;
+    private static Matrix4f blendSupportPalm(Matrix4f palm, Matrix4f mount, float weight, boolean automatic) {
+        if (weight <= 0f) return palm;
+        if (!automatic && weight >= 1f) return mount;
+        Vector3f wrist = palm.getTranslation(new Vector3f()).lerp(mount.getTranslation(new Vector3f()), weight);
+        // Only an authored locator supplies a hand orientation for YSM.
+        if (!automatic) {
+            Quaternionf rotation = palm.getUnnormalizedRotation(new Quaternionf());
+            rotation.slerp(mount.getUnnormalizedRotation(new Quaternionf()), weight);
+            if (finite(rotation)) {
+                Vector3f scale = palm.getScale(new Vector3f());
+                palm.rotation(rotation).scale(scale);
+            }
         }
-        return hand == InteractionHand.MAIN_HAND
-                && IGunOperator.fromLivingEntity(player).getSynReloadState().getStateType().isReloading();
+        return palm.setTranslation(wrist);
     }
+
     private static ModelPaths buildModelPaths(BedrockAnimatedModel model) {
         BedrockPart[] rightPath = buildPath(model.getNode("righthand_pos"));
         BedrockPart[] leftPath = buildPath(model.getNode("lefthand_pos"));
