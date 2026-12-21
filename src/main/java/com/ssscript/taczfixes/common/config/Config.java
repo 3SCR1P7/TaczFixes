@@ -38,6 +38,7 @@ public class Config {
     public static final ModConfigSpec.IntValue PBR_BLOOM_UPDATE_INTERVAL;
     public static final ModConfigSpec.DoubleValue PBR_BLOOM_WIDE_STRENGTH;
     public static final ModConfigSpec.DoubleValue GUN_ENCHANT_GLINT_STRENGTH;
+    public static final ModConfigSpec.BooleanValue AUTO_GRIP_HAND;
     public static final ModConfigSpec.BooleanValue GUN_TRANSLUCENT_RENDER;
     public static final ModConfigSpec.DoubleValue MOVEMENT_ROLL_MAX_ANGLE;
     public static final ModConfigSpec.DoubleValue MOVEMENT_ROLL_FULL_SPEED;
@@ -1060,6 +1061,9 @@ public class Config {
         THIRD_PERSON_ANIMATION_TRACKING_DISTANCE = BUILDER
                 .comment("第三人称手持枪械启用动画追踪和高模渲染的最大距离（格）。设为 0 时始终优先使用低模。默认值：16")
                 .defineInRange("third_person_animation_tracking_distance", 16, 0, Integer.MAX_VALUE);
+        AUTO_GRIP_HAND = BUILDER
+                .comment("握把缺少手部定位组时，根据配件模型自动推算手腕位置。默认值：true")
+                .define("auto_grip_hand", true);
         GUN_TRANSLUCENT_RENDER = BUILDER
                 .comment("是否允许枪械半透明渲染。默认值：true")
                 .define("gun_translucent_render", true);

@@ -15,8 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -65,10 +63,8 @@ public final class ClientZeroingData {
         ZeroingSettings settings = settings(optic);
         double distance = ZeroingHelper.distance(stack, settings, optic);
         if (!(distance > 0.0)) return "";
-
-        BigDecimal display = BigDecimal.valueOf(distance);
-        if (ZeroingHelper.isAutomatic(stack, settings, optic)) display = display.setScale(1, RoundingMode.HALF_UP);
-        return display.stripTrailingZeros().toPlainString() + " m";
+        long metres = Math.round(distance);
+        return (metres < 10 ? "00" : metres < 100 ? "0" : "") + metres;
     }
 
     public static void playSwitchSound(ResourceLocation sound) {

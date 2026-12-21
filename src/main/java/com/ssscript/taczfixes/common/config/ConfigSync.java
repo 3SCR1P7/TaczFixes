@@ -50,6 +50,7 @@ public final class ConfigSync {
     /** Individual entries that stay local (client GUI / visual settings). */
     private static final Set<String> EXCLUDED_LEAVES = Set.of(
             "gun_translucent_render",
+            "auto_grip_hand",
             "third_person_animation_tracking",
             "third_person_animation_tracking_distance",
             "auto_aim_when_peeking",

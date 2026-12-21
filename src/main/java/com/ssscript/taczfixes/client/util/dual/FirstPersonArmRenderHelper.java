@@ -32,7 +32,8 @@ public final class FirstPersonArmRenderHelper {
                               HumanoidArm arm, DualWieldOverrides.ArmOffset offset, boolean mirror, boolean swapArmFrame,
                               boolean useGripLocator) {
         Matrix4f originalHandPose = new Matrix4f(poseStack.last().pose());
-        Matrix4f gripFrame = useGripLocator ? GripHandLocator.resolveGripFrame(model, originalHandPose) : null;
+        GripHandLocator.GripTarget gripTarget = useGripLocator ? GripHandLocator.resolveGripFrame(model, originalHandPose) : null;
+        Matrix4f gripFrame = gripTarget == null ? null : gripTarget.pose();
         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
         Matrix4f pose = new Matrix4f(poseStack.last().pose());
         if (offset != null && !offset.isZero()) {
@@ -44,7 +45,7 @@ public final class FirstPersonArmRenderHelper {
             Matrix4f offsetTransform = new Matrix4f().translation(worldOffset);
             pose = new Matrix4f(offsetTransform).mul(pose);
             if (gripFrame != null) {
-                gripFrame = new Matrix4f(offsetTransform).mul(gripFrame);
+                gripFrame.mulLocal(offsetTransform);
             }
         }
         if (mirror) {
@@ -58,7 +59,7 @@ public final class FirstPersonArmRenderHelper {
                         .mul(mirrorBaseInverse);
                 pose = new Matrix4f(mirrorTransform).mul(pose);
                 if (gripFrame != null) {
-                    gripFrame = new Matrix4f(mirrorTransform).mul(gripFrame);
+                    gripFrame.mulLocal(mirrorTransform);
                 }
             }
         }
@@ -69,7 +70,7 @@ public final class FirstPersonArmRenderHelper {
             }
         }
         if (gripFrame != null) {
-            GripHandLocator.applyGripLocatorCorrection(pose, gripFrame, model, arm);
+            GripHandLocator.applyGripLocatorCorrection(pose, gripTarget, model, arm);
         }
         Matrix3f normal = new Matrix3f(poseStack.last().normal());
         Matrix3f candidate = new Matrix3f(pose);
