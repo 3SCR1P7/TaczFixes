@@ -342,14 +342,22 @@ public final class ThirdPersonAnimationTracker {
             if (support) {
                 animatedLeftPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
                 if (model instanceof BedrockGunModel gunModel) {
-                    Matrix4f grip = isReloading(player, hand) && animatedLeftPalm != null
+                    GripHandLocator.GripTarget grip = isReloading(player, hand) && animatedLeftPalm != null
                             ? null : GripHandLocator.resolveGunLocalGripFrame(gunModel, stack);
-                    Matrix4f mountedPalm = grip == null ? null : new Matrix4f(base).mul(grip);
-                    if (valid(mountedPalm)) {
+                    Matrix4f mountedPalm = grip == null ? null : new Matrix4f(base).mul(grip.pose());
+                    if (valid(mountedPalm) && !grip.automatic()) {
                         animatedLeftPalm = mountedPalm;
                         foregrip = 1f;
                     } else {
                         foregrip = foregripWeight(base, paths.muzzlePath(), animatedRightPalm, animatedLeftPalm);
+                        if (valid(mountedPalm) && valid(animatedLeftPalm)) {
+                            // Geometry supplies a point only. Keep the animated wrist rotation.
+                            float weight = grip.trackingWeight(gunModel, stack);
+                            Vector3f wrist = animatedLeftPalm.getTranslation(new Vector3f());
+                            wrist.lerp(mountedPalm.getTranslation(new Vector3f()), weight);
+                            animatedLeftPalm.setTranslation(wrist);
+                            foregrip = Mth.lerp(weight, foregrip, 1f);
+                        }
                     }
                 }
             }

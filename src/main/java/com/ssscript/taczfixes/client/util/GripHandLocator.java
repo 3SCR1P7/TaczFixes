@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.mixin.MixinAnimationControllerAccessor;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer;
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.AttachmentGroupOffsetHelper;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.animation.AnimationController;
@@ -19,6 +20,8 @@ import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.resource.GunDisplayInstance;
+import com.tacz.guns.client.resource.index.ClientAttachmentVariantIndex;
+import com.tacz.guns.util.SlotAdapterHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HumanoidArm;
@@ -54,7 +57,7 @@ public final class GripHandLocator {
         Matrix4f handNodePose = new Matrix4f(poseStack.last().pose());
         Matrix4f armPose = new Matrix4f(handNodePose)
                 .rotate(com.mojang.math.Axis.ZP.rotationDegrees(180.0F));
-        Matrix4f gripPose = resolveGripFrame(animatedModel, handNodePose);
+        GripTarget gripPose = resolveGripFrame(animatedModel, handNodePose);
         if (gripPose == null) return;
         if (applyGripLocatorCorrection(armPose, gripPose, animatedModel, HumanoidArm.LEFT)) {
             poseStack.last().pose().setTranslation(armPose.m30(), armPose.m31(), armPose.m32());
@@ -62,14 +65,16 @@ public final class GripHandLocator {
     }
 
     /** Resolves the locator in the same render space as the incoming hand-node pose. */
-    public static Matrix4f resolveGripFrame(BedrockAnimatedModel animatedModel, Matrix4f handNodePose) {
+    public static GripTarget resolveGripFrame(BedrockAnimatedModel animatedModel, Matrix4f handNodePose) {
         if (!(animatedModel instanceof BedrockGunModel gunModel) || handNodePose == null) return null;
         ItemStack gunStack = gunModel.getCurrentGunItem();
         if (gunStack == null || gunStack.isEmpty()) return null;
-        Matrix4f targetInGun = resolveGunLocalGripFrame(gunModel, gunStack);
+        GripTarget target = resolveGunLocalGripFrame(gunModel, gunStack);
+        if (target == null) return null;
         Matrix4f gunPose = resolveGunPose(gunModel, handNodePose);
-        if (targetInGun == null || gunPose == null) return null;
-        return gunPose.mul(targetInGun);
+        if (gunPose == null) return null;
+        target.pose().mulLocal(gunPose);
+        return target;
     }
 
     /** Resolves the animated hand node's model-space parent transform. */
@@ -85,8 +90,8 @@ public final class GripHandLocator {
         return finite(gunPose) ? gunPose : null;
     }
 
-    /** Resolves the locator in gun-model coordinates for third-person pose tracking. */
-    public static Matrix4f resolveGunLocalGripFrame(BedrockGunModel gunModel, ItemStack gunStack) {
+    /** Both views use the same attachment-local point and the current mount transform. */
+    public static GripTarget resolveGunLocalGripFrame(BedrockGunModel gunModel, ItemStack gunStack) {
         if (gunModel == null || gunStack == null || gunStack.isEmpty()) return null;
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
@@ -95,35 +100,43 @@ public final class GripHandLocator {
         BedrockPart locator = findLocator(locatorMount.model());
         String slotKey = locatorMount.type().name().toLowerCase(Locale.ROOT);
         BedrockPart mount = gunModel.getNode(slotKey + "_pos");
-        if (locator == null || mount == null) return null;
-
-        return resolveTarget(gunStack, locatorMount, mount, locator);
+        if (mount == null) return null;
+        AutomaticGripLocator.Grip inferred = null;
+        if (locator == null) {
+            if (locatorMount.type() != AttachmentType.GRIP || !Config.AUTO_GRIP_HAND.get()) return null;
+            inferred = AutomaticGripLocator.find(locatorMount.model());
+            if (inferred == null) return null;
+        }
+        Matrix4f pose = resolveTarget(gunStack, locatorMount, mount, locator, inferred);
+        if (pose == null) return null;
+        return new GripTarget(pose, mount, inferred != null, inferred == null ? 1f : inferred.weight());
     }
 
     /** Aligns the wrist to the grip locator, fading only when lefthand_pos moves from idle. */
-    public static boolean applyGripLocatorCorrection(Matrix4f armPose, Matrix4f gripPose,
+    public static boolean applyGripLocatorCorrection(Matrix4f armPose, GripTarget target,
                                                      BedrockAnimatedModel model, HumanoidArm arm) {
-        if (armPose == null || gripPose == null || model == null
-                || !finite(armPose) || !finite(gripPose)) return false;
-        ItemStack gunStack = model instanceof BedrockGunModel gunModel ? gunModel.getCurrentGunItem() : ItemStack.EMPTY;
+        if (!(model instanceof BedrockGunModel gunModel) || target == null
+                || !finite(armPose) || !finite(target.pose())) return false;
+        ItemStack gunStack = gunModel.getCurrentGunItem();
         if (gunStack == null || gunStack.isEmpty()) return false;
-        if (!(model instanceof BedrockGunModel gunModel)) return false;
-        IGun gun = IGun.getIGunOrNull(gunStack);
-        BedrockPart handNode = gunModel.getNode("lefthand_pos");
-        LocatorMount locatorMount = gun == null ? null : findInstalledLocatorModel(gunStack, gun);
-        BedrockPart mount = locatorMount == null ? null : gunModel.getNode(
-                locatorMount.type().name().toLowerCase(Locale.ROOT) + "_pos");
-        if (handNode == null || mount == null) return false;
-
-        Matrix4f relativeHandPose = relativeHandPose(handNode, mount);
-        if (relativeHandPose == null || !finite(relativeHandPose)) return false;
-        Vector3f relativeHandPosition = relativeHandPose.getTranslation(new Vector3f());
-        if (!relativeHandPosition.isFinite()) return false;
-
         Vector3f wristPosition = armPose.transformPosition(wristCenter(arm));
-        Vector3f locatorPosition = gripPose.getTranslation(new Vector3f());
+        Vector3f locatorPosition = target.pose().getTranslation(new Vector3f());
         if (!wristPosition.isFinite() || !locatorPosition.isFinite()) return false;
 
+        float correctionWeight = animationWeight(gunModel, gunStack, arm, target.mount()) * target.strength();
+        Vector3f worldCorrection = locatorPosition.sub(wristPosition).mul(correctionWeight);
+        if (!worldCorrection.isFinite()) return false;
+        armPose.setTranslation(armPose.m30() + worldCorrection.x,
+                armPose.m31() + worldCorrection.y, armPose.m32() + worldCorrection.z);
+        return finite(armPose);
+    }
+
+    private static float animationWeight(BedrockGunModel model, ItemStack gunStack, HumanoidArm arm, BedrockPart mount) {
+        BedrockPart handNode = model.getNode("lefthand_pos");
+        if (handNode == null) return 0f;
+        Matrix4f relativeHandPose = relativeHandPose(handNode, mount);
+        if (!finite(relativeHandPose)) return 0f;
+        Vector3f relativeHandPosition = relativeHandPose.getTranslation(new Vector3f());
         GripState state = getState(model, arm, gunStack);
         Boolean idlePose = getIdlePose(model, gunStack);
         // A missing display/state machine means the pose is unknown, not idle.
@@ -132,17 +145,9 @@ public final class GripHandLocator {
         if (state.idleHandPosition == null || Boolean.TRUE.equals(idlePose)) {
             state.idleHandPosition = new Vector3f(relativeHandPosition);
         }
-        if (state.idleHandPosition == null) return false;
-
         float distance = state.idleHandPosition.distance(relativeHandPosition);
         float positionWeight = 1.0F - smoothStep(distance / POSITION_FADE_DISTANCE);
-        float correctionWeight = updateCorrectionWeight(state, positionWeight);
-
-        Vector3f worldCorrection = locatorPosition.sub(wristPosition).mul(correctionWeight);
-        if (!worldCorrection.isFinite()) return false;
-        armPose.setTranslation(armPose.m30() + worldCorrection.x,
-                armPose.m31() + worldCorrection.y, armPose.m32() + worldCorrection.z);
-        return finite(armPose);
+        return updateCorrectionWeight(state, positionWeight);
     }
 
     private static float updateCorrectionWeight(GripState state, float targetWeight) {
@@ -227,16 +232,31 @@ public final class GripHandLocator {
     }
 
     private static Matrix4f resolveTarget(ItemStack gunStack, LocatorMount locatorMount,
-                                          BedrockPart mount, BedrockPart locator) {
+                                          BedrockPart mount, BedrockPart locator, AutomaticGripLocator.Grip inferred) {
         String slotKey = locatorMount.type().name().toLowerCase(Locale.ROOT);
         PoseStack pose = new PoseStack();
         StandbySlotBuffer.applyNodePathTransform(mount, pose);
         pose.translate(0.0F, -1.5F, 0.0F);
         AttachmentGroupOffsetHelper.applyForGun(pose, gunStack, slotKey);
         StandbySlotBuffer.applyPosAlter(mount, gunStack, pose, slotKey);
-        StandbySlotBuffer.applyNodePathTransform(locator, pose);
+        ResourceLocation adapter = SlotAdapterHelper.getEffectiveSlotAdapter(gunStack, locatorMount.type(), locatorMount.id());
+        if (adapter != null) {
+            TimelessAPI.getClientSlotAdapterIndex(adapter).ifPresent(index -> applyOffset(pose, index.getMountOffset()));
+        }
+        applyOffset(pose, locatorMount.overlayOffset());
+        if (locator != null) {
+            StandbySlotBuffer.applyNodePathTransform(locator, pose);
+        } else {
+            // The wrist approaches from the left of the gun. Keep it just off the shaft's centre.
+            float clearance = inferred.radius() * 0.7f;
+            pose.translate((inferred.x() - clearance) / 16f, (24f + inferred.y()) / 16f, inferred.z() / 16f);
+        }
         Matrix4f result = new Matrix4f(pose.last().pose());
         return finite(result) ? result : null;
+    }
+
+    private static void applyOffset(PoseStack pose, Vector3f offset) {
+        if (offset != null) pose.translate(offset.x / 16f, -offset.y / 16f, offset.z / 16f);
     }
 
     private static Matrix4f relativeHandPose(BedrockPart handNode, BedrockPart attachmentMount) {
@@ -274,15 +294,8 @@ public final class GripHandLocator {
     }
 
     private static LocatorMount findInstalledLocatorModel(ItemStack gunStack, IGun gun) {
-        LocatorMount gripAttachment = null;
-        for (AttachmentType type : AttachmentType.values()) {
-            if (type != AttachmentType.GRIP) continue;
-            LocatorMount mount = findLocatorForType(gunStack, gun, type);
-            if (mount != null) {
-                if (findLocator(mount.model()) != null) return mount;
-                gripAttachment = mount;
-            }
-        }
+        LocatorMount gripAttachment = findLocatorForType(gunStack, gun, AttachmentType.GRIP);
+        if (gripAttachment != null && findLocator(gripAttachment.model()) != null) return gripAttachment;
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.GRIP || type == AttachmentType.NONE) continue;
             LocatorMount mount = findLocatorForType(gunStack, gun, type);
@@ -302,7 +315,14 @@ public final class GripHandLocator {
         if (id == null || com.tacz.guns.api.DefaultAssets.isEmptyAttachmentId(id)) return null;
         BedrockAttachmentModel model = TimelessAPI.getClientAttachmentIndex(id)
                 .map(index -> index.getAttachmentModel()).orElse(null);
-        return model == null ? null : new LocatorMount(model, type);
+        ClientAttachmentVariantIndex variant = attachment == null ? null
+                : TimelessAPI.getClientAttachmentVariantIndex(attachmentStack).orElse(null);
+        if (variant != null && variant.isReplaceMode() && variant.getAttachmentModel() != null
+                && variant.getModelTexture() != null) {
+            model = variant.getAttachmentModel();
+        }
+        Vector3f overlayOffset = variant != null && variant.isOverlayMode() ? variant.getMountOffset() : null;
+        return model == null ? null : new LocatorMount(model, type, id, overlayOffset);
     }
 
     private static boolean finite(Matrix4f matrix) {
@@ -313,7 +333,14 @@ public final class GripHandLocator {
                 && Float.isFinite(matrix.m30()) && Float.isFinite(matrix.m31()) && Float.isFinite(matrix.m32());
     }
 
-    private record LocatorMount(BedrockAttachmentModel model, AttachmentType type) {
+    private record LocatorMount(BedrockAttachmentModel model, AttachmentType type, ResourceLocation id,
+                                Vector3f overlayOffset) {
+    }
+
+    public record GripTarget(Matrix4f pose, BedrockPart mount, boolean automatic, float strength) {
+        public float trackingWeight(BedrockGunModel model, ItemStack stack) {
+            return automatic ? strength * animationWeight(model, stack, HumanoidArm.LEFT, mount) : 1f;
+        }
     }
 
     private static final class GripState {
