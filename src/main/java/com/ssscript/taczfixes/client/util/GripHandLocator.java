@@ -40,8 +40,8 @@ import java.util.WeakHashMap;
 /** Applies an attachment's grip locator to the arm pose while TaCZ renders it. */
 public final class GripHandLocator {
     private static final String NODE = "grip_hand";
-    private static final float POSITION_FADE_DISTANCE = 0.35F;
-    private static final float CORRECTION_FADE_SECONDS = 0.10F;
+    private static final float POSITION_FADE_DISTANCE = 7.0F / 16.0F;
+    private static final float RELEASE_FADE_SECONDS = 0.10F;
     private static final Vector3f WIDE_LEFT_WRIST = new Vector3f(6.0F / 16.0F, 12.0F / 16.0F, 0.0F);
     private static final Vector3f WIDE_RIGHT_WRIST = new Vector3f(-5.0F / 16.0F, 12.0F / 16.0F, 0.0F);
     private static final Vector3f SLIM_LEFT_WRIST = new Vector3f(5.5F / 16.0F, 12.5F / 16.0F, 0.0F);
@@ -123,7 +123,7 @@ public final class GripHandLocator {
         Vector3f locatorPosition = target.pose().getTranslation(new Vector3f());
         if (!wristPosition.isFinite() || !locatorPosition.isFinite()) return false;
 
-        float correctionWeight = animationWeight(gunModel, gunStack, arm, target.mount()) * target.strength();
+        float correctionWeight = target.trackingWeight(gunModel, gunStack, arm);
         Vector3f worldCorrection = locatorPosition.sub(wristPosition).mul(correctionWeight);
         if (!worldCorrection.isFinite()) return false;
         armPose.setTranslation(armPose.m30() + worldCorrection.x,
@@ -152,12 +152,14 @@ public final class GripHandLocator {
 
     private static float updateCorrectionWeight(GripState state, float targetWeight) {
         long now = System.nanoTime();
-        if (state.lastCorrectionUpdateNanos == 0L) {
+        // The return stroke already eases into idle through smoothStep. A second
+        // time filter would leave the wrist at the bare gun before sliding to the grip.
+        if (state.lastCorrectionUpdateNanos == 0L || targetWeight >= state.correctionWeight) {
             state.correctionWeight = targetWeight;
         } else {
             float elapsedSeconds = Math.min(0.1F,
                     (now - state.lastCorrectionUpdateNanos) / 1_000_000_000.0F);
-            float blend = 1.0F - (float) Math.exp(-elapsedSeconds / CORRECTION_FADE_SECONDS);
+            float blend = 1.0F - (float) Math.exp(-elapsedSeconds / RELEASE_FADE_SECONDS);
             state.correctionWeight += (targetWeight - state.correctionWeight) * blend;
         }
         state.lastCorrectionUpdateNanos = now;
@@ -338,8 +340,8 @@ public final class GripHandLocator {
     }
 
     public record GripTarget(Matrix4f pose, BedrockPart mount, boolean automatic, float strength) {
-        public float trackingWeight(BedrockGunModel model, ItemStack stack) {
-            return automatic ? strength * animationWeight(model, stack, HumanoidArm.LEFT, mount) : 1f;
+        public float trackingWeight(BedrockGunModel model, ItemStack stack, HumanoidArm arm) {
+            return strength * animationWeight(model, stack, arm, mount);
         }
     }
 
