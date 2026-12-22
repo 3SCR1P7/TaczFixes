@@ -12,6 +12,7 @@
         "MixinPackSelectionScreenAccessor",
         "compat.pa.MixinPlayerAnimatorAdjustment",
         "compat.pa.MixinPlayerAnimatorAnimationManager",
+        "compat.pa.MixinPlayerAnimationLayer",
         "compat.ar.MixinARCompatGate",
         "compat.ar.MixinHeldGunCustomScopeAR",
         "compat.lr.MixinLrAttackKeys",

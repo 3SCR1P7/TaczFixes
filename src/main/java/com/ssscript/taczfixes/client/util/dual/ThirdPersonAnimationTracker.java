@@ -212,6 +212,15 @@ public final class ThirdPersonAnimationTracker {
         return new YsmHandTarget(offhand ? HumanoidArm.LEFT : HumanoidArm.RIGHT, palm);
     }
 
+    public static boolean tracksReloadModel(BedrockGunModel model) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (model == null || !eligible(player) || !isWithinTrackingDistance(player)) return false;
+        InteractionHand hand = OffhandDisplayManager.isActiveModel(model)
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        PoseSample sample = currentSample(player, hand);
+        return sample != null && sample.model() == model && valid(sample.animatedRightPalm());
+    }
+
     public static boolean hasYsmReloadPose(LivingEntity entity, ItemStack stack) {
         if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
             return false;
@@ -365,7 +374,7 @@ public final class ThirdPersonAnimationTracker {
             }
         }
         Quaternionf camera = new Quaternionf(model.getCameraAnimationObject().rotationQuaternion);
-        PoseSample sample = new PoseSample(stack, hand, heldArm, animatedRightPalm,
+        PoseSample sample = new PoseSample(stack, hand, heldArm, model, animatedRightPalm,
                 animatedLeftPalm, foregrip, finite(camera) ? camera : null, System.nanoTime());
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
     }
@@ -963,7 +972,7 @@ public final class ThirdPersonAnimationTracker {
 
     private record ArmFrame(long timestamp, Quaternionf rotation) {}
 
-    private record PoseSample(ItemStack stack, InteractionHand hand, HumanoidArm heldArm,
+    private record PoseSample(ItemStack stack, InteractionHand hand, HumanoidArm heldArm, BedrockAnimatedModel model,
                               Matrix4f animatedRightPalm,
                               Matrix4f animatedLeftPalm, float foregrip,
                               Quaternionf cameraRotation, long timestampNanos) {

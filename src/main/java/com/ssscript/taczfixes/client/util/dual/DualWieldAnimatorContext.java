@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.tacz.guns.client.model.BedrockGunModel;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -7,6 +8,8 @@ import net.neoforged.api.distmarker.OnlyIn;
 public final class DualWieldAnimatorContext {
     private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final ThreadLocal<Boolean> DUAL_WIELDING = new ThreadLocal<>();
+
+    private static final ThreadLocal<BedrockGunModel> RELOAD_MODEL = new ThreadLocal<>();
 
     private DualWieldAnimatorContext() {
     }
@@ -31,6 +34,21 @@ public final class DualWieldAnimatorContext {
         } else {
             DEPTH.set(depth);
         }
+    }
+
+    public static void withReloadModel(BedrockGunModel model, Runnable install) {
+        BedrockGunModel previous = RELOAD_MODEL.get();
+        RELOAD_MODEL.set(model);
+        try {
+            install.run();
+        } finally {
+            if (previous == null) RELOAD_MODEL.remove();
+            else RELOAD_MODEL.set(previous);
+        }
+    }
+
+    public static BedrockGunModel reloadModel() {
+        return RELOAD_MODEL.get();
     }
 
     public static boolean isDualWielding() {
