@@ -58,15 +58,20 @@ record ShellReloadPose(LoadingHand loadingHand, float weight) {
         }
     }
 
+    static boolean reloading(InteractionHand hand) {
+        var player = Minecraft.getInstance().player;
+        return player != null && (hand == InteractionHand.OFF_HAND
+                ? OffhandDisplayManager.getClientState().isReloading() || DualReloadAnimationManager.isHandActive(hand)
+                : IGunOperator.fromLivingEntity(player).getSynReloadState().getStateType().isReloading());
+    }
+
     static ShellReloadPose sample(AnimationController controller, BedrockGunModel model, Loops loops) {
         if (controller == null) return NONE;
         synchronized (controller) {
             var access = (MixinAnimationControllerAccessor) controller;
             ObjectAnimation loop = loops.fallback;
-            var player = Minecraft.getInstance().player;
-            boolean reloading = player != null && (OffhandDisplayManager.isActiveModel(model)
-                    ? OffhandDisplayManager.getClientState().isReloading() || DualReloadAnimationManager.isHandActive(InteractionHand.OFF_HAND)
-                    : IGunOperator.fromLivingEntity(player).getSynReloadState().getStateType().isReloading());
+            boolean reloading = reloading(OffhandDisplayManager.isActiveModel(model)
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
             if (loop == null && !reloading) return NONE;
             for (ObjectAnimationRunner current : access.dualWield$getCurrentRunners()) {
                 if (current == null) continue;

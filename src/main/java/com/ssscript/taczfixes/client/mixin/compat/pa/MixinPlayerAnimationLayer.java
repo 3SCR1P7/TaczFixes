@@ -27,12 +27,13 @@ public abstract class MixinPlayerAnimationLayer {
         taczfixes$actionModel = action == null ? null : new WeakReference<>(action.model());
     }
 
-    // Leave the hold, torso, head, locomotion and unrelated layers in Player Animator.
+    // Suppress only the tracked bones in this weapon action. Keep torso and locomotion layers.
     @ModifyExpressionValue(method = "get3DTransform", at = @At(value = "INVOKE",
             target = "Ljava/util/function/BooleanSupplier;getAsBoolean()Z"), remap = false)
     private boolean taczfixes$skipDuplicateAction(boolean suppressed, String modelName) {
         if (suppressed || taczfixes$actor == null) return suppressed;
         return switch (modelName) {
+            case "head" -> ThirdPersonAnimationTracker.tracksHeadAction(taczfixes$actor.get(), taczfixes$actionModel.get());
             case "rightArm", "leftArm", "rightItem", "leftItem" -> ThirdPersonAnimationTracker.tracksAction(
                     taczfixes$actor.get(), taczfixes$actionModel.get(), modelName.startsWith("right"));
             default -> false;

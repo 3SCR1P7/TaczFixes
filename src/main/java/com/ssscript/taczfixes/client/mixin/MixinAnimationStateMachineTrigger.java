@@ -1,10 +1,16 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationManager;
+import com.ssscript.taczfixes.client.util.dual.WeaponGaze;
+import com.tacz.guns.api.client.animation.statemachine.AnimationState;
+import com.tacz.guns.api.client.animation.statemachine.AnimationStateContext;
 import com.tacz.guns.api.client.animation.statemachine.AnimationStateMachine;
 import com.tacz.guns.client.animation.statemachine.GunAnimationStateContext;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -18,7 +24,33 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
 @Mixin(value = {AnimationStateMachine.class}, remap = false)
-public abstract class MixinAnimationStateMachineTrigger {
+public abstract class MixinAnimationStateMachineTrigger implements WeaponGaze.Inspection {
+    @Unique
+    private AnimationState<?> taczfixes$inspection;
+
+    // Follow the accepted state, including custom clips and queued stages. A rejected key press has no effect.
+    @WrapOperation(method = "trigger", at = @At(value = "INVOKE",
+            target = "Lcom/tacz/guns/api/client/animation/statemachine/AnimationState;transition(Lcom/tacz/guns/api/client/animation/statemachine/AnimationStateContext;Ljava/lang/String;)Lcom/tacz/guns/api/client/animation/statemachine/AnimationState;"), remap = false)
+    private AnimationState<?> taczfixes$watchInspection(AnimationState<?> state, AnimationStateContext context,
+                                                        String input, Operation<AnimationState<?>> original) {
+        AnimationState<?> next = original.call(state, context, input);
+        if (next != null) {
+            if (state == taczfixes$inspection) taczfixes$inspection = null;
+            if ("inspect".equals(input)) taczfixes$inspection = next;
+        }
+        return next;
+    }
+
+    @Inject(method = "exit", at = @At("RETURN"), remap = false)
+    private void taczfixes$endInspection(CallbackInfo callback) {
+        taczfixes$inspection = null;
+    }
+
+    @Override
+    public boolean taczfixes$isInspecting() {
+        return taczfixes$inspection != null;
+    }
+
     @Inject(method = {"trigger"}, at = {@At("HEAD")}, remap = false)
     private void taczfixes$forwardInputToAttachments(String input, CallbackInfo callback) {
         AnimationStateMachine<?> self = (AnimationStateMachine<?>) (Object) this;
