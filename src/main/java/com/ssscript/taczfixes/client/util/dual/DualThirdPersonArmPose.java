@@ -74,9 +74,7 @@ public final class DualThirdPersonArmPose {
                 applyGunAnimationToBothArms(entity, rightArm, leftArm, body, head);
             }
         }
-        leftArm.x = -rightArm.x;
-        leftArm.y = rightArm.y;
-        leftArm.z = rightArm.z;
+        // 只镜像持枪角度。侧身时两肩的前后位置不同，保留各自动画给出的肩关节位置。
         leftArm.xRot = rightArm.xRot;
         leftArm.yRot = (2.0f * head.yRot) - rightArm.yRot;
         leftArm.zRot = -rightArm.zRot;

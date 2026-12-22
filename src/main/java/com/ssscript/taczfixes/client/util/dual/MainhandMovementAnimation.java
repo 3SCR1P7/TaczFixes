@@ -9,13 +9,13 @@ import com.tacz.guns.api.client.animation.statemachine.LuaAnimationStateMachine;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ReloadState;
 import com.tacz.guns.client.animation.statemachine.GunAnimationStateContext;
-import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.ssscript.taczfixes.client.mixin.MixinAnimationControllerAccessor;
 import com.ssscript.taczfixes.client.mixin.MixinObjectAnimationRunnerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -28,9 +28,14 @@ public final class MainhandMovementAnimation {
     private MainhandMovementAnimation() {
     }
 
+    private static boolean usesMovementAnimations(Minecraft minecraft) {
+        return minecraft.options.getCameraType().isFirstPerson()
+                || ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft);
+    }
+
     public static ObjectAnimation resolvePrototype(AnimationController controller, String animationName, ObjectAnimation original, AnimationListenerSupplier listenerSupplier) {
         LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
-        if (DualMovementAnimationLibrary.isMovementClip(animationName) && (listenerSupplier instanceof BedrockAnimatedModel)) {
+        if (DualMovementAnimationLibrary.isMovementClip(animationName) && (listenerSupplier instanceof BedrockGunModel)) {
             BedrockGunModel bedrockGunModel = (BedrockGunModel) listenerSupplier;
             Minecraft minecraft = Minecraft.getInstance();
             LocalPlayer player = minecraft.player;
@@ -40,7 +45,7 @@ public final class MainhandMovementAnimation {
                 ObjectAnimation boundaryFallback = DualMovementAnimationLibrary.getMainPrototypes(mainStack).get(animationName);
                 return original == null ? boundaryFallback : original;
             }
-            if (!minecraft.options.getCameraType().isFirstPerson()) {
+            if (!usesMovementAnimations(minecraft)) {
                 return original;
             }
             if (player == null || !DualWieldClient.isDualMovementActive(player) || OffhandDisplayManager.isActiveModel(bedrockGunModel)) {
@@ -92,24 +97,25 @@ public final class MainhandMovementAnimation {
      */
     public static String adjustDualMovementTrigger(String input, LocalPlayer player) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (player == null || !minecraft.options.getCameraType().isFirstPerson() || !DualWieldClient.isDualMode(player)) {
+        if (!"run".equals(input)) {
             dualLastSprinting = false;
             return input;
         }
-        boolean sprinting = !player.isMovingSlowly() && player.isSprinting();
-        if (sprinting) {
-            if (isMainActionBusy(player)) {
-                dualLastSprinting = false;
-                return "idle";
-            }
-            if (!dualLastSprinting) {
-                dualLastSprinting = true;
-                return "idle";
-            }
-            return "run";
+        if (!usesMovementAnimations(minecraft) || !DualWieldClient.isDualMode(player)) {
+            dualLastSprinting = false;
+            return minecraft.options.getCameraType().isFirstPerson() ? input : "idle";
         }
-        dualLastSprinting = false;
-        return input;
+        if (OffhandDisplayManager.isPuttingAway() || DualFocusAimState.isPoseVisible()
+                || DualReloadAnimationManager.isHandActive(InteractionHand.MAIN_HAND)
+                || isMainActionBusy(player)) {
+            dualLastSprinting = false;
+            return "idle";
+        }
+        if (!dualLastSprinting) {
+            dualLastSprinting = true;
+            return "idle";
+        }
+        return "run";
     }
 
     private static boolean isMainActionBusy(LocalPlayer player) {

@@ -74,7 +74,7 @@ public final class WeaponGaze {
                 float distance = Mth.sqrt(dx * dx + dz * dz);
                 float targetPitch = (float) Math.atan2(dy, Math.max(0.16f, distance));
                 float targetYaw = (float) Math.atan2(-dx, Math.max(0.12f, -dz));
-                float influence = action == Action.INSPECT ? 0.82f : 0.50f;
+                float influence = 0.6f;
                 desiredPitch = influence * Mth.clamp(targetPitch - basePitch, -0.65f, 0.85f);
                 desiredYaw = influence * Mth.clamp(Mth.wrapDegrees((targetYaw - baseYaw) * Mth.RAD_TO_DEG)
                         * Mth.DEG_TO_RAD, -0.85f, 0.85f);
