@@ -623,13 +623,13 @@ public final class DualWieldClient {
 
     private static void updateThirdPersonGunAnimations(Minecraft minecraft, ItemStack leftGun, ItemStack rightGun) {
         LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
-        if (minecraft.options.getCameraType().isFirstPerson()
-                || ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)) {
-            return;
+        if (minecraft.options.getCameraType().isFirstPerson()) return;
+        // Each hand uses either the render-frame tracker or the regular tick update.
+        boolean tracking = ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft);
+        if (!leftGun.isEmpty() && (!tracking || ThirdPersonAnimationTracker.isBlacklisted(leftGun))) {
+            OffhandDisplayManager.updateThirdPersonAnimation(leftGun, 1.0f, false);
         }
-        if (!leftGun.isEmpty()) {
-            OffhandDisplayManager.updateThirdPersonAnimation(leftGun, 1.0f);
-        }
+        if (tracking && !ThirdPersonAnimationTracker.isBlacklisted(rightGun)) return;
         GunDisplayInstance display = (GunDisplayInstance) TimelessAPI.getGunDisplay(rightGun).orElse(null);
         BedrockGunModel model = display == null ? null : display.getGunModel();
         if (display == null) {

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.util.AnimatedModelPose;
 import com.ssscript.taczfixes.client.util.GripHandLocator;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.network.ClientMessageWeaponPose;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.client.animation.AnimationController;
 import com.tacz.guns.api.item.IGun;
@@ -25,6 +26,7 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -53,6 +55,16 @@ public final class ThirdPersonAnimationTracker {
     public static boolean drivesThirdPersonFrame(Minecraft minecraft) {
         return isThirdPersonView(minecraft) && Config.THIRD_PERSON_ANIMATION_TRACKING.get()
                 && isWithinTrackingDistance(minecraft.player);
+    }
+
+    public static boolean isBlacklisted(ItemStack stack) {
+        if (stack.isEmpty() || Config.THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST.get().isEmpty()) return false;
+        return isBlacklisted(ClientMessageWeaponPose.weaponId(stack));
+    }
+
+    static boolean isBlacklisted(ResourceLocation weapon) {
+        var blacklist = Config.THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST.get();
+        return weapon != null && !blacklist.isEmpty() && blacklist.contains(weapon.toString());
     }
 
     public static boolean isThirdPersonView(Minecraft minecraft) {
@@ -140,9 +152,9 @@ public final class ThirdPersonAnimationTracker {
         pose.playerAnimations.clear();
         pose.visibleMain = resolveMainHand(player);
         if (LrWeapons.loaded()) LrWeaponRender.beginFrame();
-        updateMainHand(player, pose.visibleMain, partialTick);
-        if (DualThirdPersonRenderer.usesAnimatedOffhand(player)) {
-            OffhandDisplayManager.updateThirdPersonAnimation(player.getOffhandItem(), partialTick);
+        if (!isBlacklisted(pose.visibleMain)) updateMainHand(player, pose.visibleMain, partialTick);
+        if (DualThirdPersonRenderer.usesAnimatedOffhand(player) && !isBlacklisted(player.getOffhandItem())) {
+            OffhandDisplayManager.updateThirdPersonAnimation(player.getOffhandItem(), partialTick, true);
         }
         prune(pose);
     }
@@ -158,10 +170,12 @@ public final class ThirdPersonAnimationTracker {
 
     private static ItemStack resolveMainHand(LocalPlayer player) {
         ItemStack selected = player.getMainHandItem();
+        if (isBlacklisted(selected)) return selected;
         if (OffhandDisplayManager.shouldSuppressMainHandRender(selected)) return ItemStack.EMPTY;
         var instance = FirstPersonRenderHandler.getActiveAnimationInstance(InteractionHand.MAIN_HAND);
         if (instance != null) {
             ItemStack visible = instance.currentItem();
+            if (isBlacklisted(visible)) return selected;
             if (IGun.getIGunOrNull(visible) != null || LrWeapons.supports(visible)) return visible;
         }
         // A hotbar selection can precede the client tick that creates its instance.
@@ -537,6 +551,10 @@ public final class ThirdPersonAnimationTracker {
         GunGripProfile profile = gripProfile(pose, hand, model, controller, offset);
         ShellReloadPose reload = remoteReload == null ? profile.reload(model) : remoteReload;
         if (reload.weight() <= 0f) pose.reloadAnchors.remove(hand);
+        // Shell reloads can replace the root rotation. Mirror the final pose once for both gun and wrists.
+        if (hand == InteractionHand.OFF_HAND) {
+            DualInspectAnimationFilter.applyOffhandMirror(model, remoteReload == null ? null : action);
+        }
         gun.captureAnimatedBones();
         capturePose(player, hand, stack, model,
                 transformScale == null ? null : gunTransform(model, transformScale, remoteReload == null),
@@ -707,7 +725,8 @@ public final class ThirdPersonAnimationTracker {
             return null;
         }
         PoseSample sample = pose.samples.get(hand);
-        if (sample == null || Minecraft.getInstance().isPaused()) return sample;
+        if (sample == null) return null;
+        if (Minecraft.getInstance().isPaused()) return isBlacklisted(sample.stack()) ? null : sample;
         long age = GunTime.nowNanos() - sample.timestampNanos();
         return age >= 0L && age <= POSE_MAX_AGE_NANOS ? sample : null;
     }
