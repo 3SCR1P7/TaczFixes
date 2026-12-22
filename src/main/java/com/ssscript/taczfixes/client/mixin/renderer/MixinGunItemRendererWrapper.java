@@ -211,6 +211,7 @@ public abstract class MixinGunItemRendererWrapper {
         // TaCZ draws a second magazine at this animation locator during reloads.
         boolean additionalMagazineWasVisible = additionalMagazine != null && additionalMagazine.visible;
         boolean hideReloadMagazine = additionalMagazineWasVisible
+                && !ThirdPersonAnimationTracker.tracksRenderedGun(taczfixes$thirdPersonHolder(transformType), stack)
                 && (transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
                     || transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
         if (hideReloadMagazine) {

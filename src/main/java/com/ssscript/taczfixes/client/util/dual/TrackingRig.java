@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.ssscript.taczfixes.client.util.InspectModelNames;
 import com.tacz.guns.api.client.animation.ObjectAnimation;
 import com.tacz.guns.api.client.animation.ObjectAnimationChannel;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
@@ -14,7 +15,7 @@ import java.util.WeakHashMap;
 
 /** Binding data, cached per display. Ignore empty functional nodes synthesized by TaCZ. */
 public record TrackingRig(BedrockPart[] rightHandPath, BedrockPart[] leftHandPath,
-                   BedrockPart[] bodyPath, BedrockPart muzzle) {
+                   BedrockPart[] bodyPath, BedrockPart muzzle, BedrockPart[] separateWeapon) {
     private static final Map<BedrockAnimatedModel, TrackingRig> RIGS = new WeakHashMap<>();
 
     public static TrackingRig of(BedrockAnimatedModel model) {
@@ -48,7 +49,62 @@ public record TrackingRig(BedrockPart[] rightHandPath, BedrockPart[] leftHandPat
                 }
             }
         }
-        return new TrackingRig(path(right), path(left), path(body), muzzle != null && muzzle.getParent() == body ? muzzle : null);
+        BedrockPart split = null;
+        if (model instanceof BedrockGunModel && left != null && right != null) {
+            BedrockPart leftBranch = independentBranch(left, right);
+            BedrockPart rightBranch = independentBranch(right, left);
+            if (carriesWeapon(model, leftBranch, left) && carriesWeapon(model, rightBranch, right)) {
+                split = leftBranch;
+                // Some paired guns place the only muzzle locator on the left weapon.
+                if (!contains(body, rightBranch)) body = rightBranch;
+            }
+        }
+        return new TrackingRig(path(right), path(left), path(body),
+                muzzle != null && muzzle.getParent() == body ? muzzle : null, path(split));
+    }
+
+    private static BedrockPart independentBranch(BedrockPart hand, BedrockPart other) {
+        BedrockPart branch = hand;
+        while (branch.getParent() != null && !contains(other, branch.getParent())) branch = branch.getParent();
+        return contains(other, branch) ? null : branch;
+    }
+
+    private static boolean carriesWeapon(BedrockAnimatedModel model, BedrockPart branch, BedrockPart hand) {
+        if (branch == null || branch == hand) return false;
+        BranchGeometry geometry = new BranchGeometry();
+        geometry.scan(model, branch, hand);
+        if (geometry.cubes == 0) return false;
+        // A hand carrier named "magazine_and_hand" can hold a whole second gun.
+        // Require evidence of a firearm here: a moving pump or rocket isn't another weapon.
+        if (geometry.ammoCarrier) return geometry.muzzle || (geometry.barrel && geometry.trigger);
+        return geometry.cubes >= 2 || geometry.muzzle;
+    }
+
+    private static final class BranchGeometry {
+        int cubes;
+        boolean ammoCarrier, muzzle, barrel, trigger;
+
+        void scan(BedrockAnimatedModel model, BedrockPart part, BedrockPart hand) {
+            // Rotated boxes also have anonymous render children. Count the source cubes once.
+            if (part == hand || part.name == null) return;
+            String name = normalize(part.name);
+            if (name.startsWith("scabbard") || name.startsWith("sheath") || name.startsWith("1peffect")) return;
+            if (name.startsWith("muzzleflash")) {
+                muzzle = true;
+                return;
+            }
+            boolean ammo = name.startsWith("boxand") || InspectModelNames.isGeometryExcludedBranchName(part.name);
+            if (ammo && !contains(hand, part)) return;
+            ammoCarrier |= ammo;
+            muzzle |= name.startsWith("muzzlepos");
+            barrel |= name.startsWith("barrel") || name.startsWith("receiver");
+            trigger |= name.startsWith("trigger");
+            if (!ammo && !InspectModelNames.isPureHandGeometryName(part.name)) {
+                var source = model.getBone(part.name);
+                if (source != null && source.getCubes() != null) cubes += source.getCubes().size();
+            }
+            for (BedrockPart child : part.children) scan(model, child, hand);
+        }
     }
 
     private static boolean contains(BedrockPart part, BedrockPart ancestor) {
@@ -78,7 +134,7 @@ public record TrackingRig(BedrockPart[] rightHandPath, BedrockPart[] leftHandPat
         return name.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "").replace(".", "").replace(" ", "");
     }
 
-    private static BedrockPart[] path(BedrockPart node) {
+    static BedrockPart[] path(BedrockPart node) {
         if (node == null) return null;
         var path = new ArrayDeque<BedrockPart>();
         for (; node != null; node = node.getParent()) path.push(node);

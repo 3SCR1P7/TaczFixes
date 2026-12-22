@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.util.dual;
 import com.ssscript.taczfixes.client.mixin.MixinAnimationControllerAccessor;
 import com.tacz.guns.api.client.animation.AnimationController;
 import com.tacz.guns.api.client.animation.ObjectAnimation;
+import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.util.math.MathUtil;
@@ -11,7 +12,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** One equipped gun. Idle wrists and hand velocities are measured in the moving gun's frame. */
+/** Idle wrists and hand velocities are measured in the moving weapon's frame. */
 final class GunGripProfile {
     private final AnimationController controller;
     private final float handOffset;
@@ -19,13 +20,17 @@ final class GunGripProfile {
     private ShellReloadPose.Loops loops;
     private final Contact trigger;
     private final Contact support;
+    private final boolean freeAtRest;
+    private final HeldPart magazine;
+    private final HeldPart spare;
+    private final HeldPart separate;
     final com.ssscript.taczfixes.client.util.GripHandLocator.RemoteGrip remoteGrip =
             new com.ssscript.taczfixes.client.util.GripHandLocator.RemoteGrip();
     final PoseInertia.Position position = new PoseInertia.Position();
     final PoseInertia.Rotation rotation = new PoseInertia.Rotation();
     private long timestamp;
 
-    GunGripProfile(AnimationController controller, float handOffset, TrackingRig rig) {
+    GunGripProfile(AnimationController controller, float handOffset, TrackingRig rig, BedrockAnimatedModel model) {
         BedrockPart[] body = rig.bodyPath();
         this.rig = rig;
         this.controller = controller;
@@ -42,10 +47,52 @@ final class GunGripProfile {
         else reference = null;
         trigger = new Contact(reference, rig.rightHandPath(), idle, -handOffset);
         support = new Contact(reference, rig.leftHandPath(), idle, handOffset);
+        separate = rig.separateWeapon() == null ? null : new HeldPart(rig.separateWeapon(), null);
+        freeAtRest = separate == null && freeSupport(reference, idle);
+        if (!(model instanceof BedrockGunModel gun) || separate != null) {
+            magazine = spare = null;
+            return;
+        }
+        BedrockPart mag = gun.getNode("magazine");
+        if (mag == null) mag = gun.getNode("mag");
+        BedrockPart[] magPath = TrackingRig.path(mag);
+        Vector3f seat = reference == null || magPath == null ? null
+                : new Matrix4f(reference).mul(idleTransform(magPath, idle)).getTranslation(new Vector3f());
+        magazine = magazineBinding(magPath, seat);
+        spare = magazineBinding(TrackingRig.path(gun.getAdditionalMagazineNode()), seat);
     }
 
-    boolean matches(AnimationController controller, float offset) {
-        return this.controller == controller && handOffset == offset;
+    private HeldPart magazineBinding(BedrockPart[] path, Vector3f seat) {
+        if (path == null || seat == null || !seat.isFinite()) return null;
+        BedrockPart node = path[path.length - 1];
+        if (rig.onBody(node) || inPath(node, rig.rightHandPath()) || inPath(node, rig.leftHandPath())) return null;
+        return new HeldPart(path, seat);
+    }
+
+    private static boolean inPath(BedrockPart node, BedrockPart[] path) {
+        if (path != null) for (BedrockPart part : path) if (part == node) return true;
+        return false;
+    }
+
+    // Measure perpendicular distance in unscaled gun space. A long rifle can have widely
+    // separated wrists while the forward wrist is still directly under the barrel.
+    private boolean freeSupport(Matrix4f inverse, ObjectAnimation idle) {
+        if (trigger.rest == null) return false;
+        // A hidden (zero-scale) idle hand can still be animated during an action.
+        if (support.rest == null) return true;
+        Vector3f delta = new Vector3f(support.rest).sub(trigger.rest);
+        if (rig.muzzle() == null) return delta.lengthSquared() > 0.65f * 0.65f;
+        Vector3f barrel = new Matrix4f(inverse).mul(idleTransform(TrackingRig.path(rig.muzzle()), idle))
+                .getTranslation(new Vector3f()).sub(trigger.rest);
+        float length = barrel.length();
+        if (length < 0.01f) return delta.lengthSquared() > 0.65f * 0.65f;
+        barrel.div(length);
+        delta.fma(-Mth.clamp(delta.dot(barrel), 0f, length), barrel);
+        return delta.lengthSquared() > 0.43f * 0.43f;
+    }
+
+    boolean matches(AnimationController controller, float offset, TrackingRig rig) {
+        return this.controller == controller && handOffset == offset && this.rig == rig;
     }
 
     ShellReloadPose reload(BedrockGunModel model) {
@@ -58,15 +105,24 @@ final class GunGripProfile {
         return ShellReloadPose.sample(controller, model, loops);
     }
 
-    record Grips(Matrix4f body, Vector3f trigger, float right, float left) {}
+    record Grips(Matrix4f body, Vector3f trigger, float right, float left, float supportMotion, HeldPart part,
+                 Vector3f triggerMotion, Vector3f separateMotion) {}
 
-    Grips sample(Matrix4f body, Matrix4f right, Matrix4f left, float foregrip, float mounted,
-                 ShellReloadPose reload, long now) {
+    // A paired gun's idle hand spacing belongs to the first-person rig. Only transfer the
+    // displacement from that hand's own rest point, including movement of its carrier.
+    private static Vector3f palmMotion(Matrix4f base, Matrix4f palm, Vector3f idle) {
+        if (idle == null || palm == null) return new Vector3f();
+        Vector3f motion = palm.getTranslation(new Vector3f()).sub(base.transformPosition(idle, new Vector3f()));
+        return motion.isFinite() ? motion : motion.zero();
+    }
+
+    Grips sample(Matrix4f base, Matrix4f body, Matrix4f right, Matrix4f left, float foregrip, float mounted,
+                 ShellReloadPose reload, WeaponGaze.Action action, long now, boolean dual) {
         float dt = (now - timestamp) * 1e-9f;
         timestamp = now;
         Matrix4f inverse = usable(body) ? new Matrix4f(body).invert() : null;
         float rightWeight = trigger.update(inverse, right, 1f, dt);
-        float leftWeight = support.update(inverse, left, foregrip, dt);
+        float leftWeight = freeAtRest || separate != null ? 0f : support.update(inverse, left, foregrip, dt);
         leftWeight = Math.max(mounted, leftWeight);
         // A shell loop may move the stationary wrist away from idle for the entire reload.
         if (reload.loadingHand() != ShellReloadPose.LoadingHand.UNKNOWN) {
@@ -76,10 +132,45 @@ final class GunGripProfile {
         }
         Vector3f point = inverse != null && trigger.rest != null
                 ? body.transformPosition(trigger.rest, new Vector3f()) : null;
-        return new Grips(body, point, rightWeight, leftWeight);
+        HeldPart part = null;
+        if (left != null && right != null) {
+            if (separate != null) {
+                part = separate;
+                rightWeight = 1f;
+                leftWeight = 0f;
+            } else if (action == WeaponGaze.Action.RELOAD && inverse != null && reload.weight() == 0f) {
+                if (magazine != null && magazine.sample(base, inverse, left, right)) part = magazine;
+                if (spare != null && spare.sample(base, inverse, left, right)
+                        && (part == null || spare.weight > part.weight)) part = spare;
+            }
+        }
+        float motion = freeAtRest ? leftWeight : 1f;
+        if (freeAtRest && left != null && inverse != null) {
+            Vector3f hand = inverse.transformPosition(left.getTranslation(new Vector3f()));
+            float departure = support.rest == null ? 1f : fade(hand.distance(support.rest), 0.08f, 0.32f);
+            float proximity;
+            if (rig.muzzle() == null && right != null) {
+                // A knife and its sheath can move independently. Only take the second arm
+                // out of its stride when the animated wrists actually come together.
+                Vector3f main = inverse.transformPosition(right.getTranslation(new Vector3f()));
+                proximity = 1f - fade(hand.distance(main), 0.3f, 0.55f);
+            } else {
+                proximity = 1f - fade(hand.distance(trigger.rest), 0.42f, 0.85f);
+            }
+            motion = Math.max(leftWeight, departure * Math.max(proximity, foregrip));
+        }
+        if (part != null) {
+            part.prepare(base);
+            if (!part.rightHand) motion = Math.max(motion, part.weight);
+        }
+        boolean split = part != null && part.weapon();
+        return new Grips(body, point, rightWeight, leftWeight, motion, part,
+                dual || split ? palmMotion(base, right, trigger.idlePoint) : null,
+                split ? palmMotion(base, left, support.idlePoint) : null);
     }
 
     private static final class Contact {
+        private final Vector3f idlePoint;
         private final Vector3f rest;
         private final Vector3f axis;
         private final Vector3f last = new Vector3f();
@@ -90,10 +181,12 @@ final class GunGripProfile {
 
         Contact(Matrix4f inverse, BedrockPart[] path, ObjectAnimation idle, float offset) {
             Matrix4f palm = null;
-            if (inverse != null && path != null) {
-                palm = new Matrix4f(inverse).mul(idleTransform(path, idle)).rotateZ(Mth.PI)
-                        .translate(offset, 0.625f, 0f);
+            if (idle != null && path != null) {
+                palm = idleTransform(path, idle).rotateZ(Mth.PI).translate(offset, 0.625f, 0f);
             }
+            idlePoint = usable(palm) ? palm.getTranslation(new Vector3f()) : null;
+            if (inverse == null || idlePoint == null) palm = null;
+            else palm.mulLocal(inverse);
             rest = usable(palm) ? palm.getTranslation(new Vector3f()) : null;
             axis = rest == null ? null : new Vector3f(palm.m10(), palm.m11(), palm.m12()).normalize();
         }

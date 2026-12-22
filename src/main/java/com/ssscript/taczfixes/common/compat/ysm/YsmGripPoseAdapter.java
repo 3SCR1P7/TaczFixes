@@ -153,8 +153,8 @@ public final class YsmGripPoseAdapter {
             includeFocus(entity, head, right, rightTarget);
             includeFocus(entity, head, left, leftTarget);
         }
-        applyTarget(model, right, rightTarget, right, left);
-        applyTarget(model, left, leftTarget, right, left);
+        applyTarget(model, entity, right, rightTarget, right, left);
+        applyTarget(model, entity, left, leftTarget, right, left);
     }
 
     private static ArmChain prepareArm(Object model, HumanoidArm arm) {
@@ -216,7 +216,7 @@ public final class YsmGripPoseAdapter {
         }
     }
 
-    private static void applyTarget(Object model, ArmChain arm,
+    private static void applyTarget(Object model, LivingEntity entity, ArmChain arm,
                                     ThirdPersonAnimationTracker.YsmHandTarget target,
                                     ArmChain right, ArmChain left) {
         if (arm == null || target == null) {
@@ -233,12 +233,19 @@ public final class YsmGripPoseAdapter {
             if (targetLocator == null) {
                 return;
             }
+            Vector3f requested = target.carriesPart() ? targetLocator.getTranslation(new Vector3f()) : null;
             Matrix4f targetWrist = targetLocator.mul(new Matrix4f(arm.locator()).invert())
                     .mul(arm.frames()[arm.wrist()]);
             if (!valid(targetWrist)) {
                 return;
             }
             if (solve(model, arm.chain(), arm.frames(), arm.shoulder(), arm.elbow(), arm.wrist(), targetWrist)) {
+                if (requested != null) {
+                    Matrix4f[] solved = frames(arm.chain());
+                    Vector3f actual = solved[solved.length - 1].getTranslation(new Vector3f());
+                    ThirdPersonAnimationTracker.followYsmHand(entity, target.sourceArm(), arm == source,
+                            weaponAnchor(source), actual.sub(requested));
+                }
                 return;
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {

@@ -226,8 +226,12 @@ public final class OffhandDisplayManager {
         if (movementAnimation != null) {
             Minecraft minecraft = Minecraft.getInstance();
             LocalPlayer player = minecraft.player;
-            boolean thirdPersonSprint = (player == null || minecraft.options.getCameraType().isFirstPerson() || player.isMovingSlowly() || !player.isSprinting()) ? false : true;
-            boolean movementBlocked = CLIENT_STATE.isDrawing() || CLIENT_STATE.isReloading() || CLIENT_STATE.isBolting() || DualFocusAimState.isPoseVisible() || isPuttingAway() || DualReloadAnimationManager.isHandActive(InteractionHand.OFF_HAND) || thirdPersonSprint;
+            boolean blockSprint = !firstPersonCorrections && player != null && player.isSprinting()
+                    && !player.isMovingSlowly() && !(ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)
+                    && DualWieldClient.isDualMode(player));
+            boolean movementBlocked = CLIENT_STATE.isDrawing() || CLIENT_STATE.isReloading() || CLIENT_STATE.isBolting()
+                    || DualFocusAimState.isPoseVisible() || isPuttingAway()
+                    || DualReloadAnimationManager.isHandActive(InteractionHand.OFF_HAND) || blockSprint;
             movementAnimation.update(stateMachine, movementBlocked);
         }
         stateMachine.update();

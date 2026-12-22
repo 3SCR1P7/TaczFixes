@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.mixin.compat.pa;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.ssscript.taczfixes.client.util.dual.DualWieldAnimatorContext;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
@@ -15,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @SuppressWarnings({"target", "mapping", "public-target", "unresolvable-target", "visibility", "constraints", "overwrite", "default-package", "raw-types"})
@@ -102,6 +104,19 @@ public abstract class MixinPlayerAnimatorAnimationManager {
                                                           ResourceLocation dataId, String animationName,
                                                           CallbackInfo callback) {
         DualWieldAnimatorContext.end();
+    }
+
+    // Tracked guns already carry the sprint cycle. Anchor them to the normal holding pose.
+    @ModifyArg(method = "playLoopUpperAnimation", at = @At(value = "INVOKE",
+            target = "Lcom/tacz/guns/compat/playeranimator/animation/AnimationManager;playLoopAnimation("
+                    + "Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/tacz/guns/client/resource/GunDisplayInstance;"
+                    + "Lnet/minecraft/resources/ResourceLocation;Ljava/lang/String;)V"), index = 3, remap = false)
+    private static String taczfixes$dualSprintBase(AbstractClientPlayer player, GunDisplayInstance display,
+                                                   ResourceLocation layer, String animationName) {
+        if ("run_upper".equals(animationName) && ThirdPersonAnimationTracker.tracksDualMovement(player)) {
+            return "hold_upper";
+        }
+        return animationName;
     }
 
     @Inject(method = {"playLoopAnimation"}, at = {@At("HEAD")}, remap = false)

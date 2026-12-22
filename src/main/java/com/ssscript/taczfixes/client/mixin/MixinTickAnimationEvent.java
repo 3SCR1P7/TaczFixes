@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.client.util.dual.MainhandMovementAnimation;
 import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import com.ssscript.taczfixes.common.compat.LrWeapons;
 import com.tacz.guns.client.event.TickAnimationEvent;
@@ -29,10 +30,6 @@ public abstract class MixinTickAnimationEvent {
     // index 固定为 0(trigger 的字符串参数), 匹配全部同类调用, 处理器内部按输入字符串决定是否改写。
     @ModifyArg(method = {"lambda$tickAnimation$0(Lnet/minecraft/client/player/LocalPlayer;Lcom/tacz/guns/client/resource/GunDisplayInstance;)V"}, at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/client/animation/statemachine/LuaAnimationStateMachine;trigger(Ljava/lang/String;)V", remap = false), index = 0, remap = false)
     private static String dualWield$useThirdPersonSprintPose(String input) {
-        String resolved = input;
-        if (!Minecraft.getInstance().options.getCameraType().isFirstPerson() && "run".equals(input)) {
-            resolved = "idle";
-        }
-        return com.ssscript.taczfixes.client.util.dual.MainhandMovementAnimation.adjustDualMovementTrigger(resolved, Minecraft.getInstance().player);
+        return MainhandMovementAnimation.adjustDualMovementTrigger(input, Minecraft.getInstance().player);
     }
 }
