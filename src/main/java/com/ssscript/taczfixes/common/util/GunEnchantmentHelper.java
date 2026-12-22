@@ -89,7 +89,7 @@ public class GunEnchantmentHelper {
     }
 
     public static int getLevel(ItemStack stack, Enchantment enchantment) {
-        if (stack.isEmpty() || enchantment == null) {
+        if (stack == null || stack.isEmpty() || enchantment == null || !isEnabled()) {
             return 0;
         }
         int base = EnchantmentHelper.getTagEnchantmentLevel(enchantment, stack);

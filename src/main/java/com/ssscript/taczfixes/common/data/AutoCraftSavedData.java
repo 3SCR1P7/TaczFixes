@@ -99,6 +99,7 @@ public final class AutoCraftSavedData extends SavedData {
         public long craftDurationMillis;
         public long cooldownUntilMillis;
         public boolean powerPaused;
+        public transient long nextInventoryCheck;
 
         public Task(UUID owner, ResourceLocation blockId, ResourceLocation recipeId) {
             this.owner = owner;

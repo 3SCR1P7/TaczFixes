@@ -11,6 +11,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.network.PacketDistributor;
 
 public final class WindHandler {
+    private final java.util.Map<ServerLevel, ServerMessageWind> lastBroadcast = new java.util.WeakHashMap<>();
     private static final int SYNC_INTERVAL = 10;
 
     @SubscribeEvent
@@ -20,6 +21,7 @@ public final class WindHandler {
         DimensionWind.tick(level);
         if (level.getGameTime() % SYNC_INTERVAL != 0 || level.players().isEmpty()) return;
         ServerMessageWind message = snapshot(level);
+        if (message.equals(lastBroadcast.put(level, message))) return;
         for (ServerPlayer player : level.players()) {
             send(player, message);
         }
@@ -27,12 +29,20 @@ public final class WindHandler {
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) send(player, snapshot(player.serverLevel()));
+        if (event.getEntity() instanceof ServerPlayer player) syncPlayer(player);
     }
 
     @SubscribeEvent
     public void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) send(player, snapshot(player.serverLevel()));
+        if (event.getEntity() instanceof ServerPlayer player) syncPlayer(player);
+    }
+
+    private void syncPlayer(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        ServerMessageWind current = snapshot(level);
+        // 新玩家可能收到两次周期广播之间的临时风况。
+        if (!current.equals(lastBroadcast.get(level))) lastBroadcast.remove(level);
+        send(player, current);
     }
 
     private static ServerMessageWind snapshot(ServerLevel level) {

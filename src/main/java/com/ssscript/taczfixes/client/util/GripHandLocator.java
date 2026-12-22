@@ -46,7 +46,13 @@ public final class GripHandLocator {
     private static final Vector3f WIDE_RIGHT_WRIST = new Vector3f(-5.0F / 16.0F, 12.0F / 16.0F, 0.0F);
     private static final Vector3f SLIM_LEFT_WRIST = new Vector3f(5.5F / 16.0F, 12.5F / 16.0F, 0.0F);
     private static final Vector3f SLIM_RIGHT_WRIST = new Vector3f(-5.5F / 16.0F, 12.5F / 16.0F, 0.0F);
-    private static final Map<BedrockAnimatedModel, Map<HumanoidArm, GripState>> GRIP_STATES = new WeakHashMap<>();
+    private static final Map<BedrockAnimatedModel, GripSetup> SETUPS = new WeakHashMap<>();
+    private static final String[] SLOT_KEYS = java.util.Arrays.stream(AttachmentType.values())
+            .map(type -> "Attachment" + type.name()).toArray(String[]::new);
+
+    public static void clear() {
+        SETUPS.clear();
+    }
 
     private GripHandLocator() {
     }
@@ -95,7 +101,12 @@ public final class GripHandLocator {
         if (gunModel == null || gunStack == null || gunStack.isEmpty()) return null;
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
-        LocatorMount locatorMount = findInstalledLocatorModel(gunStack, gun);
+        GripSetup setup = SETUPS.get(gunModel);
+        if (setup == null || !setup.matches(gunStack, gun)) {
+            setup = new GripSetup(gunStack, gun);
+            SETUPS.put(gunModel, setup);
+        }
+        LocatorMount locatorMount = setup.locator;
         if (locatorMount == null) return null;
         BedrockPart locator = findLocator(locatorMount.model());
         String slotKey = locatorMount.type().name().toLowerCase(Locale.ROOT);
@@ -134,16 +145,16 @@ public final class GripHandLocator {
     private static float animationWeight(BedrockGunModel model, ItemStack gunStack, HumanoidArm arm, BedrockPart mount) {
         BedrockPart handNode = model.getNode("lefthand_pos");
         if (handNode == null) return 0f;
-        Matrix4f relativeHandPose = relativeHandPose(handNode, mount);
+        GripSetup setup = SETUPS.get(model);
+        if (setup == null) return 0f;
+        GripState state = setup.arms.computeIfAbsent(arm, ignored -> new GripState(handNode, mount));
+        Matrix4f relativeHandPose = pathMatrix(state.handPath, 0);
         if (!finite(relativeHandPose)) return 0f;
         Vector3f relativeHandPosition = relativeHandPose.getTranslation(new Vector3f());
-        GripState state = getState(model, arm, gunStack);
-        Boolean idlePose = getIdlePose(model, gunStack);
-        // A missing display/state machine means the pose is unknown, not idle.
-        // Establish a baseline once in that case, but never recalculate it every
-        // frame. Re-basing to each animated pose cancels lefthand_pos movement.
+        Boolean idlePose = getIdlePose(model, gunStack, state);
+        if (state.idleHandPosition == null && Boolean.FALSE.equals(idlePose)) return 0f;
         if (state.idleHandPosition == null || Boolean.TRUE.equals(idlePose)) {
-            state.idleHandPosition = new Vector3f(relativeHandPosition);
+            state.idleHandPosition = relativeHandPosition;
         }
         float distance = state.idleHandPosition.distance(relativeHandPosition);
         float positionWeight = 1.0F - smoothStep(distance / POSITION_FADE_DISTANCE);
@@ -180,35 +191,37 @@ public final class GripHandLocator {
         return new Vector3f(arm == HumanoidArm.LEFT ? WIDE_LEFT_WRIST : WIDE_RIGHT_WRIST);
     }
 
-    private static GripState getState(BedrockAnimatedModel model, HumanoidArm arm, ItemStack stack) {
-        synchronized (GRIP_STATES) {
-            Map<HumanoidArm, GripState> byArm = GRIP_STATES.computeIfAbsent(model,
-                    ignored -> new EnumMap<>(HumanoidArm.class));
-            GripState state = byArm.get(arm);
-            if (state == null || !sameGripConfiguration(state.gunStack, stack)) {
-                state = new GripState(stack.copy());
-                byArm.put(arm, state);
+    /** 比较序列化槽位，只有配置发生变化时才解码物品、查询变体和定位骨骼。 */
+    private static final class GripSetup {
+        final ResourceLocation gunId;
+        final LocatorMount locator;
+        final Map<HumanoidArm, GripState> arms = new EnumMap<>(HumanoidArm.class);
+        final net.minecraft.nbt.Tag[] slots = new net.minecraft.nbt.Tag[SLOT_KEYS.length];
+        final net.minecraft.nbt.Tag custom;
+
+        GripSetup(ItemStack stack, IGun gun) {
+            gunId = gun.getGunId(stack);
+            locator = findInstalledLocatorModel(stack, gun);
+            var tag = stack.getTag();
+            for (int index = 0; index < slots.length; index++) {
+                var value = tag == null ? null : tag.get(SLOT_KEYS[index]);
+                if (value != null) slots[index] = value.copy();
             }
-            return state;
+            var value = tag == null ? null : tag.get("TaczFixesCustomSlots");
+            custom = value == null ? null : value.copy();
+        }
+
+        boolean matches(ItemStack stack, IGun gun) {
+            if (!Objects.equals(gunId, gun.getGunId(stack))) return false;
+            var tag = stack.getTag();
+            for (int index = 0; index < slots.length; index++) {
+                if (!Objects.equals(slots[index], tag == null ? null : tag.get(SLOT_KEYS[index]))) return false;
+            }
+            return Objects.equals(custom, tag == null ? null : tag.get("TaczFixesCustomSlots"));
         }
     }
 
-    private static boolean sameGripConfiguration(ItemStack first, ItemStack second) {
-        if (first == null || second == null || first.isEmpty() || second.isEmpty()
-                || first.getItem() != second.getItem()) return false;
-        IGun firstGun = IGun.getIGunOrNull(first);
-        IGun secondGun = IGun.getIGunOrNull(second);
-        if (firstGun == null || secondGun == null
-                || !Objects.equals(firstGun.getGunId(first), secondGun.getGunId(second))) return false;
-        for (AttachmentType type : AttachmentType.values()) {
-            if (!ItemStack.matches(firstGun.getAttachment(first, type), secondGun.getAttachment(second, type))
-                    || !Objects.equals(firstGun.getBuiltInAttachmentId(first, type),
-                    secondGun.getBuiltInAttachmentId(second, type))) return false;
-        }
-        return true;
-    }
-
-    private static Boolean getIdlePose(BedrockAnimatedModel model, ItemStack gunStack) {
+    private static Boolean getIdlePose(BedrockAnimatedModel model, ItemStack gunStack, GripState state) {
         GunDisplayInstance display = TimelessAPI.getGunDisplay(gunStack).orElse(null);
         if (display == null || display.getGunModel() != model) {
             display = OffhandDisplayManager.getActiveFor(gunStack);
@@ -220,9 +233,9 @@ public final class GripHandLocator {
         synchronized (controller) {
             for (ObjectAnimationRunner runner : ((MixinAnimationControllerAccessor) controller).dualWield$getCurrentRunners()) {
                 if (runner == null || runner.isStopped()) continue;
-                if (!isIdle(runner.getAnimation())) return false;
+                if (state.movesHand(runner.getAnimation())) return false;
                 ObjectAnimationRunner transition = runner.getTransitionTo();
-                if (transition != null && !transition.isStopped() && !isIdle(transition.getAnimation())) return false;
+                if (transition != null && !transition.isStopped() && state.movesHand(transition.getAnimation())) return false;
             }
         }
         return true;
@@ -259,19 +272,6 @@ public final class GripHandLocator {
 
     private static void applyOffset(PoseStack pose, Vector3f offset) {
         if (offset != null) pose.translate(offset.x / 16f, -offset.y / 16f, offset.z / 16f);
-    }
-
-    private static Matrix4f relativeHandPose(BedrockPart handNode, BedrockPart attachmentMount) {
-        List<BedrockPart> handPath = nodePath(handNode);
-        List<BedrockPart> mountPath = nodePath(attachmentMount);
-        int commonIndex = -1;
-        int sharedLength = Math.min(handPath.size(), mountPath.size());
-        for (int i = 0; i < sharedLength && handPath.get(i) == mountPath.get(i); i++) {
-            commonIndex = i;
-        }
-
-        Matrix4f current = pathMatrix(handPath, commonIndex + 1);
-        return finite(current) ? current : null;
     }
 
     private static List<BedrockPart> nodePath(BedrockPart node) {
@@ -346,13 +346,31 @@ public final class GripHandLocator {
     }
 
     private static final class GripState {
-        private final ItemStack gunStack;
+        private final List<BedrockPart> handPath;
         private Vector3f idleHandPosition;
         private long lastCorrectionUpdateNanos;
         private float correctionWeight;
 
-        private GripState(ItemStack gunStack) {
-            this.gunStack = gunStack;
+        // 常驻相机、呼吸和根节点轨道不影响握持基准。只检查相对骨骼链上会移动腕部的轨道。
+        private boolean movesHand(ObjectAnimation animation) {
+            if (animation == null || isIdle(animation)) return false;
+            for (int index = 0; index < handPath.size(); index++) {
+                var channels = animation.getChannels().get(handPath.get(index).name);
+                if (channels == null || channels.isEmpty()) continue;
+                if (index < handPath.size() - 1) return true;
+                for (var channel : channels) {
+                    if (channel.type == com.tacz.guns.api.client.animation.ObjectAnimationChannel.ChannelType.TRANSLATION) return true;
+                }
+            }
+            return false;
+        }
+
+        private GripState(BedrockPart hand, BedrockPart mount) {
+            List<BedrockPart> path = nodePath(hand);
+            List<BedrockPart> mountPath = nodePath(mount);
+            int first = 0;
+            while (first < path.size() && first < mountPath.size() && path.get(first) == mountPath.get(first)) first++;
+            handPath = List.copyOf(path.subList(first, path.size()));
         }
     }
 

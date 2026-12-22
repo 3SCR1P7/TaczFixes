@@ -109,20 +109,7 @@ public final class HighRateAutoFire {
                 return false;
             }
 
-            int triggerCount = collectTriggerInput();
-            boolean shootDown = ShootKey.SHOOT_KEY.isDown() || controllerShootDown;
-            if (!shootDown) {
-                triggerModeLastSuccess = false;
-            }
-            IClientPlayerGunOperator operator = IClientPlayerGunOperator.fromLocalPlayer(player);
-            boolean shouldCharge = triggerCount > 0 || shootDown && !triggerModeLastSuccess;
-            boolean chargeReady = operator.chargeShoot(shouldCharge);
-            LocalPlayerSprint.stopSprint = shootDown || chargeReady;
-            ChargeData chargeData = gunData.getChargeData(fireMode);
-            if (triggerCount > 0 || hasPendingShots(player, stack, fireMode)) {
-                startOrUpdate(player, stack, chargeData, fireMode, interval, false, chargeReady, triggerCount);
-            }
-            return true;
+            return updateTriggerFire(player, stack, gunData, fireMode, interval);
         }
 
         if (fireMode == FireMode.BURST) {
@@ -140,26 +127,36 @@ public final class HighRateAutoFire {
                 return updateContinuousFire(player, stack, gunData, fireMode, interval);
             }
 
-            int triggerCount = collectTriggerInput();
-            boolean shootDown = ShootKey.SHOOT_KEY.isDown() || controllerShootDown;
-            if (!shootDown) {
-                triggerModeLastSuccess = false;
-            }
-            IClientPlayerGunOperator operator = IClientPlayerGunOperator.fromLocalPlayer(player);
-            boolean shouldCharge = triggerCount > 0 || shootDown && !triggerModeLastSuccess;
-            boolean chargeReady = operator.chargeShoot(shouldCharge);
-            LocalPlayerSprint.stopSprint = shootDown || chargeReady;
-            ChargeData chargeData = gunData.getChargeData(fireMode);
-            if (triggerCount > 0 || hasPendingShots(player, stack, fireMode)) {
-                startOrUpdate(player, stack, chargeData, fireMode, interval, false, chargeReady, triggerCount);
-            }
-            return true;
+            return updateTriggerFire(player, stack, gunData, fireMode, interval);
         }
 
         stop();
         discardTriggerInput();
         triggerModeLastSuccess = false;
         return false;
+    }
+
+    private static boolean updateTriggerFire(
+            LocalPlayer player, ItemStack stack, GunData gunData, FireMode fireMode, long interval) {
+        int clicks = collectTriggerInput();
+        boolean shootDown = ShootKey.SHOOT_KEY.isDown() || controllerShootDown;
+        if (!shootDown) triggerModeLastSuccess = false;
+        IClientPlayerGunOperator operator = IClientPlayerGunOperator.fromLocalPlayer(player);
+        boolean ready = operator.chargeShoot(clicks > 0 || shootDown && !triggerModeLastSuccess);
+        LocalPlayerSprint.stopSprint = shootDown || ready;
+        ChargeData charge = gunData.getChargeData(fireMode);
+        boolean pending = hasPendingShots(player, stack, fireMode);
+        if (clicks == 0 && !pending) {
+            stop();
+            return true;
+        }
+        // 普通快速点击允许排队。蓄力请求只在 TaCZ 仍在蓄力或已允许释放时有效。
+        if (charge != null && !ready && !operator.getDataHolder().isCharging) {
+            stop();
+            return true;
+        }
+        startOrUpdate(player, stack, charge, fireMode, interval, false, ready || charge == null, clicks);
+        return true;
     }
 
     private static boolean updateContinuousFire(
@@ -314,6 +311,10 @@ public final class HighRateAutoFire {
             return;
         }
 
+        if (current.cooldownDeadlineNanos != 0L && System.nanoTime() > current.cooldownDeadlineNanos) {
+            stopIfCurrent(current);
+            return;
+        }
         if (System.nanoTime() < current.retryAfterNanos) {
             return;
         }
@@ -343,19 +344,22 @@ public final class HighRateAutoFire {
                         stopIfCurrent(current);
                     }
                 } else {
+                    current.cooldownDeadlineNanos = 0L;
                     triggerModeLastSuccess = true;
                     if (current.pendingShots.decrementAndGet() <= 0) {
                         stopIfCurrent(current);
                     }
                 }
-            } else if (result == ShootResult.COOL_DOWN && current.brainyRelease) {
-                stopIfCurrent(current);
-            } else if (result != ShootResult.COOL_DOWN) {
-                if (current.brainyRelease) {
+            } else if (!current.continuous) {
+                if (current.brainyRelease || result != ShootResult.COOL_DOWN) {
                     stopIfCurrent(current);
-                } else {
-                    current.retryAfterNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50L);
+                } else if (current.cooldownDeadlineNanos == 0L) {
+                    // 仅等待一个射击间隔和一刻同步余量，防止长期受阻的点击在解除后补射。
+                    current.cooldownDeadlineNanos = System.nanoTime()
+                            + TimeUnit.MILLISECONDS.toNanos(current.interval + 50L);
                 }
+            } else if (result != ShootResult.COOL_DOWN) {
+                current.retryAfterNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50L);
             }
         } finally {
             CustomFireModeManager.resetActive();
@@ -408,6 +412,7 @@ public final class HighRateAutoFire {
         private final AtomicInteger pendingShots;
         private volatile boolean chargeReady;
         private volatile long retryAfterNanos;
+        private long cooldownDeadlineNanos;
         private ScheduledFuture<?> future;
 
         private Session(

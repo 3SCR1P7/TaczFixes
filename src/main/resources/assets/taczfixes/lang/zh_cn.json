@@ -588,6 +588,7 @@
     "config.taczfixes.ui.milliseconds": "毫秒",
     "config.taczfixes.ui.seconds": "秒",
     "config.taczfixes.ui.blocks": "格",
+    "config.taczfixes.ui.rollback_failed": "以下文件回滚失败：%s",
     "config.taczfixes.ui.save_failed": "配置保存失败",
     "config.taczfixes.ui.save_failed_reason": "%s",
 
@@ -599,7 +600,9 @@
     "gui.taczfixes.edit_data.confirm":  "确认",
     "gui.taczfixes.edit_data.cancel":  "取消",
     "gui.taczfixes.edit_data.invalid":  "无效的数据文件",
-    "gui.taczfixes.edit_data.saved":  "已保存",
+    "gui.taczfixes.edit_data.saved": "已应用",
+    "gui.taczfixes.edit_data.write_failed": "无法将 %s 写入源枪包，请检查枪包启用状态和日志。",
+    "gui.taczfixes.gun_packs.save_failed": "无法读写 config/taczfixes_gunpacks.json，请检查文件格式和写入权限。",
     "gui.taczfixes.edit_data.kind_gun":  "枪械数据",
     "gui.taczfixes.edit_data.kind_attachment":  "配件数据",
     "gui.taczfixes.edit_data.json_ok":  "JSON 有效",

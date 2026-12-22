@@ -52,7 +52,6 @@ import com.ssscript.taczfixes.common.network.ClientMessageOffhandMelee;
 import com.ssscript.taczfixes.common.network.ClientMessageOffhandReload;
 import com.ssscript.taczfixes.common.network.ClientMessageOffhandShoot;
 import com.ssscript.taczfixes.common.network.ClientMessageOffhandShieldState;
-import com.ssscript.taczfixes.common.network.ClientMessageOffhandUseState;
 import com.ssscript.taczfixes.client.mixin.MixinMinecraftStartUseInvoker;
 import com.ssscript.taczfixes.client.mixin.renderer.MixinItemInHandRendererHeightAccessor;
 
@@ -285,7 +284,6 @@ public final class DualWieldClient {
             if (lastOffhandUseActive) {
                 lastOffhandUseActive = false;
                 player.stopUsingItem();
-                NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandUseState(false));
             }
             boolean dualEnded = dualWasActive;
             dualWasActive = false;
@@ -406,7 +404,6 @@ public final class DualWieldClient {
             if (lastOffhandUseActive) {
                 lastOffhandUseActive = false;
                 player.stopUsingItem();
-                NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandUseState(false));
             }
             if (lastOffhandShieldRaised) {
                 lastOffhandShieldRaised = false;
@@ -511,7 +508,6 @@ public final class DualWieldClient {
                     && player.getUsedItemHand() == InteractionHand.OFF_HAND) {
                 player.stopUsingItem();
             }
-            NetworkHandler.CHANNEL.sendToServer(new ClientMessageOffhandUseState(offhandItemUse));
         }
         if (InteractKey.INTERACT_KEY.isDown()) {
             LocalPlayerSprint.stopSprint = false;
@@ -1474,20 +1470,15 @@ public final class DualWieldClient {
 
     public static void applyDispatchedOffhandShot(LocalPlayer sourcePlayer, UUID sourceStackId, ResourceLocation sourceGunId, ItemStack recoilStack, GunData recoilGunData, int availableAmmo, ShotVisualReservation reservation) {
         try {
+            if (reservation.isCanceled()) return;
             boolean liveShotSource = isLiveOffhandShotSource(sourcePlayer, sourceStackId, sourceGunId);
             if (liveShotSource && recoilGunData != null && recoilStack != null && !recoilStack.isEmpty()) {
                 OffhandCameraController.recordShot(sourcePlayer, recoilStack, recoilGunData);
-            }
-            if (reservation.isCanceled()) {
-                return;
-            }
-            if (liveShotSource && recoilGunData != null && recoilStack != null && !recoilStack.isEmpty()) {
                 scheduleOffhandBurstShots(sourcePlayer, sourceStackId, sourceGunId, recoilStack, recoilGunData, availableAmmo, reservation);
             }
             if (!reservation.isCanceled()) {
                 playScheduledOffhandInitialVisual(sourcePlayer, sourceStackId, sourceGunId);
             }
-            completeShotVisualTask(reservation);
         } finally {
             completeShotVisualTask(reservation);
         }
@@ -1703,10 +1694,8 @@ public final class DualWieldClient {
             Minecraft.getInstance().execute(() -> {
                 try {
                     applyScheduledBurstShot(sourcePlayer, sourceStackId, sourceGunId, recoilStack, recoilGunData, reservation);
+                } finally {
                     completeShotVisualTask(reservation);
-                } catch (Throwable th) {
-                    completeShotVisualTask(reservation);
-                    throw th;
                 }
             });
         } catch (RuntimeException exception) {

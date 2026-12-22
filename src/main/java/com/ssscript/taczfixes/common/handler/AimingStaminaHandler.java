@@ -7,9 +7,6 @@ import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.common.util.AimingStaminaState;
 import com.tacz.guns.api.entity.IGunOperator;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -129,27 +126,12 @@ public class AimingStaminaHandler {
 
     /** 用 config 中的默认值修正 attribute 基础值(config 在注册表事件之后才加载, 无法直接作为 attribute 默认值)。 */
     private static void applyConfigModifiers(ServerPlayer player) {
-        applyModifier(player, TaczFixesMod.AIMING_STAMINA_ATTRIBUTE.get(), MAX_MODIFIER_ID,
+        StaminaModifiers.apply(player, TaczFixesMod.AIMING_STAMINA_ATTRIBUTE.get(), MAX_MODIFIER_ID,
                 Config.AIMING_STAMINA_MAX.get());
-        applyModifier(player, TaczFixesMod.AIMING_STAMINA_CONSUMPTION_ATTRIBUTE.get(), CONSUMPTION_MODIFIER_ID,
+        StaminaModifiers.apply(player, TaczFixesMod.AIMING_STAMINA_CONSUMPTION_ATTRIBUTE.get(), CONSUMPTION_MODIFIER_ID,
                 Config.AIMING_STAMINA_CONSUMPTION_MULTIPLIER.get());
-        applyModifier(player, TaczFixesMod.AIMING_STAMINA_RECOVERY_ATTRIBUTE.get(), RECOVERY_MODIFIER_ID,
+        StaminaModifiers.apply(player, TaczFixesMod.AIMING_STAMINA_RECOVERY_ATTRIBUTE.get(), RECOVERY_MODIFIER_ID,
                 Config.AIMING_STAMINA_RECOVERY.get());
-    }
-
-    private static void applyModifier(ServerPlayer player, Attribute attribute, UUID id, double configured) {
-        AttributeInstance instance = player.getAttribute(attribute);
-        if (instance == null) return;
-        double delta = configured - instance.getBaseValue();
-        AttributeModifier existing = instance.getModifier(id);
-        if (existing != null) {
-            if (Math.abs(existing.getAmount() - delta) < 1.0E-6) return;
-            instance.removeModifier(existing);
-        }
-        if (Math.abs(delta) > 1.0E-6) {
-            instance.addTransientModifier(new AttributeModifier(id, "taczfixes_config_default", delta,
-                    AttributeModifier.Operation.ADDITION));
-        }
     }
 
     private static float gunWeight(ServerPlayer player) {

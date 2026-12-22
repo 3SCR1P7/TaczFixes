@@ -8,9 +8,6 @@ import com.ssscript.taczfixes.common.util.ParCoolStaminaHelper;
 import com.ssscript.taczfixes.common.util.StaminaHelper;
 import com.ssscript.taczfixes.common.util.StaminaState;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -117,26 +114,11 @@ public class StaminaHandler {
     }
 
     private static void applyConfigModifiers(ServerPlayer player) {
-        applyModifier(player, TaczFixesMod.STAMINA_ATTRIBUTE.get(), MAX_MODIFIER_ID, Config.STAMINA_MAX.get());
-        applyModifier(player, TaczFixesMod.STAMINA_RECOVERY_ATTRIBUTE.get(), RECOVERY_MODIFIER_ID,
+        StaminaModifiers.apply(player, TaczFixesMod.STAMINA_ATTRIBUTE.get(), MAX_MODIFIER_ID, Config.STAMINA_MAX.get());
+        StaminaModifiers.apply(player, TaczFixesMod.STAMINA_RECOVERY_ATTRIBUTE.get(), RECOVERY_MODIFIER_ID,
                 Config.STAMINA_RECOVERY.get());
-        applyModifier(player, TaczFixesMod.STAMINA_CONSUMPTION_ATTRIBUTE.get(), CONSUMPTION_MODIFIER_ID,
+        StaminaModifiers.apply(player, TaczFixesMod.STAMINA_CONSUMPTION_ATTRIBUTE.get(), CONSUMPTION_MODIFIER_ID,
                 Config.STAMINA_CONSUMPTION_MULTIPLIER.get());
-    }
-
-    private static void applyModifier(ServerPlayer player, Attribute attribute, UUID id, double configured) {
-        AttributeInstance instance = player.getAttribute(attribute);
-        if (instance == null) return;
-        double delta = configured - instance.getBaseValue();
-        AttributeModifier existing = instance.getModifier(id);
-        if (existing != null) {
-            if (Math.abs(existing.getAmount() - delta) < 1.0E-6) return;
-            instance.removeModifier(existing);
-        }
-        if (Math.abs(delta) > 1.0E-6) {
-            instance.addTransientModifier(new AttributeModifier(id, "taczfixes_config_default", delta,
-                    AttributeModifier.Operation.ADDITION));
-        }
     }
 
     private static float gunWeight(ServerPlayer player) {

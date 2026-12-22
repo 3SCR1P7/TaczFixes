@@ -57,10 +57,6 @@ public final class AttachmentDataEditorHelper {
         }
     }
 
-    private static String normalizeLineEndings(String text) {
-        return text == null ? null : text.replace("\r\n", "\n").replace('\r', '\n');
-    }
-
     /** 读取配件源数据文件原文(目录或 zip); 找不到返回 null。 */
     public static String readOriginalDataText(ItemStack attachmentItem) {
         if (attachmentItem == null || attachmentItem.isEmpty()) return null;
@@ -68,34 +64,7 @@ public final class AttachmentDataEditorHelper {
         if (attachmentId == null) return null;
         ResourceLocation dataId = resolveDataId(attachmentId);
         if (dataId == null) return null;
-        try {
-            java.nio.file.Path taczDir = net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().resolve("tacz");
-            if (!java.nio.file.Files.isDirectory(taczDir)) return null;
-            String rel = "data/" + dataId.getNamespace() + "/data/attachments/" + dataId.getPath() + ".json";
-            try (java.util.stream.Stream<java.nio.file.Path> entries = java.nio.file.Files.list(taczDir)) {
-                for (java.nio.file.Path entry : (Iterable<java.nio.file.Path>) entries::iterator) {
-                    if (java.nio.file.Files.isDirectory(entry)) {
-                        java.nio.file.Path target = entry.resolve(rel);
-                        if (java.nio.file.Files.isRegularFile(target)) {
-                            return normalizeLineEndings(
-                                    java.nio.file.Files.readString(target, java.nio.charset.StandardCharsets.UTF_8));
-                        }
-                    } else if (entry.getFileName().toString().toLowerCase().endsWith(".zip")) {
-                        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry.toFile())) {
-                            java.util.zip.ZipEntry ze = zip.getEntry(rel);
-                            if (ze != null) {
-                                try (java.io.InputStream is = zip.getInputStream(ze)) {
-                                    return normalizeLineEndings(new String(is.readAllBytes(),
-                                            java.nio.charset.StandardCharsets.UTF_8));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
+        return PackDataStorage.ATTACHMENT.read(dataId);
     }
 
     /** 当前配件编辑文本: 优先源文件原文, 否则用运行时 taczfixes 序列化兜底。 */

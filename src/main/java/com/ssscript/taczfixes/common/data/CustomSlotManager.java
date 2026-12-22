@@ -24,19 +24,16 @@ import java.util.function.Function;
 
 public class CustomSlotManager {
     private static final Map<ResourceLocation, Set<ResourceLocation>> ALLOW_TAGS = new ConcurrentHashMap<>();
-    private static ItemStack cachedEntriesStack;
-    private static int cachedEntriesTagHash;
-    private static int cachedEntriesStamp;
-    private static Map<String, SlotEntry> cachedEntries;
-    private static Map<String, CustomSlotDefinition> cachedSlots;
-    private static int dataStamp;
+    private record SlotCache(ItemStack stack, int tagHash, int stamp, Map<String, SlotEntry> entries,
+                             Map<String, CustomSlotDefinition> slots) {}
+
+    private static volatile SlotCache cached;
+    private static volatile int dataStamp;
 
     /** 配置/数据重载后使槽位合并缓存失效。 */
     public static void bumpDataStamp() {
         dataStamp++;
-        cachedEntriesStack = null;
-        cachedEntries = null;
-        cachedSlots = null;
+        cached = null;
     }
 
     private CustomSlotManager() {
@@ -95,19 +92,16 @@ public class CustomSlotManager {
     public static Map<String, SlotEntry> getEntries(ItemStack gunStack) {
         if (gunStack == null || gunStack.isEmpty()) return Collections.emptyMap();
         int tagHash = gunStack.getTag() == null ? 0 : gunStack.getTag().hashCode();
-        if (gunStack == cachedEntriesStack && tagHash == cachedEntriesTagHash
-                && cachedEntriesStamp == dataStamp && cachedEntries != null) {
-            return cachedEntries;
+        int stamp = dataStamp;
+        SlotCache snapshot = cached;
+        if (snapshot != null && gunStack == snapshot.stack && tagHash == snapshot.tagHash && stamp == snapshot.stamp) {
+            return snapshot.entries;
         }
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return new LinkedHashMap<>();
         Map<String, SlotEntry> result = resolveEntries(gunStack, getSlots(gun.getGunId(gunStack)),
                 AttachmentTaczFixesManager::resolveData);
-        cachedEntriesStack = gunStack;
-        cachedEntriesTagHash = tagHash;
-        cachedEntriesStamp = dataStamp;
-        cachedEntries = result;
-        cachedSlots = null;
+        cached = new SlotCache(gunStack, tagHash, stamp, result, null);
         return result;
     }
 
@@ -185,15 +179,15 @@ public class CustomSlotManager {
 
     public static Map<String, CustomSlotDefinition> getSlots(ItemStack gunStack) {
         Map<String, SlotEntry> entries = getEntries(gunStack);
-        if (gunStack == cachedEntriesStack && cachedSlots != null
-                && cachedEntriesStamp == dataStamp) {
-            return cachedSlots;
-        }
+        SlotCache snapshot = cached;
+        if (snapshot != null && snapshot.entries == entries && snapshot.slots != null) return snapshot.slots;
         Map<String, CustomSlotDefinition> result = new LinkedHashMap<>();
         for (Map.Entry<String, SlotEntry> entry : entries.entrySet()) {
             result.put(entry.getKey(), entry.getValue().def());
         }
-        cachedSlots = result;
+        if (snapshot != null && snapshot.entries == entries && snapshot == cached) {
+            cached = new SlotCache(gunStack, snapshot.tagHash, snapshot.stamp, entries, result);
+        }
         return result;
     }
 

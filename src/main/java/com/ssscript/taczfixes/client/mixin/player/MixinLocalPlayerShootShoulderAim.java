@@ -23,5 +23,6 @@ public abstract class MixinLocalPlayerShootShoulderAim {
                                                 GunData gunData, long coolDown, float chargeProgress,
                                                 CallbackInfo ci) {
         ThirdPersonGunCamera.updatePlayerShoulderAim(player);
+        ThirdPersonGunCamera.sendCachedShoulderShotRotation();
     }
 }

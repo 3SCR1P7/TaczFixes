@@ -38,7 +38,8 @@ public class ConfigScreen {
     private final Map<ForgeConfigSpec.ConfigValue<?>, AbstractConfigListEntry<?>> fields = new IdentityHashMap<>();
     private final Map<AbstractConfigListEntry<?>, Requirement> resetRequirements = new IdentityHashMap<>();
     private final Set<ForgeConfigSpec.ConfigValue<?>> missingDependencies = new HashSet<>();
-    private final List<ConfigChange<?>> pending = new ArrayList<>();
+    private final Map<ForgeConfigSpec.ConfigValue<?>, ConfigChange<?>> pending = new LinkedHashMap<>();
+    private final Map<ForgeConfigSpec.ConfigValue<?>, Map.Entry<String, ForgeConfigSpec>> owners = new IdentityHashMap<>();
     private Screen screen;
 
     public static Screen create(Screen parent) {
@@ -949,8 +950,20 @@ public class ConfigScreen {
     }
 
     private Map.Entry<String, ForgeConfigSpec> findSpec(ForgeConfigSpec.ConfigValue<?> value) {
+        var known = owners.get(value);
+        if (known != null) return known;
+        List<String> path = value.getPath();
+        if (!path.isEmpty()) {
+            var spec = Config.SPECS.get(path.get(0));
+            if (spec != null && spec.getValues().get(path) == value) {
+                var owner = Map.entry(path.get(0), spec);
+                owners.put(value, owner);
+                return owner;
+            }
+        }
         for (var spec : Config.SPECS.entrySet()) {
-            if (spec.getValue().getValues().get(value.getPath()) == value) {
+            if (spec.getValue().getValues().get(path) == value) {
+                owners.put(value, spec);
                 return spec;
             }
         }
@@ -1118,7 +1131,9 @@ public class ConfigScreen {
     private <T> void stage(ForgeConfigSpec.ConfigValue<T> value, T next) {
         if (!missingDependencies.contains(value) && !ConfigSync.isServerControlled(value)
                 && !Objects.equals(value.get(), next)) {
-            pending.add(new ConfigChange<>(value, value.get(), next));
+            pending.put(value, new ConfigChange<>(value, value.get(), next));
+        } else {
+            pending.remove(value);
         }
     }
 
@@ -1128,25 +1143,54 @@ public class ConfigScreen {
         }
         try {
             var files = new LinkedHashMap<Map.Entry<String, ForgeConfigSpec>, List<ConfigChange<?>>>();
-            for (ConfigChange<?> change : pending) {
+            for (ConfigChange<?> change : pending.values()) {
                 var owner = findSpec(change.value());
                 if (owner == null) {
                     throw new IllegalStateException("Missing config spec for " + change.value().getPath());
                 }
-                files.computeIfAbsent(owner, key -> new ArrayList<>()).add(change);
+                ForgeConfigSpec.ValueSpec spec = owner.getValue().getSpec().get(change.value().getPath());
+                if (spec == null || !spec.test(change.next()) || ConfigSync.isServerControlled(change.value())) {
+                    throw new IllegalStateException(owner.getKey() + ".toml / " + change.value().getPath());
+                }
+                files.computeIfAbsent(owner, key -> new ArrayList<>()).add(change.snapshot());
             }
-            files.forEach(this::saveFile);
+            var written = new ArrayList<Map.Entry<String, ForgeConfigSpec>>();
+            try {
+                for (var file : files.entrySet()) {
+                    saveFile(file.getKey(), file.getValue());
+                    written.add(file.getKey());
+                }
+                pending.clear();
+            } catch (RuntimeException failure) {
+                // 保存中途失败，逆序回滚之前已提交的文件，并保留界面上的整批改动。
+                List<String> failedRollback = new ArrayList<>();
+                for (int index = written.size() - 1; index >= 0; index--) {
+                    var owner = written.get(index);
+                    try {
+                        files.get(owner).forEach(ConfigChange::restore);
+                        ConfigSync.saveFromConfigScreen(owner.getKey(), owner.getValue());
+                    } catch (RuntimeException rollback) {
+                        failure.addSuppressed(rollback);
+                        failedRollback.add(owner.getKey() + ".toml");
+                    }
+                }
+                if (!failedRollback.isEmpty()) throw new IllegalStateException(failure.getMessage()
+                        + " / " + ui("rollback_failed", String.join(", ", failedRollback)).getString(), failure);
+                throw failure;
+            }
         } catch (RuntimeException error) {
             com.ssscript.taczfixes.TaczFixesMod.LOGGER.error("Failed to save settings", error);
             Minecraft minecraft = Minecraft.getInstance();
             String reason = Objects.toString(error.getLocalizedMessage(), error.getClass().getSimpleName());
             minecraft.tell(() -> minecraft.setScreen(new AlertScreen(() -> minecraft.setScreen(screen),
                     ui("save_failed"), ui("save_failed_reason", reason))));
-        } finally {
-            pending.clear();
         }
     }
     private record ConfigChange<T>(ForgeConfigSpec.ConfigValue<T> value, T original, T next) {
+        ConfigChange<T> snapshot() {
+            return new ConfigChange<>(value, value.get(), next);
+        }
+
         void apply() {
             value.set(next);
         }
@@ -1168,7 +1212,7 @@ public class ConfigScreen {
                     error.addSuppressed(restoreError);
                 }
             }
-            throw new IllegalStateException(owner.getKey() + ": "
+            throw new IllegalStateException(owner.getKey() + ".toml: "
                     + Objects.toString(error.getLocalizedMessage(), error.getClass().getSimpleName()), error);
         }
     }

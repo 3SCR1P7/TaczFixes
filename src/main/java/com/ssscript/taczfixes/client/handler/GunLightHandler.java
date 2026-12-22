@@ -3,6 +3,8 @@ package com.ssscript.taczfixes.client.handler;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.client.render.ClientGunLightManager;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
+import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.tacz.guns.api.event.common.GunFireEvent;
@@ -80,5 +82,7 @@ public class GunLightHandler {
         }
         ClientGunLightManager.clear();
         GunBarrelHeat.clear();
+        PbrRenderer.clearWorld();
+        ThirdPersonAnimationTracker.clearWorld();
     }
 }

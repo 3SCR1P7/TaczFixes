@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.common.handler;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.common.util.DecapitationHelper;
+import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
 import com.ssscript.taczfixes.common.util.GunEnchantmentUtil;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
@@ -100,6 +101,11 @@ public class GunEnchantmentHandler {
     /** 被常凪冻结: 目标 UUID -> 冻结状态。 */
     private static final Map<UUID, Freeze> FROZEN = new ConcurrentHashMap<>();
 
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public void beginShot(GunFireEvent event) {
+        if (!event.getLogicalSide().isClient()) ShotOrigin.begin(event.getShooter(), event.getGunItemStack());
+    }
+
     @SubscribeEvent
     public void onGunHurt(EntityHurtByGunEvent.Pre event) {
         if (event.getLogicalSide().isClient()) {
@@ -113,10 +119,10 @@ public class GunEnchantmentHandler {
             return;
         }
         applySealFlareDamage(event, shooter, target);
-        int power = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter, Enchantments.POWER_ARROWS);
-        int smite = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter, Enchantments.SMITE);
-        int bane = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter, Enchantments.BANE_OF_ARTHROPODS);
-        int impaling = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter, Enchantments.IMPALING);
+        int power = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter), Enchantments.POWER_ARROWS);
+        int smite = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter), Enchantments.SMITE);
+        int bane = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter), Enchantments.BANE_OF_ARTHROPODS);
+        int impaling = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter), Enchantments.IMPALING);
 
         float mult = 1.0F;
         if (power > 0) {
@@ -149,7 +155,7 @@ public class GunEnchantmentHandler {
             return;
         }
         applyScarletAndTokonagi(event, shooter, target);
-        if (GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter, Enchantments.CHANNELING) <= 0) {
+        if (GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter), Enchantments.CHANNELING) <= 0) {
             return;
         }
         if (target.isAlive() && rollChanneling(target)) {
@@ -172,7 +178,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter,
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.ELECTROMAGNETIC_COIL_ENCHANTMENT.get());
         if (level <= 0 || !target.isAlive()) {
             return;
@@ -196,7 +202,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         if (gun.isEmpty() || !(gun.getItem() instanceof IGun)) {
             return;
         }
@@ -219,7 +225,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.PREEMPTIVE_STRIKE_ENCHANTMENT.get());
         if (level <= 0 || gun.isEmpty() || !(gun.getItem() instanceof AbstractGunItem gunItem)) {
             return;
@@ -255,7 +261,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.COLLECTOR_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -283,7 +289,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target) || !target.isAlive()) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter,
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.NEUROTOXIN_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -317,7 +323,7 @@ public class GunEnchantmentHandler {
         if (bullet == null || !(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter,
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.CHAIN_EXPLOSION_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -341,7 +347,7 @@ public class GunEnchantmentHandler {
         if (bullet == null || !(bullet.getOwner() instanceof LivingEntity shooter)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevelFromShooter(bullet.getGunId(), shooter,
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(bullet, shooter),
                 TaczFixesMod.CHAIN_EXPLOSION_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -410,7 +416,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.ANNIHILATION_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -443,7 +449,7 @@ public class GunEnchantmentHandler {
         if (shooter == null || killed == null) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.LIFE_LEECH_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -463,7 +469,7 @@ public class GunEnchantmentHandler {
         if (shooter == null || !event.isHeadShot()) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.SNIPER_ELITE_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -505,7 +511,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.PANDORA_PARADOX_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -528,7 +534,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.DEEP_LEARNING_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -553,7 +559,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.EQUALIZER_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -578,7 +584,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevel(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.RANDOM_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -609,7 +615,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.DECAPITATION_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -641,7 +647,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.CHARGE_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -724,7 +730,7 @@ public class GunEnchantmentHandler {
         if (shooter == null || event.getKilledEntity() == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int channeling = GunEnchantmentHelper.getLevel(gun, Enchantments.CHANNELING);
         int mending = GunEnchantmentHelper.getLevel(gun, Enchantments.MENDING);
         int silkTouch = GunEnchantmentHelper.getLevel(gun, Enchantments.SILK_TOUCH);
@@ -735,7 +741,7 @@ public class GunEnchantmentHandler {
             strikeLightning(shooter, event.getKilledEntity());
         }
         if (mending > 0) {
-            refillAmmo(shooter, event, gun);
+            refillAmmo(shooter, event, ShotOrigin.liveGun(event.getBullet(), shooter));
         }
         if (silkTouch > 0) {
             dropHeadForKill(event.getKilledEntity());
@@ -850,12 +856,12 @@ public class GunEnchantmentHandler {
             return;
         }
         Player player = event.player;
-        int loyalty = GunEnchantmentHelper.getLevelFromShooter(player, Enchantments.LOYALTY);
         Attribute range = ForgeRegistries.ATTRIBUTES.getValue(ResourceLocation.fromNamespaceAndPath("gunsmithlib", "aim_lock_range"));
         Attribute angle = ForgeRegistries.ATTRIBUTES.getValue(ResourceLocation.fromNamespaceAndPath("gunsmithlib", "aim_lock_angle"));
         if (range == null || angle == null) {
             return;
         }
+        int loyalty = GunEnchantmentHelper.getLevelFromShooter(player, Enchantments.LOYALTY);
         applyLoyaltyModifier(player, range, LOYALTY_RANGE_UUID, loyalty * Config.ENCH_LOYALTY_RANGE_PER_LEVEL.get());
         applyLoyaltyModifier(player, angle, LOYALTY_ANGLE_UUID, loyalty * Config.ENCH_LOYALTY_ANGLE_PER_LEVEL.get());
     }
@@ -865,7 +871,11 @@ public class GunEnchantmentHandler {
         if (instance == null) {
             return;
         }
-        instance.removeModifier(uuid);
+        AttributeModifier existing = instance.getModifier(uuid);
+        if (existing != null) {
+            if (amount > 0 && existing.getAmount() == amount) return;
+            instance.removeModifier(uuid);
+        }
         if (amount > 0) {
             instance.addTransientModifier(new AttributeModifier(uuid, "taczfixes:loyalty", amount, AttributeModifier.Operation.ADDITION));
         }
@@ -886,7 +896,7 @@ public class GunEnchantmentHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target) || !target.isAlive()) {
             return;
         }
-        int level = GunEnchantmentHelper.getLevelFromShooter(event.getGunId(), shooter,
+        int level = GunEnchantmentHelper.getLevel(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.ABYSS_GAZER_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -915,7 +925,7 @@ public class GunEnchantmentHandler {
         if (shooter == null) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentHelper.getLevel(gun, TaczFixesMod.FOCUSED_AMMO_ENCHANTMENT.get());
         if (level <= 0) {
             return;
@@ -970,7 +980,7 @@ public class GunEnchantmentHandler {
     // ================================================================================
 
     private record Freeze(ResourceKey<Level> dimension, UUID target, double x, double y, double z,
-                          long until, boolean hadNoAi, boolean wasNoAi) {
+                          long until) {
     }
 
     /** 封焰时刻: 命中伤害随过热进度提升(0~100% 线性 × 等级 × 每级百分比)。 */
@@ -979,7 +989,7 @@ public class GunEnchantmentHandler {
         if (!GunEnchantmentHelper.isEnabled()) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         int level = GunEnchantmentUtil.level(gun, TaczFixesMod.SEAL_FLARE_ENCHANTMENT);
         if (level <= 0) {
             return;
@@ -999,7 +1009,7 @@ public class GunEnchantmentHandler {
         if (!GunEnchantmentHelper.isEnabled() || !target.isAlive()) {
             return;
         }
-        ItemStack gun = GunEnchantmentHelper.getGunStack(event.getGunId(), shooter);
+        ItemStack gun = ShotOrigin.gun(event.getBullet(), shooter);
         if (gun.isEmpty()) {
             return;
         }
@@ -1024,7 +1034,7 @@ public class GunEnchantmentHandler {
         if (shooter == null || killed == null) {
             return;
         }
-        int level = GunEnchantmentUtil.level(GunEnchantmentHelper.getGunStack(event.getGunId(), shooter),
+        int level = GunEnchantmentUtil.level(ShotOrigin.gun(event.getBullet(), shooter),
                 TaczFixesMod.EMBER_ENCHANTMENT);
         if (level <= 0) {
             return;
@@ -1167,13 +1177,10 @@ public class GunEnchantmentHandler {
         if (existing != null) {
             until = Math.max(existing.until(), until);
         }
-        boolean mob = target instanceof Mob;
-        boolean wasNoAi = mob && ((Mob) target).isNoAi();
-        if (mob) {
-            ((Mob) target).setNoAi(true);
-        }
+        // guardEntityTick 已暂停实体更新，避免把临时冻结写进生物存档的 NoAI。
         FROZEN.put(target.getUUID(), new Freeze(serverLevel.dimension(), target.getUUID(),
-                target.getX(), target.getY(), target.getZ(), until, true, wasNoAi));
+                target.getX(), target.getY(), target.getZ(), until));
+        ticks = (int) (until - now);
         syncFreezeEntity(target, ticks);
         if (target instanceof ServerPlayer player) {
             // 客户端需要通过冻结状态来丢弃全部输入。
@@ -1406,9 +1413,6 @@ public class GunEnchantmentHandler {
                     syncFreeze(player, 0);
                     clearFreezeActionBar(player);
                 }
-                if (freeze.hadNoAi() && living instanceof Mob mob && !freeze.wasNoAi()) {
-                    mob.setNoAi(false);
-                }
                 continue;
             }
             if (living instanceof ServerPlayer player) {
@@ -1429,7 +1433,6 @@ public class GunEnchantmentHandler {
             living.setPos(freeze.x(), freeze.y(), freeze.z());
             if (living instanceof Mob mob) {
                 mob.getNavigation().stop();
-                mob.setNoAi(true);
             }
             if (living instanceof ServerPlayer player) {
                 player.connection.teleport(freeze.x(), freeze.y(), freeze.z(), player.getYRot(), player.getXRot());

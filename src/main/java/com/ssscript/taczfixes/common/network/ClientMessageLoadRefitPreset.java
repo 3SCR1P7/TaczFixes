@@ -22,6 +22,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.network.NetworkEvent;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -68,10 +71,51 @@ public class ClientMessageLoadRefitPreset {
 
         ResourceLocation gunId = gun.getGunId(gunStack);
         if (!message.gunId.equals(gunId)) return;
-        boolean virtual = com.ssscript.taczfixes.common.util.VirtualAttachments.isActive(player);
-        Inventory inventory = player.getInventory();
-
         Map<String, CustomSlotDefinition> initialCustomSlots = CustomSlotManager.getSlots(gunStack);
+        if (!matchesLayout(gunStack, gun, preset, initialCustomSlots)) {
+            List<ItemStack> removedItems = new ArrayList<>();
+            try {
+                replaceAttachments(player, gunStack, gun, gunId, preset, initialCustomSlots, removedItems);
+            } finally {
+                for (ItemStack item : removedItems) {
+                    if (!item.isEmpty() && !player.getInventory().add(item)) player.drop(item, false);
+                }
+            }
+        }
+        if (preset.complete) applyCustomization(gunStack, gun, preset);
+        CustomSlotManager.cascadeUnloadOrphans(player, gunStack);
+        AttachmentPropertyManager.postChangeEvent(player, gunStack);
+        player.inventoryMenu.broadcastChanges();
+        com.tacz.guns.network.NetworkHandler.sendToClientPlayer(new com.tacz.guns.network.message.ServerMessageRefreshRefitScreen(), player);
+    }
+
+    /** 相同布局只应用外观、位置等设置，避免卸下扩容弹匣时退弹。 */
+    private static boolean matchesLayout(ItemStack stack, IGun gun, RefitPresetStorage.PresetData preset,
+                                         Map<String, CustomSlotDefinition> customSlots) {
+        Map<String, String> slots = new HashMap<>();
+        Map<String, String> adapters = new HashMap<>();
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type == AttachmentType.NONE) continue;
+            ItemStack item = gun.getAttachment(stack, type);
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(item);
+            ResourceLocation id = attachment == null ? null : attachment.getAttachmentId(item);
+            if (id != null) slots.put(type.name(), id.toString());
+            ResourceLocation adapter = SlotAdapterHelper.getSlotAdapter(stack, type);
+            if (adapter != null) adapters.put(type.name(), adapter.toString());
+        }
+        for (String slot : customSlots.keySet()) {
+            ResourceLocation id = CustomSlotStorage.getAttachmentId(stack, slot);
+            if (id != null) slots.put(slot, id.toString());
+            ResourceLocation adapter = CustomSlotStorage.getAdapter(stack, slot);
+            if (adapter != null) adapters.put(slot, adapter.toString());
+        }
+        return slots.equals(preset.slots) && (!preset.complete || adapters.equals(preset.adapters));
+    }
+
+    private static void replaceAttachments(ServerPlayer player, ItemStack gunStack, IGun gun, ResourceLocation gunId,
+                                           RefitPresetStorage.PresetData preset,
+                                           Map<String, CustomSlotDefinition> initialCustomSlots, List<ItemStack> removedItems) {
+        boolean virtual = VirtualAttachments.isActive(player);
         for (AttachmentType type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
             ItemStack removed = gun.getAttachment(gunStack, type);
@@ -87,17 +131,13 @@ public class ClientMessageLoadRefitPreset {
                     || (removedId != null && VirtualOemAttachment.isAllowedVirtualOem(gunId, removedId, type))) {
                 continue;
             }
-            if (!inventory.add(removed)) {
-                player.drop(removed, false);
-            }
+            removedItems.add(removed);
         }
         for (String slot : initialCustomSlots.keySet()) {
             ItemStack removed = CustomSlotStorage.unload(gunStack, slot);
             if (removed.isEmpty()) continue;
             if (virtual || VirtualOemAttachment.isMarked(removed)) continue;
-            if (!inventory.add(removed)) {
-                player.drop(removed, false);
-            }
+            removedItems.add(removed);
         }
 
         if (preset.complete) applyStandardAdapters(gunStack, preset);
@@ -108,7 +148,7 @@ public class ClientMessageLoadRefitPreset {
             CustomSlotDefinition def = CustomSlotManager.getSlot(gunStack, slotKey);
             if (def != null) {
                 if (preset.complete) applyCustomAdapter(gunStack, slotKey, def, preset);
-                installCustom(player, gun, gunStack, gunId, slotKey, def, attachmentId);
+                installCustom(player, gun, gunStack, gunId, slotKey, def, attachmentId, removedItems);
                 continue;
             }
             AttachmentType type;
@@ -118,15 +158,8 @@ public class ClientMessageLoadRefitPreset {
                 continue;
             }
             if (type == AttachmentType.NONE) continue;
-            installStandard(player, gun, gunStack, type, attachmentId);
+            installStandard(player, gun, gunStack, type, attachmentId, removedItems);
         }
-
-        if (preset.complete) applyCustomization(gunStack, gun, preset);
-
-        CustomSlotManager.cascadeUnloadOrphans(player, gunStack);
-        AttachmentPropertyManager.postChangeEvent(player, gunStack);
-        player.inventoryMenu.broadcastChanges();
-        com.tacz.guns.network.NetworkHandler.sendToClientPlayer(new com.tacz.guns.network.message.ServerMessageRefreshRefitScreen(), player);
     }
 
     private static void applyStandardAdapters(ItemStack gunStack, RefitPresetStorage.PresetData preset) {
@@ -238,7 +271,7 @@ public class ClientMessageLoadRefitPreset {
     }
 
     private static void installStandard(ServerPlayer player, IGun gun, ItemStack gunStack,
-                                        AttachmentType type, ResourceLocation attachmentId) {
+                                        AttachmentType type, ResourceLocation attachmentId, List<ItemStack> removedItems) {
         // 虚拟配件模式: 不消耗背包, 直接生成虚拟件装上
         if (com.ssscript.taczfixes.common.util.VirtualAttachments.isActive(player)) {
             ItemStack virtual = AttachmentItemBuilder.create().setId(attachmentId).build();
@@ -270,13 +303,14 @@ public class ClientMessageLoadRefitPreset {
             return;
         }
         Inventory source = player.getInventory();
-        ItemStack item = findAndTake(source, attachmentId, gun, gunStack, type, null);
+        ItemStack item = findAndTake(source, removedItems, attachmentId, gun, gunStack, type, null);
         if (item.isEmpty()) return;
         gun.installAttachment(gunStack, item);
     }
 
     private static void installCustom(ServerPlayer player, IGun gun, ItemStack gunStack, ResourceLocation gunId,
-                                      String slotKey, CustomSlotDefinition def, ResourceLocation attachmentId) {
+                                      String slotKey, CustomSlotDefinition def, ResourceLocation attachmentId,
+                                      List<ItemStack> removedItems) {
         if (CustomSlotManager.matchesBlacklist(def, attachmentId)) return;
         if (!CustomSlotManager.isBuiltinCandidate(def, attachmentId)
                 && !VirtualAttachments.allowsForSlot(gunStack, slotKey, attachmentId, def)) return;
@@ -299,15 +333,17 @@ public class ClientMessageLoadRefitPreset {
             return;
         }
         Inventory source = player.getInventory();
-        ItemStack item = findAndTake(source, attachmentId, gun, gunStack, null, def);
+        ItemStack item = findAndTake(source, removedItems, attachmentId, gun, gunStack, null, def);
         if (item.isEmpty()) return;
         CustomSlotStorage.install(gunStack, slotKey, item.copy());
     }
 
-    private static ItemStack findAndTake(Inventory source, ResourceLocation attachmentId,
+    private static ItemStack findAndTake(Inventory source, List<ItemStack> removedItems, ResourceLocation attachmentId,
                                          IGun gun, ItemStack gunStack, AttachmentType type, CustomSlotDefinition def) {
-        for (int i = 0; i < source.getContainerSize(); i++) {
-            ItemStack stack = source.getItem(i);
+        // 先复用本次拆下的实物，再从背包补齐，最后才返还剩余配件。
+        for (int i = 0; i < removedItems.size() + source.getContainerSize(); i++) {
+            ItemStack stack = i < removedItems.size() ? removedItems.get(i) : source.getItem(i - removedItems.size());
+            if (stack.isEmpty()) continue;
             IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
             if (attachment == null) continue;
             if (!attachmentId.equals(attachment.getAttachmentId(stack))) continue;

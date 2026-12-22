@@ -1,8 +1,7 @@
 package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.config.Config;
-import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
-import com.ssscript.taczfixes.common.util.OffhandBulletSource;
+import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.network.NetworkHandler;
@@ -29,16 +28,7 @@ public class GunLevelHandler {
         LivingEntity killed = event.getEntity();
 
         // 按子弹记录的枪械 id/射击手选择对应枪械(主手/副手), 避免经验给错枪。
-        ItemStack gunStack;
-        if (bullet instanceof OffhandBulletSource offhandSource) {
-            gunStack = offhandSource.dualWield$isOffhandSource() ? player.getOffhandItem() : player.getMainHandItem();
-            IGun held = IGun.getIGunOrNull(gunStack);
-            if (held == null || !bullet.getGunId().equals(held.getGunId(gunStack))) {
-                gunStack = GunEnchantmentHelper.getGunStack(bullet.getGunId(), player);
-            }
-        } else {
-            gunStack = GunEnchantmentHelper.getGunStack(bullet.getGunId(), player);
-        }
+        ItemStack gunStack = ShotOrigin.liveGun(bullet, player);
         if (gunStack.isEmpty()) return;
         IGun iGun = IGun.getIGunOrNull(gunStack);
         if (iGun == null) return;

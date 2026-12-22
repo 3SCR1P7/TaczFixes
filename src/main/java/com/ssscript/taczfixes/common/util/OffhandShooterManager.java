@@ -71,7 +71,8 @@ public final class OffhandShooterManager {
     static final long CONTROL_REQUEST_INTERVAL_MS = 50;
     private static final UUID OFFHAND_WEIGHT_SPEED_MODIFIER_UUID = UUID.fromString("F861CC11-683E-4E22-B62D-D8BAAA2ECC57");
     private static final UUID OFFHAND_EXTRA_SPEED_MODIFIER_UUID = UUID.fromString("DA2A9E61-6B92-48B5-B30C-55ED296FDFA8");
-    private static final Map<UUID, OffhandShooter> SHOOTERS = new ConcurrentHashMap();
+    private static final Map<UUID, OffhandShooter> SHOOTERS = new ConcurrentHashMap<>();
+    private static final Map<ShooterDataHolder, OffhandShooter> BY_DATA = new ConcurrentHashMap<>();
     private static final Map<UUID, DualWieldEligibility.Rules> ELIGIBILITY_RULES = new ConcurrentHashMap();
     private static final Set<ShooterDataHolder> OFFHAND_DATA = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap()));
     private static final Map<LivingEntity, ShooterDataHolder> EXTERNAL_CONTEXTS = Collections.synchronizedMap(new WeakHashMap());
@@ -253,11 +254,9 @@ public final class OffhandShooterManager {
         if (dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.recordManualActionChamberRefill(itemStack);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.recordManualActionChamberRefill(itemStack);
         }
     }
 
@@ -265,11 +264,9 @@ public final class OffhandShooterManager {
         if (dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.recordBulletAttempt(itemStack);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.recordBulletAttempt(itemStack);
         }
     }
 
@@ -277,11 +274,9 @@ public final class OffhandShooterManager {
         if (dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.finishBulletAttempt(itemStack);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.finishBulletAttempt(itemStack);
         }
     }
 
@@ -289,11 +284,9 @@ public final class OffhandShooterManager {
         if (dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.recordBulletSpawn(itemStack);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.recordBulletSpawn(itemStack);
         }
     }
 
@@ -301,10 +294,9 @@ public final class OffhandShooterManager {
         if (dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return Long.MIN_VALUE;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                return shooter.captureManualAsyncTaskGeneration(itemStack);
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            return shooter.captureManualAsyncTaskGeneration(itemStack);
         }
         return Long.MIN_VALUE;
     }
@@ -313,11 +305,9 @@ public final class OffhandShooterManager {
         if (generation == Long.MIN_VALUE || dataHolder == null || itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.recordManualSafeAsyncTask(itemStack, generation);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.recordManualSafeAsyncTask(itemStack, generation);
         }
     }
 
@@ -325,11 +315,9 @@ public final class OffhandShooterManager {
         if (generation == Long.MIN_VALUE || dataHolder == null || itemStack == null) {
             return;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                shooter.finishManualSafeAsyncTask(itemStack, generation);
-                return;
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            shooter.finishManualSafeAsyncTask(itemStack, generation);
         }
     }
 
@@ -337,10 +325,9 @@ public final class OffhandShooterManager {
         if (generation == Long.MIN_VALUE || entity == null || dataHolder == null || itemStack == null || itemStack.isEmpty() || !isCurrentOffhandContext(entity, dataHolder)) {
             return false;
         }
-        for (OffhandShooter shooter : SHOOTERS.values()) {
-            if (shooter.data == dataHolder) {
-                return shooter.isManualAsyncTaskGenerationCurrent(itemStack, generation);
-            }
+        OffhandShooter shooter = BY_DATA.get(dataHolder);
+        if (shooter != null) {
+            return shooter.isManualAsyncTaskGenerationCurrent(itemStack, generation);
         }
         return false;
     }
@@ -587,6 +574,7 @@ public final class OffhandShooterManager {
     private static OffhandShooter create(ServerPlayer player) {
         OffhandShooter shooter = new OffhandShooter(player);
         SHOOTERS.put(player.getUUID(), shooter);
+        BY_DATA.put(shooter.data, shooter);
         OFFHAND_DATA.add(shooter.data);
         shooter.bindIfChanged();
         return shooter;
@@ -595,6 +583,7 @@ public final class OffhandShooterManager {
     private static void remove(UUID playerId) {
         OffhandShooter shooter = SHOOTERS.remove(playerId);
         if (shooter != null) {
+            BY_DATA.remove(shooter.data, shooter);
             shooter.interruptReloadBeforeRemoval();
         }
     }

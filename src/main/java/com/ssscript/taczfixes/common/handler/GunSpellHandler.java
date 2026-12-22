@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import com.ssscript.taczfixes.common.util.ShotOrigin;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,21 +43,23 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public class GunSpellHandler {
 
     private static final long PENDING_TIMEOUT_MS = 5000L;
+    private static long nextPendingCleanup;
     private static final String MAIN_HAND = "mainhand";
     private static final String[] TARGET_MARKERS = {
             "preCastTargetHelper", "TargetEntityCastData", "SyncTargetingDataPacket"};
 
-    private static final Map<UUID, PendingCast> PENDING = new ConcurrentHashMap<>();
+    private static final Map<ShotOrigin, PendingCast> PENDING =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final Map<UUID, Map<ResourceLocation, Long>> LAST_TRIGGER = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Boolean> TARGETED_CACHE = new ConcurrentHashMap<>();
 
-    private record PendingCast(ItemStack gun, ResourceLocation gunId, SpellData data, long expireAt) {
+    private record PendingCast(UUID owner, ItemStack gun, ResourceLocation gunId, SpellData data, long expireAt) {
     }
 
     /** 玩家退出时清理待发动法术与触发冷却。 */
     public static void clear(UUID playerId) {
         if (playerId == null) return;
-        PENDING.remove(playerId);
+        PENDING.values().removeIf(cast -> cast.owner().equals(playerId));
         LAST_TRIGGER.remove(playerId);
     }
 
@@ -85,7 +88,7 @@ public class GunSpellHandler {
             return;
         }
         if (needsTarget(data.getSpell())) {
-            PENDING.put(player.getUUID(), new PendingCast(gun.copy(), gunId, data,
+            PENDING.put(ShotOrigin.current(player, gun), new PendingCast(player.getUUID(), gun.copy(), gunId, data,
                     System.currentTimeMillis() + PENDING_TIMEOUT_MS));
             return;
         }
@@ -105,19 +108,12 @@ public class GunSpellHandler {
         if (!(event.getHurtEntity() instanceof LivingEntity target)) {
             return;
         }
-        PendingCast pending = PENDING.get(player.getUUID());
-        if (pending == null) {
-            return;
-        }
-        if (System.currentTimeMillis() > pending.expireAt()) {
-            PENDING.remove(player.getUUID());
-            return;
-        }
-        ResourceLocation firedGunId = event.getGunId();
-        if (firedGunId != null && pending.gunId() != null && !pending.gunId().equals(firedGunId)) {
-            return;
-        }
-        PENDING.remove(player.getUUID());
+        ShotOrigin shot = ShotOrigin.of(event.getBullet());
+        if (shot == null) return;
+        PendingCast pending = PENDING.get(shot);
+        if (pending == null || !pending.owner().equals(player.getUUID())
+                || !pending.gunId().equals(event.getGunId())) return;
+        if (!PENDING.remove(shot, pending) || System.currentTimeMillis() > pending.expireAt()) return;
         GunTaczFixesData.ImbuementConfig settings = TaczFixesDataManager.resolveImbuement(pending.gun());
         if (!Boolean.TRUE.equals(settings.enable) || onTriggerCooldown(player, pending.gunId(), settings.cooldown)) {
             return;
@@ -193,6 +189,11 @@ public class GunSpellHandler {
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
             return;
+        }
+        long now = System.currentTimeMillis();
+        if (now >= nextPendingCleanup) {
+            nextPendingCleanup = now + 1000L;
+            PENDING.values().removeIf(cast -> now > cast.expireAt());
         }
         ContinuousCastGuard.Guard guard = ContinuousCastGuard.get(player);
         if (guard == null) {

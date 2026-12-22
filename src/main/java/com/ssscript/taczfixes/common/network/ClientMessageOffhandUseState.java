@@ -1,9 +1,7 @@
 package com.ssscript.taczfixes.common.network;
 
-import com.ssscript.taczfixes.common.util.OffhandUseHandler;
 import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
 public final class ClientMessageOffhandUseState {
@@ -23,12 +21,7 @@ public final class ClientMessageOffhandUseState {
 
     public static void handle(ClientMessageOffhandUseState packet, Supplier<NetworkEvent.Context> contextSupplier) {
         NetworkEvent.Context context = contextSupplier.get();
-        context.enqueueWork(() -> {
-            ServerPlayer player = context.getSender();
-            if (player != null) {
-                OffhandUseHandler.setUsing(player, packet.using);
-            }
-        });
+        // 兼容旧客户端的消息编号。物品使用由原版处理。
         context.setPacketHandled(true);
     }
 }

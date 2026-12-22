@@ -84,6 +84,8 @@ public final class ThirdPersonGunCamera {
     }
 
     public static void updatePlayerShoulderAim(LocalPlayer player) {
+        // 毫秒级射击任务仅发送主线程发布的旋转快照。
+        if (!Minecraft.getInstance().isSameThread()) return;
         if (!canUseShoulderCamera(player) || Minecraft.getInstance().getCameraEntity() != player) {
             stopShoulderCamera(player);
             return;

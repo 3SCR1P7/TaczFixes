@@ -8,33 +8,14 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** 每把枪自定义开火模式(运行时状态存储, id -> 配置)。 */
 public class CustomFireModeManager {
-    private static final Map<ResourceLocation, Map<String, GunTaczFixesData.CustomFireModeConfig>> GUN_MODES
-            = new ConcurrentHashMap<>();
-
-    private CustomFireModeManager() {
-    }
-
-    /** 资源重载时清空, 避免已删除/改名的旧模式 id 继续被 NBT 激活。 */
-    public static void clear() {
-        GUN_MODES.clear();
-    }
-
-    public static void put(ResourceLocation dataId, Map<String, GunTaczFixesData.CustomFireModeConfig> modes) {
-        if (dataId == null) return;
-        if (modes == null || modes.isEmpty()) {
-            GUN_MODES.remove(dataId);
-        } else {
-            GUN_MODES.put(dataId, modes);
-        }
-    }
+    private CustomFireModeManager() {}
 
     public static Map<String, GunTaczFixesData.CustomFireModeConfig> get(ResourceLocation dataId) {
-        Map<String, GunTaczFixesData.CustomFireModeConfig> modes = GUN_MODES.get(dataId);
-        return modes == null ? Collections.emptyMap() : modes;
+        GunTaczFixesData data = dataId == null ? null : TaczFixesDataManager.get(dataId);
+        return data == null || data.fire_mode == null ? Collections.emptyMap() : data.fire_mode;
     }
 
     public static Set<String> ids(ResourceLocation dataId) {

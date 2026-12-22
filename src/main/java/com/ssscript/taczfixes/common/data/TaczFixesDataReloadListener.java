@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -41,13 +40,7 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
         return CompletableFuture.supplyAsync(() -> scan(resourceManager), backgroundExecutor)
                 .thenCompose(barrier::wait)
                 .thenAcceptAsync(result -> {
-                    TaczFixesDataManager.clear();
-                    TaczFixesDataManager.putAll(result.gunData);
-                    TaczFixesDataManager.putAll(scanFileSystemGunData());
-                    // 重载可能删掉/改名自定义开火模式: 先清空再重建, 否则旧 id 仍可被 NBT 激活。
-                    CustomFireModeManager.clear();
-                    syncCustomFireModes();
-                    TaczFixesDataManager.syncPosAlterRanges();
+                    TaczFixesDataManager.replace(false, result.gunData);
                     CustomSlotManager.putAllTags(result.allowTags);
                 }, gameExecutor);
     }
@@ -55,6 +48,29 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
     private static ScanResult scan(ResourceManager resourceManager) {
         ScanResult result = new ScanResult();
         Map<ResourceLocation, JsonElement> all = ResourceScanner.scanDirectory(resourceManager, "data/guns", GSON);
+        // 原版资源管理器已经处理数据包覆盖，只从实际启用包补充缺失的 ID。
+        addPackFiles(all);
+        parseGuns(all, result);
+        Map<ResourceLocation, JsonElement> tags =
+                ResourceScanner.scanDirectory(resourceManager, "tacz_tags/attachments/allow_attachments", GSON);
+        for (Map.Entry<ResourceLocation, JsonElement> entry : tags.entrySet()) {
+            JsonElement element = entry.getValue();
+            if (element == null || !element.isJsonArray()) continue;
+            Set<ResourceLocation> ids = new HashSet<>();
+            JsonArray array = element.getAsJsonArray();
+            for (JsonElement item : array) {
+                if (item == null || !item.isJsonPrimitive()) continue;
+                ResourceLocation id = ResourceLocation.tryParse(item.getAsString());
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+            result.allowTags.put(entry.getKey(), ids);
+        }
+        return result;
+    }
+
+    private static void parseGuns(Map<ResourceLocation, JsonElement> all, ScanResult result) {
         for (Map.Entry<ResourceLocation, JsonElement> entry : all.entrySet()) {
             JsonElement element = entry.getValue();
             if (element == null || !element.isJsonObject()) continue;
@@ -83,85 +99,64 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
                 LOGGER.error("taczfixes: failed to parse taczfixes of gun data {}", entry.getKey(), ex);
             }
         }
-        scanFileSystem(result);
-        Map<ResourceLocation, JsonElement> tags =
-                ResourceScanner.scanDirectory(resourceManager, "tacz_tags/attachments/allow_attachments", GSON);
-        for (Map.Entry<ResourceLocation, JsonElement> entry : tags.entrySet()) {
-            JsonElement element = entry.getValue();
-            if (element == null || !element.isJsonArray()) continue;
-            Set<ResourceLocation> ids = new HashSet<>();
-            JsonArray array = element.getAsJsonArray();
-            for (JsonElement item : array) {
-                if (item == null || !item.isJsonPrimitive()) continue;
-                ResourceLocation id = ResourceLocation.tryParse(item.getAsString());
-                if (id != null) {
-                    ids.add(id);
-                }
-            }
-            result.allowTags.put(entry.getKey(), ids);
-        }
-        return result;
     }
 
     public static Map<ResourceLocation, GunTaczFixesData> scanFileSystemGunData() {
+        Map<ResourceLocation, JsonElement> all = new HashMap<>();
+        addPackFiles(all);
         ScanResult result = new ScanResult();
-        scanFileSystem(result);
+        parseGuns(all, result);
         return result.gunData;
     }
 
-    private static void scanFileSystem(ScanResult result) {
+    private static void addPackFiles(Map<ResourceLocation, JsonElement> all) {
+        Path dir = FMLPaths.GAMEDIR.get().resolve("tacz");
+        if (!Files.isDirectory(dir)) return;
         try {
-            Path taczDir = FMLPaths.GAMEDIR.get().resolve("tacz");
-            if (!Files.isDirectory(taczDir)) return;
-            try (Stream<Path> packStream = Files.list(taczDir)) {
-                packStream.filter(Files::isDirectory).forEach(packDir -> {
-                    Path dataDir = packDir.resolve("data");
-                    if (!Files.isDirectory(dataDir)) return;
-                    try (Stream<Path> nsStream = Files.list(dataDir)) {
-                        nsStream.filter(Files::isDirectory).forEach(nsDir -> {
-                            Path gunsDir = nsDir.resolve("data").resolve("guns");
-                            if (!Files.isDirectory(gunsDir)) return;
-                            try (Stream<Path> gunStream = Files.list(gunsDir)) {
-                                gunStream.filter(p -> p.getFileName().toString().endsWith(".json")).forEach(file -> {
-                                    String fileName = file.getFileName().toString();
-                                    String id = nsDir.getFileName().toString() + ":" + fileName.substring(0, fileName.length() - 5);
-                                    try {
-                                        JsonObject root = parseLenientJson(file);
-                                        if (root == null) return;
-                                        JsonElement tfElement = root.get("taczfixes");
-                                        if (tfElement == null && !root.has("gunsmithlib_extension")) return;
-                                        GunTaczFixesData data = tfElement != null && tfElement.isJsonObject()
-                                                ? GSON.fromJson(tfElement, GunTaczFixesData.class)
-                                                : new GunTaczFixesData();
-                                        if (data != null) {
-                                            if (tfElement != null && tfElement.isJsonObject()) {
-                                                JsonElement rmElement = tfElement.getAsJsonObject().get("recoil_multiplier");
-                                                if (rmElement != null && rmElement.isJsonObject()) {
-                                                    RecoilConfigJsonParser.collectRecoilModifiers(data.recoil_multiplier, rmElement.getAsJsonObject());
-                                                }
-                                            }
-                                            if (data.shield == null) {
-                                                data.shield = parseGunShield(root);
-                                            }
-                                            if (data.shield != null || tfElement != null && tfElement.isJsonObject()) {
-                                                result.gunData.put(ResourceLocation.tryParse(id), data);
-                                            }
-                                        }
-                                    } catch (Exception ex) {
-                                        LOGGER.error("taczfixes: failed to parse gun data file {}", file, ex);
-                                    }
-                                });
-                            } catch (IOException e) {
-                                LOGGER.warn("taczfixes: failed to list gun dir {}", gunsDir, e);
-                            }
-                        });
-                    } catch (IOException e) {
-                        LOGGER.warn("taczfixes: failed to list data dir {}", dataDir, e);
+            for (Object pack : GunPackHooks.activePacks(dir)) {
+                Path file = GunPackHooks.pathOf(pack);
+                if (file == null) continue;
+                try {
+                    if (Files.isDirectory(file)) {
+                        scanPack(file, pack, all);
+                    } else {
+                        try (var zip = java.nio.file.FileSystems.newFileSystem(file, Map.of())) {
+                            scanPack(zip.getPath("/"), pack, all);
+                        }
                     }
-                });
+                } catch (Exception ex) {
+                    LOGGER.error("Failed to scan enabled gun pack {}", file, ex);
+                }
             }
-        } catch (Exception ex) {
-            LOGGER.error("taczfixes: failed to scan tacz dir", ex);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException("Cannot enumerate active gun packs", ex);
+        }
+    }
+
+    private static void scanPack(Path root, Object pack, Map<ResourceLocation, JsonElement> all)
+            throws IOException, ReflectiveOperationException {
+        for (String prefix : GunPackHooks.prefixes(pack)) {
+            Path data = root.resolve(prefix + "data");
+            if (!Files.isDirectory(data)) continue;
+            try (Stream<Path> namespaces = Files.list(data)) {
+                for (Path namespace : namespaces.toList()) {
+                    Path guns = namespace.resolve("data/guns");
+                    if (!Files.isDirectory(guns)) continue;
+                    try (Stream<Path> files = Files.walk(guns)) {
+                        for (Path file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
+                            String name = guns.relativize(file).toString().replace('\\', '/');
+                            ResourceLocation id = ResourceLocation.tryParse(namespace.getFileName() + ":" + name.substring(0, name.length() - 5));
+                            if (id == null || all.containsKey(id)) continue;
+                            try {
+                                all.put(id, parseLenientJson(file));
+                            } catch (Exception error) {
+                                all.put(id, com.google.gson.JsonNull.INSTANCE);
+                                LOGGER.error("Cannot read gun data {} in {}", file, GunPackHooks.pathOf(pack), error);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -178,13 +173,6 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
             return GSON.fromJson(tfElement, GunTaczFixesData.ShieldConfig.class);
         } catch (Exception ex) {
             return null;
-        }
-    }
-
-    /** 把当前数据表中的自定义开火模式同步到运行时管理器。 */
-    private static void syncCustomFireModes() {
-        for (Map.Entry<ResourceLocation, GunTaczFixesData> e : TaczFixesDataManager.getAll().entrySet()) {
-            CustomFireModeManager.put(e.getKey(), e.getValue().fire_mode);
         }
     }
 

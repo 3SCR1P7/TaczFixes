@@ -73,8 +73,12 @@ public final class GunPackScreen {
             // 只有“已选”栏(启用集合与优先级)变化才需要重载;“可用”栏变化只是新增/移除了不加载的枪包。
             boolean selectedChanged = !GunPackSettings.order().equals(selected);
             boolean disabledChanged = !GunPackSettings.disabledNames().equals(disabled);
-            if (selectedChanged || disabledChanged) {
-                GunPackSettings.update(selected, disabled);
+            if ((selectedChanged || disabledChanged) && !GunPackSettings.update(selected, disabled)) {
+                Screen selection = minecraft.screen;
+                minecraft.tell(() -> minecraft.setScreen(new net.minecraft.client.gui.screens.AlertScreen(
+                        () -> minecraft.setScreen(selection), Component.translatable("config.taczfixes.ui.save_failed"),
+                        Component.translatable("gui.taczfixes.gun_packs.save_failed"))));
+                return;
             }
             if (gate.isSuppressed()) {
                 // 由“从 CurseForge 获取”页面接管跳转, 资源重载由它自己的流程触发。

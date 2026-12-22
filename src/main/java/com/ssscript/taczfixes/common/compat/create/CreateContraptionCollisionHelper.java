@@ -5,7 +5,6 @@ import com.simibubi.create.content.contraptions.Contraption;
 import com.ssscript.taczfixes.common.config.Config;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -23,7 +22,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.Map;
 
 public final class CreateContraptionCollisionHelper {
-    private static final int MAX_VOLUME_SCAN = 32768;
     private static final double BLOCK_MARGIN = 2.0D;
 
     private CreateContraptionCollisionHelper() {
@@ -75,23 +73,16 @@ public final class CreateContraptionCollisionHelper {
         BlockGetter localLevel = new ContraptionBlockGetter(level, blocks);
         HitAccumulator accumulator = new HitAccumulator(blocks, localLevel, localStart, localEnd, localPath);
 
-        AABB query = localPath.inflate(BLOCK_MARGIN);
-        int minX = Mth.floor(query.minX);
-        int minY = Mth.floor(query.minY);
-        int minZ = Mth.floor(query.minZ);
-        int maxX = Mth.floor(query.maxX);
-        int maxY = Mth.floor(query.maxY);
-        int maxZ = Mth.floor(query.maxZ);
-        long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-
-        if (volume <= blocks.size() && volume <= MAX_VOLUME_SCAN) {
-            for (BlockPos localPos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
-                accumulator.test(localPos);
-            }
+        // 结构比首个采样范围还小时，直接检查已有方块更便宜。
+        int width = 2 * (int) BLOCK_MARGIN + 1;
+        if (blocks.size() <= width * width * width) {
+            for (BlockPos pos : blocks.keySet()) accumulator.test(pos);
         } else {
-            for (BlockPos localPos : blocks.keySet()) {
-                accumulator.test(localPos);
-            }
+            // 局部坐标内沿弹道逐格推进，只检测进入两格余量的新切片。
+            BlockGetter.traverseBlocks(localStart, localEnd, accumulator, (hits, cell) -> {
+                hits.visit(cell);
+                return null;
+            }, hits -> null);
         }
 
         if (accumulator.bestHit == null) {
@@ -125,6 +116,24 @@ public final class CreateContraptionCollisionHelper {
             this.localStart = localStart;
             this.localEnd = localEnd;
             this.localPath = localPath;
+        }
+
+        private BlockPos previous;
+
+        private void visit(BlockPos cell) {
+            int x = cell.getX(), y = cell.getY(), z = cell.getZ();
+            int radius = (int) BLOCK_MARGIN;
+            int dx = previous == null ? 0 : Integer.compare(x, previous.getX());
+            int dy = previous == null ? 0 : Integer.compare(y, previous.getY());
+            int dz = previous == null ? 0 : Integer.compare(z, previous.getZ());
+            int minX = x + (dx > 0 ? radius : -radius);
+            int minY = y + (dy > 0 ? radius : -radius);
+            int minZ = z + (dz > 0 ? radius : -radius);
+            int maxX = x + (dx < 0 ? -radius : radius);
+            int maxY = y + (dy < 0 ? -radius : radius);
+            int maxZ = z + (dz < 0 ? -radius : radius);
+            for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) test(pos);
+            previous = cell.immutable();
         }
 
         private void test(BlockPos localPos) {

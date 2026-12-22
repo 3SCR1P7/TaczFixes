@@ -11,6 +11,33 @@ public final class WaterSplashEffect {
     private WaterSplashEffect() {
     }
 
+    /** 复用 TaCZ 正在遍历的方块，记录第一次入水，仍由原版决定弹道碰撞。 */
+    public static final class Trace extends net.minecraft.world.level.ClipContext {
+        private Vec3 entry;
+
+        public Trace(Vec3 start, Vec3 end, net.minecraft.world.entity.Entity bullet) {
+            super(start, end, Block.COLLIDER, Fluid.NONE, bullet);
+        }
+
+        @Override
+        public net.minecraft.world.phys.shapes.VoxelShape getFluidShape(net.minecraft.world.level.material.FluidState fluid,
+                net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (entry == null && fluid.is(net.minecraft.tags.FluidTags.WATER)) {
+                var hit = fluid.getShape(level, pos).clip(getFrom(), getTo(), pos);
+                if (hit != null) entry = hit.getLocation();
+            }
+            return super.getFluidShape(fluid, level, pos);
+        }
+
+        public boolean reached(Vec3 end) {
+            return entry != null && getFrom().distanceToSqr(entry) <= getFrom().distanceToSqr(end);
+        }
+
+        public Vec3 entry() {
+            return entry;
+        }
+    }
+
     public static void spawn(ServerLevel level, Vec3 position, double speed) {
         int count = Mth.clamp((int) (8.0 + speed * 2.0), 8, 32);
         level.sendParticles(ParticleTypes.SPLASH,

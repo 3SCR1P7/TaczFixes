@@ -122,7 +122,7 @@ public final class GunSmithTableAutoCraftHandler {
             return;
         }
         Task task = new Task(player.getUUID(), table.getId(), recipeId);
-        if (canCraft(level, tablePos, recipe)) {
+        if (activePlan(task, level, tablePos, recipe, false) != null) {
             startCraft(task, recipe);
         }
         TASKS.put(key, task);
@@ -175,7 +175,7 @@ public final class GunSmithTableAutoCraftHandler {
         }
         boolean changed = false;
         if (task.craftElapsedMillis == 0L && task.craftDurationMillis == 0L) {
-            if (canCraft(level, tablePos, recipe)) {
+            if (activePlan(task, level, tablePos, recipe, false) != null) {
                 startCraft(task, recipe);
                 changed = true;
             } else if (task.enough) {
@@ -241,19 +241,28 @@ public final class GunSmithTableAutoCraftHandler {
                 continue;
             }
 
+            long tick = level.getGameTime();
+            long elapsedBefore = task.craftElapsedMillis;
+            long durationBefore = task.craftDurationMillis;
+            long cooldownBefore = task.cooldownUntilMillis;
+            boolean enoughBefore = task.enough;
+            boolean pausedBefore = task.powerPaused;
             long now = System.currentTimeMillis();
             String positionKey = key.dimension().location() + "@" + key.tablePos().asLong();
             if (coolingDown(task)) {
                 task.powerPaused = false;
             } else if (task.cooldownUntilMillis != 0L) {
                 task.cooldownUntilMillis = 0L;
-                boolean enough = canCraft(level, key.tablePos(), recipe);
+                boolean enough = activePlan(task, level, key.tablePos(), recipe, false) != null;
                 task.enough = enough;
                 if (enough) {
                     startCraft(task, recipe);
                 }
             } else if (task.craftDurationMillis > 0L) {
-                if (!canCraft(level, key.tablePos(), recipe)) {
+                // 进度期间只复核已选槽位。交付前重新解析容器及能力，防止从已移除的库存扣料。
+                boolean finishing = task.craftElapsedMillis + CRAFT_TICK_MILLIS >= task.craftDurationMillis;
+                Plan plan = activePlan(task, level, key.tablePos(), recipe, finishing);
+                if (plan == null) {
                     task.craftElapsedMillis = 0L;
                     task.craftDurationMillis = 0L;
                     task.cooldownUntilMillis = 0L;
@@ -270,13 +279,13 @@ public final class GunSmithTableAutoCraftHandler {
                         task.craftElapsedMillis += CRAFT_TICK_MILLIS;
                         if (task.craftElapsedMillis >= task.craftDurationMillis) {
                             if (!craftedThisTick.contains(positionKey)) {
-                                boolean crafted = craftOnce(level, key.tablePos(), recipe);
+                                boolean crafted = craftOnce(level, key.tablePos(), recipe, plan);
                                 if (crafted) {
                                     craftedThisTick.add(positionKey);
                                 }
                                 task.craftElapsedMillis = 0L;
                                 task.craftDurationMillis = 0L;
-                                boolean enough = canCraft(level, key.tablePos(), recipe);
+                                boolean enough = activePlan(task, level, key.tablePos(), recipe, false) != null;
                                 task.enough = enough;
                                 if (crafted) {
                                     long cooldown = cooldownMillis(task.blockId);
@@ -290,8 +299,8 @@ public final class GunSmithTableAutoCraftHandler {
                         }
                     }
                 }
-            } else {
-                boolean enough = canCraft(level, key.tablePos(), recipe);
+            } else if (tick >= task.nextInventoryCheck) {
+                boolean enough = activePlan(task, level, key.tablePos(), recipe, false) != null;
                 task.enough = enough;
                 task.powerPaused = false;
                 if (enough) {
@@ -299,9 +308,15 @@ public final class GunSmithTableAutoCraftHandler {
                 }
             }
 
-            sendState(player, viewingMenu, true, task.recipeId, task.enough, progress(task),
-                    coolingDown(task), task.powerPaused);
-            data.markDirty();
+            if (!task.enough && tick >= task.nextInventoryCheck) task.nextInventoryCheck = tick + 5L;
+            boolean changed = elapsedBefore != task.craftElapsedMillis || durationBefore != task.craftDurationMillis
+                    || cooldownBefore != task.cooldownUntilMillis || enoughBefore != task.enough || pausedBefore != task.powerPaused;
+            if (changed) data.markDirty();
+            // 空闲时仍周期同步电量，菜单打开时 query 会主动获取完整状态。
+            if (viewingMenu != null && (changed || tick % 10L == 0)) {
+                sendState(player, viewingMenu, true, task.recipeId, task.enough, progress(task),
+                        coolingDown(task), task.powerPaused);
+            }
         }
     }
 
@@ -374,25 +389,35 @@ public final class GunSmithTableAutoCraftHandler {
         return recipe instanceof GunSmithTableRecipe tableRecipe ? tableRecipe : null;
     }
 
-    private static boolean canCraft(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe) {
-        return buildPlan(level, tablePos, recipe) != null;
-    }
-
-    private static boolean craftOnce(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe) {
-        Plan plan = buildPlan(level, tablePos, recipe);
-        if (plan == null) {
-            return false;
-        }
+    private static boolean craftOnce(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe, Plan plan) {
         ItemStack result = recipe.getResultItem(level.registryAccess()).copy();
         if (result.isEmpty()) {
             return false;
         }
 
+        // 模拟提取后库存仍可能变化，只有扣齐全部材料才能发放成品。
+        Map<SlotRef, ItemStack> taken = new LinkedHashMap<>();
+        boolean complete = false;
+        try {
+            for (Map.Entry<SlotRef, Integer> entry : plan.extraction.entrySet()) {
+                SlotRef slot = entry.getKey();
+                ItemStack actual = slot.container.handler().extractItem(slot.slot, entry.getValue(), false);
+                if (!actual.isEmpty()) taken.put(slot, actual);
+                if (actual.getCount() != entry.getValue() || !ItemStack.isSameItemSameTags(actual, slot.stack)) {
+                    return false;
+                }
+            }
+            complete = true;
+        } catch (RuntimeException ex) {
+            TaczFixesMod.LOGGER.warn("Failed to extract ingredients at {}", tablePos, ex);
+            return false;
+        } finally {
+            if (!complete) taken.forEach((slot, stack) -> refund(level, tablePos, slot, stack));
+        }
+
         ContainerRef outputContainer = null;
         List<ContainerRef> touched = new ArrayList<>();
-        for (Map.Entry<SlotRef, Integer> entry : plan.extraction.entrySet()) {
-            SlotRef slot = entry.getKey();
-            slot.container.handler().extractItem(slot.slot, entry.getValue(), false);
+        for (SlotRef slot : taken.keySet()) {
             if (outputContainer == null) {
                 outputContainer = slot.container;
             }
@@ -432,6 +457,37 @@ public final class GunSmithTableAutoCraftHandler {
         return true;
     }
 
+    private static void refund(ServerLevel level, BlockPos pos, SlotRef slot, ItemStack stack) {
+        IItemHandler handler = slot.container.handler();
+        ItemStack remaining = stack;
+        try {
+            remaining = handler.insertItem(slot.slot, remaining, false);
+            for (int index = 0; index < handler.getSlots() && !remaining.isEmpty(); index++) {
+                if (index != slot.slot) remaining = handler.insertItem(index, remaining, false);
+            }
+        } catch (RuntimeException ex) {
+            TaczFixesMod.LOGGER.warn("Failed to return ingredients at {}", pos, ex);
+        }
+        if (!remaining.isEmpty()) {
+            level.addFreshEntity(new ItemEntity(level, pos.getX() + 0.5D, pos.getY() + 1.0D,
+                    pos.getZ() + 0.5D, remaining));
+        }
+        markChanged(level, slot.container.entity());
+    }
+
+    private static final Map<Task, java.lang.ref.WeakReference<Plan>> PLANS = new java.util.WeakHashMap<>();
+
+    private static Plan activePlan(Task task, ServerLevel level, BlockPos pos, GunSmithTableRecipe recipe, boolean finishing) {
+        var ref = PLANS.get(task);
+        Plan plan = ref == null ? null : ref.get();
+        if (!finishing && plan != null && plan.recipe == recipe && level.getGameTime() < plan.refreshAt
+                && plan.stillAvailable()) return plan;
+        plan = buildPlan(level, pos, recipe);
+        if (finishing || plan == null) PLANS.remove(task);
+        else PLANS.put(task, new java.lang.ref.WeakReference<>(plan));
+        return plan;
+    }
+
     private static Plan buildPlan(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe) {
         List<ContainerRef> containers = adjacentContainers(level, tablePos);
         if (containers.isEmpty()) {
@@ -451,27 +507,67 @@ public final class GunSmithTableAutoCraftHandler {
             return null;
         }
 
-        Map<SlotRef, Integer> extraction = new LinkedHashMap<>();
+        List<Requirement> requirements = new ArrayList<>();
         for (GunSmithTableIngredient ingredient : recipe.getInputs()) {
-            int remaining = ingredient.getCount();
+            if (ingredient.getCount() <= 0) continue;
+            List<SlotRef> candidates = new ArrayList<>();
             for (SlotRef slot : slots) {
-                if (remaining <= 0) {
-                    break;
+                if (!ingredient.getIngredient().test(slot.stack)) continue;
+                if (!slot.checked) {
+                    ItemStack sample = slot.container.handler().extractItem(slot.slot, slot.available, true);
+                    slot.available = ItemStack.isSameItemSameTags(sample, slot.stack) ? Math.min(sample.getCount(), slot.available) : 0;
+                    slot.checked = true;
                 }
-                if (slot.available <= 0 || !ingredient.getIngredient().test(slot.stack)) {
-                    continue;
-                }
-                int take = Math.min(remaining, slot.available);
-                slot.available -= take;
-                extraction.merge(slot, take, Integer::sum);
-                remaining -= take;
+                if (slot.available > 0) candidates.add(slot);
             }
-            if (remaining > 0) {
-                return null;
+            if (candidates.isEmpty()) return null;
+            requirements.add(new Requirement(ingredient.getCount(), candidates));
+        }
+        requirements.sort(java.util.Comparator.comparingInt(req -> req.candidates.size()));
+        for (Requirement req : requirements) {
+            int remaining = req.count;
+            while (remaining > 0) {
+                int amount = allocate(req, remaining, new HashSet<>());
+                if (amount == 0) return null;
+                remaining -= amount;
             }
         }
-        return new Plan(containers, extraction);
+        Map<SlotRef, Integer> extraction = new LinkedHashMap<>();
+        for (SlotRef slot : slots) {
+            if (slot.reserved == 0) continue;
+            slot.stack = slot.stack.copy();
+            extraction.put(slot, slot.reserved);
+            slot.allocations = null;
+        }
+        return new Plan(containers, extraction, recipe, level.getGameTime() + 5L);
     }
+
+    // 先用空余数量，冲突时沿交替路径为已占用原料寻找替代槽位。只在成功后改动分配。
+    private static int allocate(Requirement req, int requested, Set<SlotRef> visited) {
+        for (SlotRef slot : req.candidates) {
+            int free = slot.available - slot.reserved;
+            if (free <= 0 || visited.contains(slot)) continue;
+            int amount = Math.min(requested, free);
+            if (slot.allocations == null) slot.allocations = new IdentityHashMap<>(2);
+            slot.allocations.merge(req, amount, Integer::sum);
+            slot.reserved += amount;
+            return amount;
+        }
+        for (SlotRef slot : req.candidates) {
+            if (!visited.add(slot)) continue;
+            for (var occupied : slot.allocations.entrySet()) {
+                if (occupied.getKey() == req || occupied.getValue() == 0) continue;
+                int moved = allocate(occupied.getKey(), Math.min(requested, occupied.getValue()), visited);
+                if (moved == 0) continue;
+                occupied.setValue(occupied.getValue() - moved);
+                slot.allocations.merge(req, moved, Integer::sum);
+                return moved;
+            }
+        }
+        return 0;
+    }
+
+    private record Requirement(int count, List<SlotRef> candidates) {}
 
     private static List<ContainerRef> adjacentContainers(ServerLevel level, BlockPos tablePos) {
         Set<BlockPos> tableParts = new HashSet<>();
@@ -537,14 +633,27 @@ public final class GunSmithTableAutoCraftHandler {
     private record ContainerRef(BlockEntity entity, IItemHandler handler) {
     }
 
-    private record Plan(List<ContainerRef> containers, Map<SlotRef, Integer> extraction) {
+    private record Plan(List<ContainerRef> containers, Map<SlotRef, Integer> extraction,
+                        GunSmithTableRecipe recipe, long refreshAt) {
+        boolean stillAvailable() {
+            for (var entry : extraction.entrySet()) {
+                SlotRef slot = entry.getKey();
+                if (slot.container.entity().isRemoved() || slot.slot >= slot.container.handler().getSlots()) return false;
+                ItemStack sample = slot.container.handler().extractItem(slot.slot, entry.getValue(), true);
+                if (sample.getCount() != entry.getValue() || !ItemStack.isSameItemSameTags(sample, slot.stack)) return false;
+            }
+            return true;
+        }
     }
 
     private static final class SlotRef {
         private final ContainerRef container;
         private final int slot;
-        private final ItemStack stack;
+        private ItemStack stack;
         private int available;
+        private boolean checked;
+        private int reserved;
+        private Map<Requirement, Integer> allocations;
 
         private SlotRef(ContainerRef container, int slot, ItemStack stack, int available) {
             this.container = container;

@@ -24,7 +24,8 @@ public abstract class MixinColoredLightLevelRenderer {
                                            boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
                                            LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
         Vec3 position = camera.getPosition();
-        LightManager.INSTANCE.renderLevelPre(0, (float) position.x, (float) position.y, (float) position.z);
+        LightManager.INSTANCE.renderLevelPre(0, (float) position.x, (float) position.y, (float) position.z,
+                poseStack.last().pose(), projectionMatrix);
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))

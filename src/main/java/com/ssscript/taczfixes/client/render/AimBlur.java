@@ -121,10 +121,8 @@ public final class AimBlur {
         }
 
         Matrix4f projection = RenderSystem.getProjectionMatrix();
-        float m22 = projection.m22();
-        float m23 = projection.m23();
-        float near = m23 / (m22 - 1.0f);
-        float far = m23 / (m22 + 1.0f);
+        float near = projection.perspectiveNear();
+        float far = projection.perspectiveFar();
         if (!Float.isFinite(near) || !Float.isFinite(far) || near <= 0.0f || far <= near) {
             near = 0.05f;
             far = 512.0f;

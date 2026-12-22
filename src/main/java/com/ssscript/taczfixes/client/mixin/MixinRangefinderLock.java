@@ -65,7 +65,10 @@ public class MixinRangefinderLock {
         var level = player.level();
         var wind = DimensionWind.sample(level);
         double horizontal = look.horizontalDistance();
-        if (wind.speed() == 0.0 || horizontal < 1.0E-5) {
+        String slot = ScopeSwitchState.getActiveSlot(stack);
+        var optic = ZeroingHelper.opticId(stack, slot);
+        double zeroDistance = ZeroingHelper.distance(stack, ClientZeroingData.settings(optic), optic);
+        if (horizontal < 1.0E-5 || (wind.speed() == 0.0 && zeroDistance <= 0.0)) {
             return original.call(distance, lookY, speed, gravity, friction);
         }
         double sensitivity = ClientWindData.sensitivity(stack, gun);
@@ -77,7 +80,8 @@ public class MixinRangefinderLock {
             effectiveFriction = 0.0F;
         }
         Vec3 acceleration = WindBallistics.acceleration(wind, sensitivity, effectiveGravity, effectiveFriction);
-        if (acceleration.lengthSqr() == 0.0) return original.call(distance, lookY, speed, gravity, friction);
+        boolean hasWind = acceleration.lengthSqr() > 0.0;
+        if (!hasWind && zeroDistance <= 0.0) return original.call(distance, lookY, speed, gravity, friction);
 
         double launchSpeed = speed * GunEnchantmentHelper.getRiptideSpeedFactor(player)
                 * GunEnchantmentHelper.getCoilSpeedFactor(stack);
@@ -85,15 +89,12 @@ public class MixinRangefinderLock {
         var flight = new WindBallistics.Flight(launchSpeed, effectiveGravity, effectiveFriction, properties.life(),
                 player.getEyeY(), DimensionWind.seaLevel(level), forward, acceleration);
         double sightElevation = Math.atan2(lookY, horizontal);
-        String slot = ScopeSwitchState.getActiveSlot(stack);
-        var optic = ZeroingHelper.opticId(stack, slot);
-        double zeroDistance = ZeroingHelper.distance(stack, ClientZeroingData.settings(optic), optic);
         double elevation = sightElevation;
         double yaw = 0.0;
         if (zeroDistance > 0.0) {
             double calmCorrection = ZeroingHelper.correction(zeroDistance, sightElevation, launchSpeed,
                     effectiveGravity, effectiveFriction, properties.life());
-            var zero = flight.zero(zeroDistance, sightElevation, calmCorrection);
+            var zero = hasWind ? flight.zero(zeroDistance, sightElevation, calmCorrection) : null;
             elevation += zero == null ? calmCorrection : zero.elevation();
             yaw = zero == null ? 0.0 : zero.yaw();
         }

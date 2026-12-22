@@ -230,6 +230,14 @@ public final class ThirdPersonAnimationTracker {
                 : rotationAngles(cameraRotation(sample, entity)).mul(0.65F);
     }
 
+    public static void clearWorld() {
+        lastShotEntity = null;
+        lastShotHand = null;
+        lastShotNanos = 0L;
+        POSES.clear();
+        HELD_ITEM_BASELINES.clear();
+    }
+
     public static void recordShot(LivingEntity entity, ItemStack stack) {
         if (entity != null && entity == Minecraft.getInstance().player && stack != null && !stack.isEmpty()) {
             lastShotEntity = entity;

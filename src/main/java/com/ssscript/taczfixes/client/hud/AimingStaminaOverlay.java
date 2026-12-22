@@ -21,14 +21,11 @@ public class AimingStaminaOverlay implements IGuiOverlay {
     private static final int BAR_GAP = 3;
     /** 耐力降到该值时填充色完全变红。 */
     private static final float FULL_RED_AT = 10f;
-    private static final long SMART_HIDE_DELAY_MS = 500L;
-    private static final float FADE_PER_SECOND = 2f;
     private static final float SMOOTH_RATE = 14f;
 
-    private static float alpha = 1f;
+    private static final StaminaFade FADE = new StaminaFade();
     private static float displayStamina = -1f;
     private static long lastFrameMs;
-    private static long fullSinceMs = -1L;
 
     @Override
     public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int width, int height) {
@@ -59,7 +56,7 @@ public class AimingStaminaOverlay implements IGuiOverlay {
         }
         float shown = displayStamina;
 
-        float visible = updateAlpha(mode, shown, max, now, delta);
+        float visible = FADE.update(mode, shown, max, now, delta);
         if (visible <= 0.01f) return;
         int alphaByte = (Math.min(255, Math.round(visible * 255f)) & 0xFF) << 24;
 
@@ -72,26 +69,6 @@ public class AimingStaminaOverlay implements IGuiOverlay {
         if (fillWidth > 0) {
             graphics.fill(x1, y1, x1 + fillWidth, y2, alphaByte | colorFor(shown));
         }
-    }
-
-    private static float updateAlpha(AimingStaminaBarMode mode, float stamina, float max, long now, float delta) {
-        if (mode == AimingStaminaBarMode.ALWAYS) {
-            alpha = 1f;
-            return alpha;
-        }
-        boolean full = stamina >= max - 0.001f;
-        if (full) {
-            if (fullSinceMs < 0L) fullSinceMs = now;
-        } else {
-            fullSinceMs = -1L;
-        }
-        float target = full && now - fullSinceMs >= SMART_HIDE_DELAY_MS ? 0f : 1f;
-        if (alpha < target) {
-            alpha = Math.min(target, alpha + FADE_PER_SECOND * delta);
-        } else if (alpha > target) {
-            alpha = Math.max(target, alpha - FADE_PER_SECOND * delta);
-        }
-        return alpha;
     }
 
     /** 手持 tacz 枪械或 lrtactical 近战武器时显示耐力条。 */

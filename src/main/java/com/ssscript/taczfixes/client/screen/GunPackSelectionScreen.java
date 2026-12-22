@@ -177,7 +177,8 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         boolean wasEnabled = this.isPackEnabled(update.installed());
         try {
             this.applyUpdate(update, result.file());
-        } catch (Throwable ignored) {
+        } catch (Exception failure) {
+            com.ssscript.taczfixes.TaczFixesMod.LOGGER.error("Could not replace gun pack {}", result.file(), failure);
             this.failedAt = System.currentTimeMillis();
             this.refreshPackActionButton();
             return;
@@ -198,7 +199,7 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         }
     }
 
-    private void applyUpdate(GunPackUpdateChecker.Update update, Path installedFile) {
+    private void applyUpdate(GunPackUpdateChecker.Update update, Path installedFile) throws java.io.IOException {
         CurseForgeInstalledPacks.Installed installed = update.installed();
         Path oldFile = installed.fileName() == null || installed.fileName().isBlank()
                 ? null : this.taczDir.resolve(installed.fileName());
@@ -211,7 +212,9 @@ public class GunPackSelectionScreen extends PackSelectionScreen implements GunPa
         if (namespace != null && !namespace.isBlank()) {
             String oldNamespace = installed.namespace() == null || installed.namespace().isBlank()
                     ? namespace : installed.namespace();
-            GunPackSettings.migrate(GunPackIds.of(oldNamespace, oldFile), GunPackIds.of(namespace, finalFile));
+            if (oldFile != null) {
+                GunPackSettings.migrate(GunPackIds.of(oldNamespace, oldFile), GunPackIds.of(namespace, finalFile));
+            }
         }
         CurseForgeInstalledPacks.updateFile(installed.modId(), update.latest(), finalFile, namespace);
         GunPackUpdateChecker.forget(installed.modId());

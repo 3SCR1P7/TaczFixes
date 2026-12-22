@@ -331,8 +331,7 @@ public final class BlockPenetrationLogic {
     }
 
     private static boolean hasAdjacentCollision(ServerLevel level, Vec3 exitPoint, Vec3 direction) {
-        double segmentLength = PASS_EPSILON * 2.0D;
-        Vec3 start = exitPoint.subtract(direction.scale(PASS_EPSILON));
+        // 只检查出口前方，避免把半砖、门等刚刚穿出的碰撞箱算作下一段。
         BlockPos nextPos = BlockPos.containing(exitPoint.add(direction.scale(RAY_EPSILON * 4.0D)));
         BlockState nextState = level.getBlockState(nextPos);
         VoxelShape nextShape = nextState.getCollisionShape(level, nextPos);
@@ -340,9 +339,9 @@ public final class BlockPenetrationLogic {
             return false;
         }
         for (AABB localBox : nextShape.toAabbs()) {
-            RayInterval interval = intersect(start, direction, localBox.move(nextPos));
+            RayInterval interval = intersect(exitPoint, direction, localBox.move(nextPos));
             if (interval != null && interval.exit > RAY_EPSILON
-                    && interval.entry <= segmentLength + RAY_EPSILON) {
+                    && interval.entry <= RAY_EPSILON) {
                 return true;
             }
         }

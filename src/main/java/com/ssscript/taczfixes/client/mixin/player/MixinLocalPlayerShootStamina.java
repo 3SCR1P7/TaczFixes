@@ -2,7 +2,6 @@ package com.ssscript.taczfixes.client.mixin.player;
 
 import com.ssscript.taczfixes.client.util.AimingStaminaClientState;
 import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
-import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.tacz.guns.api.entity.ShootResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -20,9 +19,7 @@ public class MixinLocalPlayerShootStamina {
     private void taczfixes$blockLowAimingStamina(CallbackInfoReturnable<ShootResult> cir) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
-        GunTaczFixesData.AimingStaminaConfig cfg =
-                AttachmentTaczFixesManager.resolveAimingStamina(player.getMainHandItem());
-        float cost = cfg.shoot_cost.floatValue();
+        float cost = AttachmentTaczFixesManager.resolveShootCost(player.getMainHandItem());
         if (cost > 0f && AimingStaminaClientState.isInsufficient(cost)) {
             cir.setReturnValue(ShootResult.COOL_DOWN);
         }
