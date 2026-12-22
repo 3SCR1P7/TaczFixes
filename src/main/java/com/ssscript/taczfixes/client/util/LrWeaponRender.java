@@ -8,7 +8,6 @@ import com.tacz.guns.api.client.animation.AnimationController;
 import com.tacz.guns.api.client.animation.ObjectAnimationRunner;
 import com.tacz.guns.client.animation.statemachine.ItemAnimationStateContext;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
-import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer;
 import me.xjqsh.lrtactical.api.LrTacticalAPI;
 import me.xjqsh.lrtactical.api.item.IThrowable;
@@ -26,19 +25,64 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** LRTactical display models are shared by every stack of the same weapon. */
 public final class LrWeaponRender {
     private static BedrockAnimatedModel model;
     private static ItemStack held;
-    private static BonePose[] bones;
+    private static AnimatedModelPose bones;
     private static Matrix4f transform;
     private static Matrix4f heldTransform;
     private static float runWeight;
 
+    private static final Map<LivingEntity, RemoteWeapon> REMOTE = new WeakHashMap<>();
+
+    private static final class RemoteWeapon {
+        final BedrockAnimatedModel model;
+        final AnimatedModelPose bones;
+        Matrix4f transform;
+        Matrix4f heldTransform;
+        float run;
+
+        RemoteWeapon(BedrockAnimatedModel model) {
+            this.model = model;
+            bones = new AnimatedModelPose(model);
+        }
+    }
+
     private LrWeaponRender() {}
+
+    public static void clearWorld() {
+        REMOTE.clear();
+        beginFrame();
+    }
+
+    public static void removeRemote(LivingEntity player) {
+        REMOTE.remove(player);
+    }
+
+    public static void beginRemote(LivingEntity player) {
+        RemoteWeapon remote = REMOTE.get(player);
+        if (remote != null) remote.heldTransform = null;
+    }
+
+    public static Matrix4f sampleRemote(LivingEntity player, ItemStack stack, BedrockAnimatedModel current, float run) {
+        var renderer = renderer(stack);
+        if (renderer == null || renderer.getModel(stack) != current) return null;
+        RemoteWeapon remote = REMOTE.get(player);
+        if (remote == null || remote.model != current) {
+            remote = new RemoteWeapon(current);
+            REMOTE.put(player, remote);
+        }
+        remote.run = run;
+        remote.bones.captureAnimatedBones();
+        remote.transform = displayTransform(renderer, stack, player.getMainArm());
+        return remote.transform;
+    }
 
     public static AnimateGeoItemRenderer<?, ?> renderer(ItemStack stack) {
         return IClientItemExtensions.of(stack.getItem()).getCustomRenderer() instanceof AnimateGeoItemRenderer<?, ?> r ? r : null;
@@ -62,51 +106,57 @@ public final class LrWeaponRender {
         if (current == null || machine == null || (!puttingAway && !machine.isInitialized())) return null;
         if (current != model) {
             model = current;
-            bones = model.getIndexBones().keySet().stream().map(model::getNode)
-                    .filter(java.util.Objects::nonNull).map(BonePose::new).toArray(BonePose[]::new);
+            bones = new AnimatedModelPose(model);
         }
         model.cleanAnimationTransform();
         model.cleanCameraAnimationTransform();
         machine.processContextIfExist(ctx -> renderer.updateContext(ctx, stack, player, partialTick));
         machine.update();
         runWeight = movementWeight(machine.getAnimationController());
-        for (BonePose bone : bones) bone.capture();
+        bones.capture();
         transform = displayTransform(renderer, stack, player.getMainArm());
         held = stack;
         return model;
     }
 
-    public static float runWeight() {
-        return runWeight;
+    public static float runWeight(LivingEntity player) {
+        RemoteWeapon remote = REMOTE.get(player);
+        return remote == null ? runWeight : remote.run;
     }
 
-    // Follow the movement track through run_start, airborne holds and run_end.
-    // The player's sprint flag changes before the corresponding motion finishes.
-    private static float movementWeight(AnimationController controller) {
+    // Authored transitions take precedence over the sprint flag, which changes before the blend ends.
+    public static float movementWeight(AnimationController controller) {
         synchronized (controller) {
-            for (var runner : ((MixinAnimationControllerAccessor) controller).dualWield$getCurrentRunners()) {
+            var access = (MixinAnimationControllerAccessor) controller;
+            for (var runner : access.dualWield$getCurrentRunners()) {
                 if (runner == null) continue;
                 float weight = runWeight(runner);
                 if (runner.isTransitioning()) {
+                    float next = runWeight(runner.getTransitionTo());
+                    if (weight < 0f && next < 0f) continue;
                     float blend = (float) runner.getTransitionProgressNs() / Math.max(1L, runner.getTransitionTimeNs());
-                    weight = Mth.lerp(Mth.clamp(blend, 0f, 1f), weight, runWeight(runner.getTransitionTo()));
+                    return Mth.lerp(Mth.clamp(blend, 0f, 1f), Math.max(0f, weight), Math.max(0f, next));
                 }
-                if (weight > 0f) return weight;
+                if (weight >= 0f) return weight;
             }
+            var clips = access.dualWield$getPrototypes();
+            if (clips.containsKey("run") || clips.containsKey("sprint")) return 0f;
         }
-        return 0f;
+        LocalPlayer player = Minecraft.getInstance().player;
+        return player != null && player.isSprinting() ? Mth.clamp(player.walkAnimation.speed() * 2f, 0f, 1f) : 0f;
     }
 
+    // Negative means this track carries no identifiable sprint motion.
     private static float runWeight(ObjectAnimationRunner runner) {
-        if (runner == null || runner.isStopped()) return 0f;
+        if (runner == null || runner.isStopped()) return -1f;
         var animation = runner.getAnimation();
         return switch (animation.name) {
-            case "run", "run_hold" -> 1f;
-            case "run_start", "run_end" -> {
+            case "run", "run_hold", "sprint", "sprint_hold", "sprint_loop", "run_loop" -> 1f;
+            case "run_start", "run_end", "sprint_start", "sprint_end" -> {
                 float progress = Mth.clamp(runner.getProgressNs() / Math.max(1f, animation.getMaxEndTimeS() * 1.0e9f), 0f, 1f);
-                yield "run_start".equals(animation.name) ? progress : 1f - progress;
+                yield animation.name.endsWith("_start") ? progress : 1f - progress;
             }
-            default -> 0f;
+            default -> -1f;
         };
     }
 
@@ -142,36 +192,47 @@ public final class LrWeaponRender {
 
     /** Convert the actual LR idle camera to player-model space once. The hand paths
      * already include the item's display transform, so remove it before solving reach. */
-    public static Matrix4f armAnchor(ModelPart head, HumanoidArm arm) {
+    public static Matrix4f armAnchor(LivingEntity player, ModelPart head, HumanoidArm arm) {
+        RemoteWeapon remote = REMOTE.get(player);
+        BedrockAnimatedModel weapon = remote == null ? model : remote.model;
+        Matrix4f display = remote == null ? transform : remote.transform;
         Matrix4f view = new Matrix4f().translation(head.x / 16f, head.y / 16f, head.z / 16f)
                 .rotateZYX(head.zRot, head.yRot, head.xRot).translate(0f, -2f / 16f, 0f);
         if (arm == HumanoidArm.LEFT) view.scale(-1f, 1f, 1f);
-        view.mul(AnimateGeoItemRenderer.getPositioningNodeInverse(model.getIdleSightPath()))
+        view.mul(AnimateGeoItemRenderer.getPositioningNodeInverse(weapon.getIdleSightPath()))
                 .translate(0f, -1.5f, 0f);
-        return view.mul(new Matrix4f(transform).invert());
+        return view.mul(new Matrix4f(display).invert());
     }
 
-    public static void bindWeapon(Matrix4f anchor) {
-        heldTransform = new Matrix4f(anchor).mul(transform);
+    public static void bindWeapon(LivingEntity player, Matrix4f anchor) {
+        RemoteWeapon remote = REMOTE.get(player);
+        if (remote == null) heldTransform = new Matrix4f(anchor).mul(transform);
+        else remote.heldTransform = new Matrix4f(anchor).mul(remote.transform);
     }
 
     // Draw from the same solved frame as the wrists. Going through translateToHand
     // here would add the vanilla arm and Player Animator item transforms a second time.
     public static boolean renderTracked(LivingEntity entity, ItemStack stack, HumanoidArm arm,
                                         ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (heldTransform == null || entity != Minecraft.getInstance().player || arm != entity.getMainArm()
-                || !appliesTo(stack, context)) return false;
+        if (arm != entity.getMainArm()) return false;
+        boolean local = entity == Minecraft.getInstance().player;
+        RemoteWeapon remote = REMOTE.get(entity);
+        if (local ? !appliesTo(stack, context) : remote == null || stack != entity.getMainHandItem()
+                || !com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.hasTrackedPose(entity, stack)) return false;
+        Matrix4f anchor = local ? heldTransform : remote.heldTransform;
+        BedrockAnimatedModel weapon = local ? model : remote.model;
+        if (anchor == null) return false;
         var itemRenderer = renderer(stack);
-        if (itemRenderer == null || itemRenderer.getModel(stack) != model) return false;
+        if (itemRenderer == null || itemRenderer.getModel(stack) != weapon) return false;
         pose.pushPose();
         GunRecolorManager.pushRenderStack(stack);
         try {
-            pose.last().pose().mul(heldTransform);
-            pose.last().normal().mul(new Matrix3f(heldTransform).invert().transpose());
-            applyPose();
-            model.render(pose, context, itemRenderer.getRenderType(stack), light, OverlayTexture.NO_OVERLAY, buffers);
+            pose.last().pose().mul(anchor);
+            pose.last().normal().mul(new Matrix3f(anchor).invert().transpose());
+            (local ? bones : remote.bones).apply();
+            weapon.render(pose, context, itemRenderer.getRenderType(stack), light, OverlayTexture.NO_OVERLAY, buffers);
         } finally {
-            clearPose();
+            weapon.cleanAnimationTransform();
             GunRecolorManager.popRenderStack();
             pose.popPose();
         }
@@ -186,37 +247,10 @@ public final class LrWeaponRender {
     }
 
     public static void applyPose() {
-        for (BonePose bone : bones) bone.apply();
+        bones.apply();
     }
 
     public static void clearPose() {
         model.cleanAnimationTransform();
-    }
-
-    private static final class BonePose {
-        private final BedrockPart part;
-        private final Vector3f offset = new Vector3f();
-        private final Quaternionf rotation = new Quaternionf();
-        private final Vector3f scale = new Vector3f();
-
-        BonePose(BedrockPart part) {
-            this.part = part;
-        }
-
-        void capture() {
-            offset.set(part.offsetX, part.offsetY, part.offsetZ);
-            rotation.set(part.additionalQuaternion);
-            scale.set(part.xScale, part.yScale, part.zScale);
-        }
-
-        void apply() {
-            part.offsetX = offset.x;
-            part.offsetY = offset.y;
-            part.offsetZ = offset.z;
-            part.additionalQuaternion.set(rotation);
-            part.xScale = scale.x;
-            part.yScale = scale.y;
-            part.zScale = scale.z;
-        }
     }
 }

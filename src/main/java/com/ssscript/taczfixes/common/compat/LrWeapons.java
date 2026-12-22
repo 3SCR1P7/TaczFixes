@@ -19,12 +19,20 @@ public final class LrWeapons {
         return LOADED && stack != null && !stack.isEmpty() && Api.isWeapon(stack);
     }
 
+    public static net.minecraft.resources.ResourceLocation weaponId(ItemStack stack) {
+        return supports(stack) ? Api.id(stack) : null;
+    }
+
     public static boolean matches(ItemStack original, ItemStack current) {
         return supports(original) && original.is(current.getItem()) && Api.matches(original, current);
     }
 
     // Resolve optional API types only when LRTactical is installed.
     private static final class Api {
+        static net.minecraft.resources.ResourceLocation id(ItemStack stack) {
+            return ((ICustomItem) stack.getItem()).getId(stack);
+        }
+
         static boolean isWeapon(ItemStack stack) {
             return stack.getItem() instanceof IMeleeWeapon || stack.getItem() instanceof IThrowable;
         }

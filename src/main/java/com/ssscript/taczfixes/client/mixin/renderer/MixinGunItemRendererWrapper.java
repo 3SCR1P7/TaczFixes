@@ -30,6 +30,7 @@ import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.ssscript.taczfixes.common.network.ServerMessageOffhandActionResult;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -109,7 +110,8 @@ public abstract class MixinGunItemRendererWrapper {
     @Redirect(method = {"renderByItem"}, at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/TimelessAPI;getGunDisplay(Lnet/minecraft/world/item/ItemStack;)Ljava/util/Optional;", remap = false), require = ServerMessageOffhandActionResult.ACTION_SHOOT, remap = true)
     private Optional<GunDisplayInstance> dualWield$useIndependentThirdPersonOffhandDisplay(ItemStack stack) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND && player != null) {
+        if (DualRenderContext.getPhase() == DualRenderContext.HandPhase.OFFHAND && player != null
+                && taczfixes$thirdPersonHolder(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) == player) {
             ItemStack offhandStack = player.getOffhandItem();
             UUID offhandId = DualWieldStackId.get(offhandStack);
             if (stack == offhandStack || (offhandId != null && offhandId.equals(DualWieldStackId.get(stack)))) {
@@ -120,6 +122,24 @@ public abstract class MixinGunItemRendererWrapper {
             }
         }
         return TimelessAPI.getGunDisplay(stack);
+    }
+
+    // Include muzzle capture in the same pose scope as the model and attachments.
+    @WrapOperation(method = "renderByItem", at = @At(value = "INVOKE",
+            target = "Ljava/util/Optional;ifPresentOrElse(Ljava/util/function/Consumer;Ljava/lang/Runnable;)V",
+            remap = false), remap = true)
+    private void taczfixes$renderLocalPose(Optional<GunDisplayInstance> display, Consumer<GunDisplayInstance> render,
+                                            Runnable missing, Operation<Void> original, ItemStack stack,
+                                            ItemDisplayContext context) {
+        LivingEntity holder = taczfixes$thirdPersonHolder(context);
+        BedrockGunModel model = holder != null && display.isPresent()
+                ? display.get().getGunModel() : null;
+        boolean applied = ThirdPersonAnimationTracker.applyGunPose(holder, stack, model);
+        try {
+            original.call(display, render, missing);
+        } finally {
+            if (applied) model.cleanAnimationTransform();
+        }
     }
 
     @WrapOperation(method = "lambda$renderByItem$6", at = @At(value = "INVOKE",

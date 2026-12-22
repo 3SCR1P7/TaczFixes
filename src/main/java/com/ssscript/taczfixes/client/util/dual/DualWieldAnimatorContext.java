@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.util.dual;
 
 import com.tacz.guns.client.model.BedrockGunModel;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -9,7 +10,8 @@ public final class DualWieldAnimatorContext {
     private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final ThreadLocal<Boolean> DUAL_WIELDING = new ThreadLocal<>();
 
-    private static final ThreadLocal<BedrockGunModel> RELOAD_MODEL = new ThreadLocal<>();
+    public record Action(LivingEntity player, BedrockGunModel model) {}
+    private static final ThreadLocal<Action> ACTION = new ThreadLocal<>();
 
     private DualWieldAnimatorContext() {
     }
@@ -36,19 +38,19 @@ public final class DualWieldAnimatorContext {
         }
     }
 
-    public static void withReloadModel(BedrockGunModel model, Runnable install) {
-        BedrockGunModel previous = RELOAD_MODEL.get();
-        RELOAD_MODEL.set(model);
+    public static void withAction(LivingEntity player, BedrockGunModel model, Runnable install) {
+        Action previous = ACTION.get();
+        ACTION.set(new Action(player, model));
         try {
             install.run();
         } finally {
-            if (previous == null) RELOAD_MODEL.remove();
-            else RELOAD_MODEL.set(previous);
+            if (previous == null) ACTION.remove();
+            else ACTION.set(previous);
         }
     }
 
-    public static BedrockGunModel reloadModel() {
-        return RELOAD_MODEL.get();
+    public static Action action() {
+        return ACTION.get();
     }
 
     public static boolean isDualWielding() {

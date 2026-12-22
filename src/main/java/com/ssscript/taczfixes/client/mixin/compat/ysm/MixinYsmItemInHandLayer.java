@@ -93,7 +93,8 @@ public abstract class MixinYsmItemInHandLayer {
         renderer.renderItem(entity, stack, displayContext, leftHand, poseStack, buffer, packedLight);
         if (!leftHand && stack == entity.getMainHandItem() && ThirdPersonAnimationTracker.tracksRenderedGun(entity, stack)
                 && (IGunOperator.fromLivingEntity(entity).getSynReloadState().getStateType().isReloading()
-                    || DualReloadAnimationManager.isHandActive(InteractionHand.MAIN_HAND))) {
+                    || entity == net.minecraft.client.Minecraft.getInstance().player
+                    && DualReloadAnimationManager.isHandActive(InteractionHand.MAIN_HAND))) {
             YsmHeldLayerRenderState.markTrackedMainHandRendered(entity);
         }
     }

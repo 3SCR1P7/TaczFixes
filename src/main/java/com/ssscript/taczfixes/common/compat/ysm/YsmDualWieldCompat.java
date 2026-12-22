@@ -160,14 +160,14 @@ public final class YsmDualWieldCompat {
     }
 
     public static void applyThirdPersonTracking(Object animatable) {
-        if (animatable == null || !Config.THIRD_PERSON_ANIMATION_TRACKING.get()
-                || Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+        if (animatable == null || !Config.THIRD_PERSON_ANIMATION_TRACKING.get()) {
             return;
         }
         try {
             AnimatableAccess access = ANIMATABLE_ACCESS.get(animatable.getClass());
             Object rawEntity = access.entityGetter().invoke(animatable);
-            if (!(rawEntity instanceof LivingEntity entity) || entity != Minecraft.getInstance().player) {
+            if (!(rawEntity instanceof net.minecraft.client.player.AbstractClientPlayer entity)
+                    || !com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.hasPose(entity)) {
                 return;
             }
             Object model = access.modelGetter().invoke(animatable);
@@ -281,14 +281,14 @@ public final class YsmDualWieldCompat {
             return Long.MIN_VALUE;
         }
         Object rawEntity = ANIMATABLE_ACCESS.get(animatable.getClass()).entityGetter().invoke(animatable);
-        if (!(rawEntity instanceof LocalPlayer player)) {
+        if (!(rawEntity instanceof net.minecraft.client.player.AbstractClientPlayer player)) {
             return Long.MIN_VALUE;
         }
-        if (com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.hasYsmReloadPose(player, renderedStack)) {
+        if (com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.hasTrackedPose(player, renderedStack)) {
             // Tracking supplies the authored reload. Keep the YSM holding pose as the IK baseline.
             return 0L;
         }
-        if (!isThirdPersonDualWielding(player)) {
+        if (!(player instanceof LocalPlayer) || !isThirdPersonDualWielding(player)) {
             return Long.MIN_VALUE;
         }
         ItemStack offhand = player.getOffhandItem();

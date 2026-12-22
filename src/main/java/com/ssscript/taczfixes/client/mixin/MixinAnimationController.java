@@ -32,6 +32,13 @@ public abstract class MixinAnimationController {
     @Unique
     private ObjectAnimation.PlayType dualWield$currentRunPlayType;
 
+    @Inject(method = "update", at = @At("RETURN"))
+    private void taczfixes$publishWeaponPose(CallbackInfo callback) {
+        if (listenerSupplier instanceof com.tacz.guns.client.model.BedrockAnimatedModel model) {
+            com.ssscript.taczfixes.client.util.dual.WeaponPoseSync.publish((AnimationController) (Object) this, model);
+        }
+    }
+
     @Inject(method = {"run"}, at = {@At("HEAD")}, cancellable = true)
     private void dualWield$captureRunTrack(int track, String animationName, ObjectAnimation.PlayType playType, float transitionTimeSeconds, CallbackInfo callback) {
         this.dualWield$currentRunTrack = track;
