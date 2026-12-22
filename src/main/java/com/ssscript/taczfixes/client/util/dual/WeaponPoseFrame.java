@@ -18,9 +18,9 @@ import java.util.WeakHashMap;
 
 /** Self-contained snapshots. Bone indices are stable across resource loading order. */
 record WeaponPoseFrame(Bone[] bones, Quaternionf camera, ShellReloadPose reload, float run, float grip,
-                       boolean magazineVisible, boolean offhandCamera) {
+                       boolean magazineVisible, boolean offhandCamera, WeaponGaze.Action action) {
     private static final int MOVE = 1, TURN = 2, SCALE = 4;
-    private static final int EXTRA_MAGAZINE = 0x80, OFFHAND_CAMERA = 0x40;
+    private static final int EXTRA_MAGAZINE = 0x80, OFFHAND_CAMERA = 0x40, INSPECT = 0x20, RELOAD = 0x10;
     private static final int LIMIT = 128;
     private static final Map<BedrockAnimatedModel, Layout> LAYOUTS = new WeakHashMap<>();
     private static final ShellReloadPose.LoadingHand[] HANDS = ShellReloadPose.LoadingHand.values();
@@ -46,13 +46,16 @@ record WeaponPoseFrame(Bone[] bones, Quaternionf camera, ShellReloadPose reload,
         });
     }
 
-    static byte[] encode(ByteBuffer buf, BedrockAnimatedModel model, ShellReloadPose reload, float run, float grip) {
+    static byte[] encode(ByteBuffer buf, BedrockAnimatedModel model, ShellReloadPose reload, float run, float grip,
+                         WeaponGaze.Action action) {
         Layout layout = layout(model);
         buf.clear();
         boolean visible = model instanceof BedrockGunModel gun && gun.getAdditionalMagazineNode() != null
                 && gun.getAdditionalMagazineNode().visible;
         int state = reload.loadingHand().ordinal();
         if (visible) state |= EXTRA_MAGAZINE;
+        if (action == WeaponGaze.Action.INSPECT) state |= INSPECT;
+        if (action == WeaponGaze.Action.RELOAD) state |= RELOAD;
         if (ThirdPersonAnimationTracker.preferOffhandCamera()) state |= OFFHAND_CAMERA;
         buf.putInt(layout.id).put((byte) state);
         buf.put(unit(reload.weight())).put(unit(run)).put(unit(grip));
@@ -87,7 +90,10 @@ record WeaponPoseFrame(Bone[] bones, Quaternionf camera, ShellReloadPose reload,
         try {
             if (buf.getInt() != layout.id) return null;
             int state = Byte.toUnsignedInt(buf.get());
-            int hand = state & ~(EXTRA_MAGAZINE | OFFHAND_CAMERA);
+            int hand = state & ~(EXTRA_MAGAZINE | OFFHAND_CAMERA | INSPECT | RELOAD);
+            if ((state & (INSPECT | RELOAD)) == (INSPECT | RELOAD)) return null;
+            WeaponGaze.Action action = (state & INSPECT) != 0 ? WeaponGaze.Action.INSPECT
+                    : (state & RELOAD) != 0 ? WeaponGaze.Action.RELOAD : WeaponGaze.Action.NONE;
             if (hand >= HANDS.length) return null;
             ShellReloadPose reload = new ShellReloadPose(HANDS[hand], readUnit(buf));
             float run = readUnit(buf), grip = readUnit(buf);
@@ -107,7 +113,7 @@ record WeaponPoseFrame(Bone[] bones, Quaternionf camera, ShellReloadPose reload,
                 bones[i] = new Bone(index, offset, q, scale);
             }
             return buf.hasRemaining() ? null : new WeaponPoseFrame(bones, camera, reload, run, grip,
-                    (state & EXTRA_MAGAZINE) != 0, (state & OFFHAND_CAMERA) != 0);
+                    (state & EXTRA_MAGAZINE) != 0, (state & OFFHAND_CAMERA) != 0, action);
         } catch (BufferUnderflowException ignored) {
             return null;
         }

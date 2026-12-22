@@ -173,12 +173,9 @@ public final class YsmDualWieldCompat {
             Object model = access.modelGetter().invoke(animatable);
             Map<String, Object> bones = getBonesByName(model);
             YsmGripPoseAdapter.beginTracking(model);
-            YsmGripPoseAdapter.apply(model, entity);
-            Vector3f head = com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker
-                    .ysmHeadRotation(entity);
-            if (head != null) {
-                addTrackedRotation(bones.get("Head"), head.x(), head.y(), head.z());
-            }
+            Object head = bones.get("Head");
+            YsmGripPoseAdapter.apply(model, entity, head);
+            applyTrackedHead(head, entity);
         } catch (LinkageError | ReflectiveOperationException | RuntimeException exception) {
             if (REFLECTION_WARNING_LOGGED.compareAndSet(false, true)) {
                 TaczFixesMod.LOGGER.warn("Failed to apply optional YSM third-person animation tracking", exception);
@@ -186,19 +183,7 @@ public final class YsmDualWieldCompat {
         }
     }
 
-    private static void applyTrackedArm(Map<String, Object> bones, String side, Vector3f rotation)
-            throws ReflectiveOperationException {
-        if (rotation == null) {
-            return;
-        }
-        addTrackedRotation(bones.get(side + "Arm"), rotation.x(), rotation.y(), rotation.z());
-        addTrackedRotation(bones.get(side + "ForeArm"), rotation.x() * 0.55f,
-                rotation.y() * 0.55f, rotation.z() * 0.55f);
-        addTrackedRotation(bones.get(side + "Hand"), rotation.x() * 0.25f,
-                rotation.y() * 0.25f, rotation.z() * 0.25f);
-    }
-
-    private static void addTrackedRotation(Object bone, float x, float y, float z)
+    private static void applyTrackedHead(Object bone, net.minecraft.world.entity.LivingEntity entity)
             throws ReflectiveOperationException {
         if (bone == null) {
             return;
@@ -215,6 +200,10 @@ public final class YsmDualWieldCompat {
                 currentY -= previous.deltaY();
                 currentZ -= previous.deltaZ();
             }
+            Vector3f rotation = com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker
+                    .ysmHeadRotation(entity, currentX, currentY);
+            if (rotation == null) return;
+            float x = rotation.x, y = rotation.y, z = rotation.z;
             float targetX = currentX + x;
             float targetY = currentY + y;
             float targetZ = currentZ + z;

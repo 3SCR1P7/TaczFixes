@@ -58,20 +58,23 @@ public final class WeaponPoseSync {
         Sender sender = SENDERS.computeIfAbsent(hand, ignored -> new Sender());
         if (sender.tick == player.tickCount) return;
         ItemStack stack = player.getItemInHand(hand);
+        WeaponGaze.Action action;
         if (model instanceof BedrockGunModel) {
             GunDisplayInstance display = offhand ? OffhandDisplayManager.getActiveFor(stack)
                     : TimelessAPI.getGunDisplay(stack).orElse(null);
             if (display == null || model != display.getGunModel() || display.getAnimationStateMachine() == null
                     || display.getAnimationStateMachine().getAnimationController() != controller) return;
+            action = WeaponGaze.action(display.getAnimationStateMachine(), ShellReloadPose.reloading(hand));
         } else {
             if (!LrWeapons.supports(stack)) return;
             var renderer = LrWeaponRender.renderer(stack);
             if (renderer == null || renderer.getModel(stack) != model) return;
+            action = WeaponGaze.action(renderer.getStateMachine(stack), false);
         }
         ResourceLocation weapon = ClientMessageWeaponPose.weaponId(stack);
         if (weapon == null) return;
         sender.tick = player.tickCount;
-        sender.send(controller, model, hand, stack, weapon);
+        sender.send(controller, model, hand, stack, weapon, action);
     }
 
     private static final class Sender {
@@ -85,7 +88,7 @@ public final class WeaponPoseSync {
         int sent;
 
         void send(AnimationController current, BedrockAnimatedModel model, InteractionHand hand,
-                  ItemStack stack, ResourceLocation weapon) {
+                  ItemStack stack, ResourceLocation weapon, WeaponGaze.Action action) {
             if (controller != current) {
                 controller = current;
                 rig = TrackingRig.of(model);
@@ -103,12 +106,12 @@ public final class WeaponPoseSync {
                     InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                     var mount = player.getItemInHand(other).isEmpty() ? GripHandLocator.resolveGunLocalGripFrame(gun, stack) : null;
                     float grip = mount == null ? 0f : mount.trackingWeight(gun, stack, HumanoidArm.LEFT);
-                    data = WeaponPoseFrame.encode(buffer, model, reload, 0f, grip);
+                    data = WeaponPoseFrame.encode(buffer, model, reload, 0f, grip, action);
                 } finally {
                     if (root != null) root.additionalQuaternion.set(saved);
                 }
             } else {
-                data = WeaponPoseFrame.encode(buffer, model, ShellReloadPose.NONE, LrWeaponRender.movementWeight(current), 0f);
+                data = WeaponPoseFrame.encode(buffer, model, ShellReloadPose.NONE, LrWeaponRender.movementWeight(current), 0f, action);
             }
             if (weapon.equals(previousWeapon) && tick >= sent && tick - sent < 5
                     && Arrays.equals(previous, data)) return;
@@ -227,7 +230,8 @@ public final class WeaponPoseSync {
             try {
                 current.apply(model, previous, t);
                 ThirdPersonAnimationTracker.captureRemote(player, hand, stack, model, display, reload,
-                        Mth.lerp(t, previous.run(), current.run()), Mth.lerp(t, previous.grip(), current.grip()));
+                        Mth.lerp(t, previous.run(), current.run()), Mth.lerp(t, previous.grip(), current.grip()),
+                        t < 0.5f ? previous.action() : current.action());
             } finally {
                 current.clear(model, previous);
                 backup.apply();

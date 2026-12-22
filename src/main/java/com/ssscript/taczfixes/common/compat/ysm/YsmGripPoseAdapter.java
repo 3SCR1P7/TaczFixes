@@ -134,10 +134,11 @@ public final class YsmGripPoseAdapter {
         }
     }
 
-    public static void apply(Object model, LivingEntity entity) {
+    public static void apply(Object model, LivingEntity entity, Object head) {
         if (model == null || entity == null) {
             return;
         }
+        ThirdPersonAnimationTracker.beginYsmGaze(entity);
         var rightTarget = ThirdPersonAnimationTracker.ysmHandTarget(entity, HumanoidArm.RIGHT);
         var leftTarget = ThirdPersonAnimationTracker.ysmHandTarget(entity, HumanoidArm.LEFT);
         if (rightTarget == null && leftTarget == null) {
@@ -148,6 +149,10 @@ public final class YsmGripPoseAdapter {
                 ? prepareArm(model, HumanoidArm.RIGHT) : null;
         ArmChain left = leftTarget != null || (rightTarget != null && rightTarget.sourceArm() == HumanoidArm.LEFT)
                 ? prepareArm(model, HumanoidArm.LEFT) : null;
+        if (head != null) {
+            includeFocus(entity, head, right, rightTarget);
+            includeFocus(entity, head, left, leftTarget);
+        }
         applyTarget(model, right, rightTarget, right, left);
         applyTarget(model, left, leftTarget, right, left);
     }
@@ -186,6 +191,31 @@ public final class YsmGripPoseAdapter {
         }
     }
 
+    private static Matrix4f weaponAnchor(ArmChain source) {
+        return new Matrix4f(source.locator()).translate(0.0F, -0.0625F, -0.1F).rotateX(-Mth.HALF_PI);
+    }
+
+    private static void includeFocus(LivingEntity entity, Object head, ArmChain arm,
+                                     ThirdPersonAnimationTracker.YsmHandTarget target) {
+        if (arm == null || target == null || target.focus() == null) return;
+        try {
+            Vector3f point = weaponAnchor(arm).transformPosition(target.focus(), new Vector3f());
+            // Undo the common torso transform before comparing with the head's model-space pivot.
+            if (arm.shoulder() > 0) {
+                int parent = arm.shoulder() - 1;
+                Object bone = arm.chain().get(parent);
+                Vector3f pivot = BONES.get(bone.getClass()).pivot(bone).div(16f);
+                new Matrix4f(arm.frames()[parent]).invert().transformPosition(point).add(pivot);
+            }
+            BoneAccess access = BONES.get(head.getClass());
+            Vector3f eye = access.pivot(head).add(access.position(head).mul(-1f, 1f, 1f)).add(0f, 4f, 0f).div(16f);
+            point.sub(eye).mul(-1f, -1f, 1f);
+            ThirdPersonAnimationTracker.includeYsmTarget(entity, target.sourceArm(), point);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Custom head rigs without a readable pivot still receive camera motion.
+        }
+    }
+
     private static void applyTarget(Object model, ArmChain arm,
                                     ThirdPersonAnimationTracker.YsmHandTarget target,
                                     ArmChain right, ArmChain left) {
@@ -197,8 +227,7 @@ public final class YsmGripPoseAdapter {
             return;
         }
         try {
-            Matrix4f anchor = new Matrix4f(source.locator()).translate(0.0F, -0.0625F, -0.1F)
-                    .rotateX((float) (-Math.PI / 2.0));
+            Matrix4f anchor = weaponAnchor(source);
             Matrix4f targetLocator = targetLocator(anchor.mul(target.palm())
                     .rotateZ((float) -Math.PI), arm.locator());
             if (targetLocator == null) {
