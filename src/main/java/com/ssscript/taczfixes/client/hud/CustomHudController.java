@@ -2,10 +2,8 @@ package com.ssscript.taczfixes.client.hud.aui;
 
 import com.ssscript.taczfixes.client.hud.CustomHudManager;
 import com.ssscript.taczfixes.client.hud.CustomHudSnapshot;
-import com.ssscript.taczfixes.client.hud.ApricityHudResources;
 import com.ssscript.taczfixes.client.hud.GunHudCacheCompat;
 import com.ssscript.taczfixes.client.hud.HudParamStore;
-import com.ssscript.taczfixes.client.hud.aui.ApricityHudSupport;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.client.handler.AimSwayHandler;
