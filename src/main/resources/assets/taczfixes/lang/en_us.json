@@ -425,6 +425,7 @@
     "config.taczfixes.entry.compat.auto_grip_hand": "Automatic Foregrip Hand Placement",
     "config.taczfixes.entry.compat.third_person_animation_tracking": "Third-Person Animation Tracking",
     "config.taczfixes.entry.compat.third_person_animation_tracking_distance": "Third-Person Animation Tracking Distance",
+    "config.taczfixes.entry.compat.third_person_animation_tracking_blacklist": "Third-Person Animation Tracking Blacklist",
     "config.taczfixes.entry.compat.gun_translucent_render": "Allow Translucent Gun Rendering",
     "config.taczfixes.entry.compat.ammo_emc_blacklist": "Ammo Types Excluded from Magazine EMC",
     "config.taczfixes.entry.compat.create_contraption_bullet_collision": "Contraption Bullet Collision Fix",

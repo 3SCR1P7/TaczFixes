@@ -192,22 +192,17 @@ public final class DualInspectAnimationFilter {
         return created;
     }
 
-    public static void applyOffhandCarrierMirror(BedrockAnimatedModel model) {
-        RuntimePlan plan = getRunningPlan(model);
-        BedrockPart root = model == null ? null : model.getRootNode();
-        if (plan == null || root == null) {
-            return;
-        }
+    static synchronized void applyOffhandMirror(BedrockAnimatedModel model, WeaponGaze.Action remoteAction) {
+        BedrockPart root = model.getRootNode();
+        if (root == null) return;
+        mirrorLocalAnimationDelta(root);
+        // Remote models share the local main-hand display, but not its inspection session.
+        if (remoteAction != null && remoteAction != WeaponGaze.Action.INSPECT) return;
+        RuntimePlan plan = remoteAction == null ? getRunningPlan(model) : getOrCreateThirdPersonAnchorPlan(model, root);
+        if (plan == null) return;
         List<BedrockPart> controlPath = InspectTreeMath.pathFromAncestor(root, plan.gunCarrier, plan.parents);
         for (int index = 1; index < controlPath.size(); index++) {
             mirrorLocalAnimationDelta(controlPath.get(index));
-        }
-    }
-
-    public static void applyOffhandRootMirror(BedrockAnimatedModel model) {
-        BedrockPart root = model == null ? null : model.getRootNode();
-        if (root != null) {
-            mirrorLocalAnimationDelta(root);
         }
     }
 
@@ -650,6 +645,8 @@ public final class DualInspectAnimationFilter {
 
     private static void mirrorLocalAnimationDelta(BedrockPart part) {
         part.offsetX = -part.offsetX;
+        Quaternionf rotation = part.additionalQuaternion;
+        if (rotation.x == 0f && rotation.y == 0f && rotation.z == 0f) return;
         Quaternionf staticRotation = staticRotation(part);
         Quaternionf parentSpaceDelta = new Quaternionf(staticRotation).mul(part.additionalQuaternion).mul(new Quaternionf(staticRotation).conjugate());
         parentSpaceDelta.set(parentSpaceDelta.x(), -parentSpaceDelta.y(), -parentSpaceDelta.z(), parentSpaceDelta.w());

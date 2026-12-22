@@ -529,6 +529,7 @@ public class ConfigScreen {
         bool_(cat, entry, "compat.disable_third_person", Config.DISABLE_THIRD_PERSON);
         bool_(cat, entry, "compat.third_person_animation_tracking", Config.THIRD_PERSON_ANIMATION_TRACKING);
         int_(cat, entry, "compat.third_person_animation_tracking_distance", Config.THIRD_PERSON_ANIMATION_TRACKING_DISTANCE);
+        lst_(cat, entry, "compat.third_person_animation_tracking_blacklist", Config.THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST);
         bool_(cat, entry, "compat.auto_grip_hand", Config.AUTO_GRIP_HAND);
         bool_(cat, entry, "compat.gun_translucent_render", Config.GUN_TRANSLUCENT_RENDER);
         sub(cat, entry, "gun_pack", e -> {
@@ -1012,7 +1013,8 @@ public class ConfigScreen {
                     -> "visual_effect.gun_barrel_heat";
             case "visual_effect.default_roughness", "visual_effect.default_metal", "visual_effect.default_reflection" -> "visual_effect.fallback_material";
             case "aim_blur.strength", "aim_blur.focus_transition" -> "aim_blur.enabled";
-            case "compat.third_person_animation_tracking_distance" -> "compat.third_person_animation_tracking";
+            case "compat.third_person_animation_tracking_distance", "compat.third_person_animation_tracking_blacklist"
+                    -> "compat.third_person_animation_tracking";
             case "recoil_modifier.factor", "recoil_modifier.pause_factor_pitch", "recoil_modifier.pause_factor_yaw",
                     "recoil_modifier.disabled_guns" -> "recoil_modifier.enabled";
             default -> null;

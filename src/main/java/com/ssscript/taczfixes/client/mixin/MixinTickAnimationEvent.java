@@ -23,7 +23,8 @@ public abstract class MixinTickAnimationEvent {
         Minecraft mc = Minecraft.getInstance();
         if (!ThirdPersonAnimationTracker.drivesThirdPersonFrame(mc)) return;
         ItemStack selected = mc.player.getMainHandItem();
-        if (IGun.getIGunOrNull(selected) != null || LrWeapons.supports(selected)) ci.cancel();
+        if (!ThirdPersonAnimationTracker.isBlacklisted(selected)
+                && (IGun.getIGunOrNull(selected) != null || LrWeapons.supports(selected))) ci.cancel();
     }
 
     // 不把业务常量当 require/allow 用: 原先"恰好 4 处匹配"才会应用, TaCZ 改动 trigger 调用数量就会启动失败。

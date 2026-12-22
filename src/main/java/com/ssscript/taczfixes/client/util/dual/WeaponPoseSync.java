@@ -72,7 +72,7 @@ public final class WeaponPoseSync {
             action = WeaponGaze.action(renderer.getStateMachine(stack), false);
         }
         ResourceLocation weapon = ClientMessageWeaponPose.weaponId(stack);
-        if (weapon == null) return;
+        if (weapon == null || ThirdPersonAnimationTracker.isBlacklisted(weapon)) return;
         sender.tick = player.tickCount;
         sender.send(controller, model, hand, stack, weapon, action);
     }
@@ -128,7 +128,8 @@ public final class WeaponPoseSync {
                 || !(mc.level.getEntity(id) instanceof AbstractClientPlayer player) || player == mc.player
                 || !ThirdPersonAnimationTracker.isWithinTrackingDistance(player)) return;
         ItemStack stack = player.getItemInHand(message.hand());
-        if (!message.weapon().equals(ClientMessageWeaponPose.weaponId(stack))) return;
+        if (ThirdPersonAnimationTracker.isBlacklisted(message.weapon())
+                || !message.weapon().equals(ClientMessageWeaponPose.weaponId(stack))) return;
         BedrockAnimatedModel model;
         GunDisplayInstance display = null;
         if (LrWeapons.supports(stack)) {
@@ -166,7 +167,7 @@ public final class WeaponPoseSync {
             Stream stream = entry.getValue();
             ItemStack stack = player.getItemInHand(entry.getKey());
             if (now < stream.arrived || now - stream.arrived > EXPIRE
-                    || !stream.matches(stack)) {
+                    || ThirdPersonAnimationTracker.isBlacklisted(stream.weapon) || !stream.matches(stack)) {
                 entries.remove();
                 continue;
             }

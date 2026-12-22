@@ -30,7 +30,8 @@ public final class MainhandMovementAnimation {
 
     private static boolean usesMovementAnimations(Minecraft minecraft) {
         return minecraft.options.getCameraType().isFirstPerson()
-                || ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft);
+                || (ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)
+                && !ThirdPersonAnimationTracker.isBlacklisted(minecraft.player.getMainHandItem()));
     }
 
     public static ObjectAnimation resolvePrototype(AnimationController controller, String animationName, ObjectAnimation original, AnimationListenerSupplier listenerSupplier) {

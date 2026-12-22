@@ -209,7 +209,7 @@ public final class OffhandDisplayManager {
         updateAnimation(stack, partialTick, true);
     }
 
-    /** firstPersonCorrections: 第一人称视角模型专用的检视镜像/外倾修正, 第三人称不应套用。 */
+    // 第三人称在逐发装填修正后、采集枪械和手臂姿势前统一镜像。
     private static void updateAnimation(ItemStack stack, float partialTick, boolean firstPersonCorrections) {
         GunDisplayInstance currentDisplay = getOrCreate(stack);
         if (currentDisplay == null || context == null) {
@@ -228,7 +228,7 @@ public final class OffhandDisplayManager {
             LocalPlayer player = minecraft.player;
             boolean blockSprint = !firstPersonCorrections && player != null && player.isSprinting()
                     && !player.isMovingSlowly() && !(ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)
-                    && DualWieldClient.isDualMode(player));
+                    && !ThirdPersonAnimationTracker.isBlacklisted(stack) && DualWieldClient.isDualMode(player));
             boolean movementBlocked = CLIENT_STATE.isDrawing() || CLIENT_STATE.isReloading() || CLIENT_STATE.isBolting()
                     || DualFocusAimState.isPoseVisible() || isPuttingAway()
                     || DualReloadAnimationManager.isHandActive(InteractionHand.OFF_HAND) || blockSprint;
@@ -237,12 +237,11 @@ public final class OffhandDisplayManager {
         stateMachine.update();
         if (firstPersonCorrections) {
             DualInspectAnimationFilter.applyOffhandOutwardAngle(model);
-            DualInspectAnimationFilter.applyOffhandRootMirror(model);
-            DualInspectAnimationFilter.applyOffhandCarrierMirror(model);
+            DualInspectAnimationFilter.applyOffhandMirror(model, null);
         }
     }
 
-    static void updateThirdPersonAnimation(ItemStack stack, float partialTick) {
+    static void updateThirdPersonAnimation(ItemStack stack, float partialTick, boolean trackPose) {
         GunDisplayInstance currentDisplay = getOrCreate(stack);
         BedrockGunModel model = currentDisplay == null ? null : currentDisplay.getGunModel();
         if (model == null) {
@@ -251,9 +250,8 @@ public final class OffhandDisplayManager {
         model.cleanCameraAnimationTransform();
         try {
             updateAnimation(stack, partialTick, false);
-            Minecraft minecraft = Minecraft.getInstance();
-            if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(minecraft)) {
-                ThirdPersonAnimationTracker.capture(minecraft.player, InteractionHand.OFF_HAND, stack, model, currentDisplay);
+            if (trackPose) {
+                ThirdPersonAnimationTracker.capture(Minecraft.getInstance().player, InteractionHand.OFF_HAND, stack, model, currentDisplay);
             }
         } finally {
             model.cleanCameraAnimationTransform();
@@ -609,7 +607,8 @@ public final class OffhandDisplayManager {
     }
 
     private static void resumeMainDraw(GunItemRendererWrapper renderer, ItemStack stack, LocalPlayer player) {
-        if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(Minecraft.getInstance())) {
+        if (ThirdPersonAnimationTracker.drivesThirdPersonFrame(Minecraft.getInstance())
+                && !ThirdPersonAnimationTracker.isBlacklisted(stack)) {
             // A same-model hotbar switch can finish before or after our offhand timer.
             // Only compensate a missing draw if SBM is neither switching nor already active.
             if (FirstPersonRenderHandler.shouldLockVanilla(InteractionHand.MAIN_HAND)) return;

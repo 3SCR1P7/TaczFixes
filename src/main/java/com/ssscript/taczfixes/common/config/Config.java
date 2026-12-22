@@ -195,6 +195,7 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue DISABLE_THIRD_PERSON;
     public static final ForgeConfigSpec.BooleanValue THIRD_PERSON_ANIMATION_TRACKING;
     public static final ForgeConfigSpec.IntValue THIRD_PERSON_ANIMATION_TRACKING_DISTANCE;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST;
     public static final ForgeConfigSpec.BooleanValue AUTO_GRIP_HAND;
     public static final ForgeConfigSpec.BooleanValue GUN_TRANSLUCENT_RENDER;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> AMMO_EMC_BLACKLIST;
@@ -1101,6 +1102,11 @@ public class Config {
         THIRD_PERSON_ANIMATION_TRACKING_DISTANCE = BUILDER
                 .comment("第三人称手持枪械启用动画追踪和高模渲染的最大距离（格）。设为 0 时始终优先使用低模。默认值：16")
                 .defineInRange("third_person_animation_tracking_distance", 16, 0, Integer.MAX_VALUE);
+        THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST = BUILDER
+                .comment("禁用第三人称动画追踪的枪械或 LRTactical 武器 ID。主副手分别判断。",
+                        "示例：[\"tacz:ak47\", \"cibr:katana\"]")
+                .defineListAllowEmpty("third_person_animation_tracking_blacklist", List.of(),
+                        value -> value instanceof String text && !text.isBlank());
         AUTO_GRIP_HAND = BUILDER
                 .comment("握把缺少手部定位组时，根据配件模型自动推算手腕位置。默认值：true")
                 .define("auto_grip_hand", true);

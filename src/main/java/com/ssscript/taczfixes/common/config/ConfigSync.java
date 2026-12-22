@@ -54,6 +54,7 @@ public final class ConfigSync {
             "auto_grip_hand",
             "third_person_animation_tracking",
             "third_person_animation_tracking_distance",
+            "third_person_animation_tracking_blacklist",
             "auto_aim_when_peeking",
             "button_offset_x",
             "button_offset_y",

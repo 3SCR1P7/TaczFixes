@@ -150,9 +150,11 @@ public abstract class MixinGunItemRendererWrapper {
             target = "Lcom/tacz/guns/util/RenderDistance;inRenderHighPolyModelDistance(Lcom/mojang/blaze3d/vertex/PoseStack;)Z"),
             require = 1, remap = false)
     private static boolean taczfixes$limitThirdPersonHighPolyDistance(PoseStack pose, Operation<Boolean> original,
-                                                                     ItemDisplayContext context) {
+                                                                     ItemDisplayContext context,
+                                                                     @Local(argsOnly = true) ItemStack stack) {
         if (Config.THIRD_PERSON_ANIMATION_TRACKING.get()
-                && taczfixes$thirdPersonHolder(context) instanceof Player holder) {
+                && taczfixes$thirdPersonHolder(context) instanceof Player holder
+                && !ThirdPersonAnimationTracker.isBlacklisted(stack)) {
             return ThirdPersonAnimationTracker.isWithinTrackingDistance(holder);
         }
         return original.call(pose);
