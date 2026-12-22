@@ -1,4 +1,4 @@
-package com.ssscript.taczfixes.client.hud;
+package com.ssscript.taczfixes.client.hud.aui;
 
 import net.neoforged.fml.ModList;
 

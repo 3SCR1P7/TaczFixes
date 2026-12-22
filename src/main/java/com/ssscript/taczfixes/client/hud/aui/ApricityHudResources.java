@@ -1,5 +1,6 @@
-package com.ssscript.taczfixes.client.hud;
+package com.ssscript.taczfixes.client.hud.aui;
 
+import com.ssscript.taczfixes.client.hud.GunPackFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 

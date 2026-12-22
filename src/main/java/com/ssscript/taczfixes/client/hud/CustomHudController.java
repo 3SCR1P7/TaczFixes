@@ -1,5 +1,8 @@
 package com.ssscript.taczfixes.client.hud;
 
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudBackend;
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudResources;
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudSupport;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.client.handler.AimSwayHandler;

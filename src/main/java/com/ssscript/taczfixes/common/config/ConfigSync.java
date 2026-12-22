@@ -28,8 +28,8 @@ public final class ConfigSync {
     private static final String KEY_SEPARATOR = "\u0000";
     private static final int MAX_SYNC_ENTRIES = 4096;
 
-    /** Specs that fully follow the server config. */
-    private static final Set<String> SYNCED_SPECS = Set.of(
+    /** TOML sections whose gameplay values follow the server config. */
+    private static final Set<String> SYNCED_SECTIONS = Set.of(
             "gun_level",
             "limb_damage_multiplier",
             "inaccuracy_modifier",
@@ -63,7 +63,7 @@ public final class ConfigSync {
             "forwardOffsetOther",
             "movement_animation");
 
-    private static final String REFIT_SPEC = "refit";
+    private static final String REFIT_SECTION = "refit";
     private static final String VIRTUAL_ATTACHMENTS_LEAF = "virtual_attachments";
     private static final String GUN_PACK_SECTION = "gun_pack";
 
@@ -75,22 +75,25 @@ public final class ConfigSync {
     public record Entry(String spec, List<String> path, String json) {
     }
 
-    private record Bound(String spec, List<String> path, ModConfigSpec.ConfigValue<?> value) {
+    private record Bound(String file, List<String> path, ModConfigSpec.ConfigValue<?> value) {
+        String section() {
+            return path.get(0);
+        }
     }
 
     private ConfigSync() {
     }
 
-    /** Whether the given spec entry must follow the server config file. */
-    public static boolean shouldSync(String specKey, List<String> path) {
-        if (specKey == null || path == null || path.isEmpty()) {
+    /** Whether the given section entry must follow the server config file. */
+    public static boolean shouldSync(String section, List<String> path) {
+        if (section == null || path == null || path.isEmpty()) {
             return false;
         }
-        if (REFIT_SPEC.equals(specKey)) {
+        if (REFIT_SECTION.equals(section)) {
             // refit: only virtual attachments are server-authoritative, the rest is the refit GUI.
             return path.size() == 2 && VIRTUAL_ATTACHMENTS_LEAF.equals(path.get(1));
         }
-        if (!SYNCED_SPECS.contains(specKey)) {
+        if (!SYNCED_SECTIONS.contains(section)) {
             return false;
         }
         if (path.contains(GUN_PACK_SECTION)) {
@@ -125,7 +128,7 @@ public final class ConfigSync {
             if (value == null) {
                 continue;
             }
-            entries.add(new Entry(bound.spec(), List.copyOf(bound.path()), GSON.toJson(value)));
+            entries.add(new Entry(bound.section(), bound.path(), GSON.toJson(value)));
         }
         if (entries.size() > MAX_SYNC_ENTRIES) {
             TaczFixesMod.LOGGER.error("Too many synced config entries ({}), skipping config sync", entries.size());
@@ -189,8 +192,8 @@ public final class ConfigSync {
     public static void onLocalReload(ModConfigSpec spec) {
         if (CLIENT_SYNCED_VALUES.isEmpty()) return;
         for (Bound bound : bounds()) {
-            if (Config.SPECS.get(bound.spec()) != spec || SAVING.contains(bound.spec())) continue;
-            String name = key(bound.spec(), bound.path());
+            if (Config.SPECS.get(bound.file()) != spec || SAVING.contains(bound.file())) continue;
+            String name = key(bound.section(), bound.path());
             Object override = CLIENT_SYNCED_VALUES.get(name);
             if (override == null) continue;
             // 文件重载后先记住玩家刚写入的值，再恢复联机覆盖。
@@ -220,7 +223,7 @@ public final class ConfigSync {
     private static void applyFileValues(String specKey, Map<String, Object> values) {
         for (var entry : values.entrySet()) {
             Bound bound = boundsByKey().get(entry.getKey());
-            if (bound != null && bound.spec().equals(specKey)) setValue(bound.value(), entry.getValue());
+            if (bound != null && bound.file().equals(specKey)) setValue(bound.value(), entry.getValue());
         }
     }
 
@@ -251,13 +254,14 @@ public final class ConfigSync {
             if (path == null || path.isEmpty()) {
                 continue;
             }
-            // Every synced spec pushes its own key as the root category, so the first path element
-            // identifies the spec. Values of other specs are ignored here.
-            String specKey = path.get(0);
-            if (!Config.SPECS.containsKey(specKey) || !shouldSync(specKey, path)) {
+            // Keep the section as the network key even when multiple sections share a file.
+            if (!shouldSync(path.get(0), path)) {
                 continue;
             }
-            collected.add(new Bound(specKey, List.copyOf(path), value));
+            var owner = Config.findSpec(value);
+            if (owner != null) {
+                collected.add(new Bound(owner.getKey(), List.copyOf(path), value));
+            }
         }
         bounds = List.copyOf(collected);
         return bounds;
@@ -269,7 +273,7 @@ public final class ConfigSync {
         }
         Map<String, Bound> collected = new LinkedHashMap<>();
         for (Bound bound : bounds()) {
-            collected.put(key(bound.spec(), bound.path()), bound);
+            collected.put(key(bound.section(), bound.path()), bound);
         }
         boundsByKey = Map.copyOf(collected);
         return boundsByKey;

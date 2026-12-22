@@ -6,6 +6,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.fml.common.Mod;
 
 import java.util.List;
+import java.util.Map;
 
 @SuppressWarnings({"unchecked", "deprecation", "removal", "rawtypes"})
 public class Config {
@@ -46,7 +47,8 @@ public class Config {
     public static final ModConfigSpec.DoubleValue ROTATION_INERTIA_FOLLOW_SPEED;
     public static final ModConfigSpec.DoubleValue ROTATION_INERTIA_AIM_MULTIPLIER;
     private static ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
-    public static final java.util.Map<String, ModConfigSpec> SPECS = new java.util.LinkedHashMap<>();
+    /** One spec per ConfigScreen page, keyed by its category ID. */
+    public static final Map<String, ModConfigSpec> SPECS = new java.util.LinkedHashMap<>();
     public static final ModConfigSpec.DoubleValue LIMB_THRESHOLD_STANDING;
     public static final ModConfigSpec.DoubleValue LIMB_THRESHOLD_SNEAKING;
     public static final ModConfigSpec.DoubleValue CRAWL_HEADSHOT_LENGTH;
@@ -486,7 +488,7 @@ public class Config {
         BUILDER.pop();
 
         BUILDER.pop();
-        SPECS.put("limb_damage_multiplier", BUILDER.build());
+        SPECS.put("limb_damage", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("recoil_modifier");
@@ -513,9 +515,6 @@ public class Config {
                         "停火后只有最后一发的向下段生效(相机回落约最后一发的抬升量，之前叠加的抬升保留)。")
                 .define("recoil_stacking", false);
         BUILDER.pop();
-        SPECS.put("recoil_modifier", BUILDER.build());
-
-        BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("inaccuracy_modifier");
         SPREAD_RAMP_ENABLED = BUILDER
                 .comment("是否启用连射惩罚。默认值：false")
@@ -549,7 +548,7 @@ public class Config {
                 .comment("默认滞空散布回正速度。默认值：0.2")
                 .defineInRange("jump_default_speed", 0.2, 0.01, 1.0);
         BUILDER.pop();
-        SPECS.put("inaccuracy_modifier", BUILDER.build());
+        SPECS.put("shooting_feel", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("bullet_ricochet");
@@ -586,7 +585,7 @@ public class Config {
                 .comment("是否允许子弹在命中方块顶面或底面时发生跳弹。默认值：false")
                 .define("top_bottom_enable", false);
         BUILDER.pop();
-        SPECS.put("bullet_ricochet", BUILDER.build());
+        SPECS.put("ricochet", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("block_penetration");
@@ -785,27 +784,6 @@ public class Config {
         SPECS.put("fire_noise", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
-        BUILDER.push("gun_spell");
-        GUN_SPELL_ENABLED = BUILDER
-                .comment("是否允许通过奥术铁砧为枪械注入 Iron's Spells 'n Spellbooks 的法术。",
-                        "需要 Iron's Spells 'n Spellbooks 模组。默认值：true")
-                .define("enabled", true);
-        GUN_SPELL_COUNT = BUILDER
-                .comment("每把枪械可注入的法术数量。默认值：1")
-                .defineInRange("count", 1, 1, 16);
-        GUN_SPELL_COOLDOWN = BUILDER
-                .comment("枪械发动法术后的最小触发冷却(秒); 冷却期间无法再次触发法术。默认值：0.5")
-                .defineInRange("cooldown", 0.5, 0.0, 3600.0);
-        GUN_SPELL_MANA_MULTIPLIER = BUILDER
-                .comment("枪械注入法术的法力值消耗倍率。默认值：0.5")
-                .defineInRange("mana_consume_multiplier", 0.5, 0.0, 100.0);
-        GUN_SPELL_COOLDOWN_MULTIPLIER = BUILDER
-                .comment("枪械注入法术的自身冷却时间倍率。默认值：0.5")
-                .defineInRange("cooldown_multiplier", 0.5, 0.0, 100.0);
-        BUILDER.pop();
-        SPECS.put("gun_spell", BUILDER.build());
-
-        BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("stepless_zoom");
 
         STEPLESS_ZOOM_ENABLED = BUILDER
@@ -826,9 +804,6 @@ public class Config {
                 .defineInRange("global_speed", 0.5, 0.01, 10.0);
 
         BUILDER.pop();
-        SPECS.put("stepless_zoom", BUILDER.build());
-
-        BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("dynamic_crosshair");
         DYNAMIC_CROSSHAIR_ENABLED = BUILDER
                 .comment("是否启用动态准星。默认值：true")
@@ -858,7 +833,7 @@ public class Config {
                 .comment("阻挡提示的显示大小。默认值：10")
                 .defineInRange("blocked_crosshair_size", 10, 4, 32);
         BUILDER.pop();
-        SPECS.put("dynamic_crosshair", BUILDER.build());
+        SPECS.put("aiming", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
         BUILDER.push("refit");
@@ -1082,6 +1057,25 @@ public class Config {
         GUN_PACK_BUTTON_SIZE = BUILDER
                 .comment("主菜单/暂停界面枪包管理按钮的尺寸（像素）。默认值：20")
                 .defineInRange("button_size", 20, 8, 40);
+        BUILDER.pop();
+
+        BUILDER.push("gun_spell");
+        GUN_SPELL_ENABLED = BUILDER
+                .comment("是否允许通过奥术铁砧为枪械注入 Iron's Spells 'n Spellbooks 的法术。",
+                        "需要 Iron's Spells 'n Spellbooks 模组。默认值：true")
+                .define("enabled", true);
+        GUN_SPELL_COUNT = BUILDER
+                .comment("每把枪械可注入的法术数量。默认值：1")
+                .defineInRange("count", 1, 1, 16);
+        GUN_SPELL_COOLDOWN = BUILDER
+                .comment("枪械发动法术后的最小触发冷却(秒); 冷却期间无法再次触发法术。默认值：0.5")
+                .defineInRange("cooldown", 0.5, 0.0, 3600.0);
+        GUN_SPELL_MANA_MULTIPLIER = BUILDER
+                .comment("枪械注入法术的法力值消耗倍率。默认值：0.5")
+                .defineInRange("mana_consume_multiplier", 0.5, 0.0, 100.0);
+        GUN_SPELL_COOLDOWN_MULTIPLIER = BUILDER
+                .comment("枪械注入法术的自身冷却时间倍率。默认值：0.5")
+                .defineInRange("cooldown_multiplier", 0.5, 0.0, 100.0);
         BUILDER.pop();
         SPECS.put("compat", BUILDER.build());
 
@@ -1407,9 +1401,54 @@ public class Config {
                 .defineInRange("wind_burst_cooldown_ms", 2000, 0, 600000);
         BUILDER.pop();
         BUILDER.pop();
-        SPECS.put("gun_enchantment", BUILDER.build());
+        SPECS.put("enchantment", BUILDER.build());
 
         BUILDER = new ModConfigSpec.Builder();
+        BUILDER.push("stamina");
+        STAMINA_ENABLED = BUILDER
+                .comment("是否启用耐力系统。默认值：false")
+                .define("enabled", false);
+        STAMINA_MAX = BUILDER
+                .comment("耐力上限的默认值。默认值：100")
+                .defineInRange("max_stamina", 100.0, 1.0, 100000.0);
+        STAMINA_RECOVERY = BUILDER
+                .comment("耐力恢复速度的默认值，每秒恢复。默认值：20")
+                .defineInRange("recovery_per_second", 20.0, 0.0, 100000.0);
+        STAMINA_CONSUMPTION_MULTIPLIER = BUILDER
+                .comment("耐力消耗倍率(属性 stamina_consumption 的默认值)。默认值：1.0")
+                .defineInRange("consumption_multiplier", 1.0, 0.0, 100000.0);
+        STAMINA_RECOVERY_DELAY_MS = BUILDER
+                .comment("持续多少毫秒没有消耗耐力后开始恢复。默认值：1000")
+                .defineInRange("recovery_delay_ms", 1000, 0, 600000);
+        STAMINA_WALK_RECOVERY_MULTIPLIER = BUILDER
+                .comment("行走时耐力恢复速度的倍率。默认值：0.5")
+                .defineInRange("walk_recovery_multiplier", 0.5, 0.0, 10.0);
+        STAMINA_JUMP_COST = BUILDER
+                .comment("每次原版跳跃消耗的耐力。默认值：2")
+                .defineInRange("jump_cost", 2.0, 0.0, 100000.0);
+        STAMINA_SPRINT_CONSUMPTION_PER_SECOND = BUILDER
+                .comment("使用原版疾跑或游泳时每秒消耗的耐力。默认值：1")
+                .defineInRange("sprint_consumption_per_second", 1.0, 0.0, 100000.0);
+        STAMINA_WEIGHT_CONSUMPTION_PER_KG = BUILDER
+                .comment("枪械每 1kg 重量增加的耐力消耗比例。默认值：0.03")
+                .defineInRange("weight_consumption_per_kg", 0.03, 0.0, 10.0);
+        STAMINA_PARCOOL_CONSUMPTION_MULTIPLIER = BUILDER
+                .comment("ParCool 消耗耐力时，改为消耗本模组耐力的倍率。默认值：0.05")
+                .defineInRange("parcool_consumption_multiplier", 0.05, 0.0, 1000.0);
+        STAMINA_EXHAUSTION_END = BUILDER
+                .comment("力竭状态结束所需的耐力值(耐力归零进入力竭, 恢复到该值后结束)。默认值：20")
+                .defineInRange("exhaustion_end", 20.0, 0.0, 100000.0);
+        STAMINA_EXHAUSTION_RECOVERY_MULTIPLIER = BUILDER
+                .comment("力竭期间耐力恢复速度的倍率。默认值：2")
+                .defineInRange("exhaustion_recovery_multiplier", 2.0, 0.0, 100.0);
+        STAMINA_SLIDE_COST = BUILDER
+                .comment("ParCool 滑铲开始时消耗的耐力。默认值：10")
+                .defineInRange("slide_cost", 10.0, 0.0, 100000.0);
+        STAMINA_BAR_MODE = BUILDER
+                .comment("耐力条显示模式。默认值：smart")
+                .defineEnum("bar_mode", AimingStaminaBarMode.SMART);
+        BUILDER.pop();
+
         BUILDER.push("aiming_stamina");
         AIMING_STAMINA_ENABLED = BUILDER
                 .comment("是否启用上肢耐力系统。默认值：true")
@@ -1475,53 +1514,6 @@ public class Config {
                 .defineInRange("sway_hold_breath_calm_ms", 1000, 0, 60000);
         AIMING_STAMINA_BAR_MODE = BUILDER
                 .comment("上肢耐力条显示模式。always=始终显示, never=从不显示, smart=耐力不满时显示/满后0.5秒逐渐隐藏。默认值：smart")
-                .defineEnum("bar_mode", AimingStaminaBarMode.SMART);
-        BUILDER.pop();
-        SPECS.put("aiming_stamina", BUILDER.build());
-
-        BUILDER = new ModConfigSpec.Builder();
-        BUILDER.push("stamina");
-        STAMINA_ENABLED = BUILDER
-                .comment("是否启用耐力系统。默认值：false")
-                .define("enabled", false);
-        STAMINA_MAX = BUILDER
-                .comment("耐力上限的默认值。默认值：100")
-                .defineInRange("max_stamina", 100.0, 1.0, 100000.0);
-        STAMINA_RECOVERY = BUILDER
-                .comment("耐力恢复速度的默认值，每秒恢复。默认值：20")
-                .defineInRange("recovery_per_second", 20.0, 0.0, 100000.0);
-        STAMINA_CONSUMPTION_MULTIPLIER = BUILDER
-                .comment("耐力消耗倍率(属性 stamina_consumption 的默认值)。默认值：1.0")
-                .defineInRange("consumption_multiplier", 1.0, 0.0, 100000.0);
-        STAMINA_RECOVERY_DELAY_MS = BUILDER
-                .comment("持续多少毫秒没有消耗耐力后开始恢复。默认值：1000")
-                .defineInRange("recovery_delay_ms", 1000, 0, 600000);
-        STAMINA_WALK_RECOVERY_MULTIPLIER = BUILDER
-                .comment("行走时耐力恢复速度的倍率。默认值：0.5")
-                .defineInRange("walk_recovery_multiplier", 0.5, 0.0, 10.0);
-        STAMINA_JUMP_COST = BUILDER
-                .comment("每次原版跳跃消耗的耐力。默认值：2")
-                .defineInRange("jump_cost", 2.0, 0.0, 100000.0);
-        STAMINA_SPRINT_CONSUMPTION_PER_SECOND = BUILDER
-                .comment("使用原版疾跑或游泳时每秒消耗的耐力。默认值：1")
-                .defineInRange("sprint_consumption_per_second", 1.0, 0.0, 100000.0);
-        STAMINA_WEIGHT_CONSUMPTION_PER_KG = BUILDER
-                .comment("枪械每 1kg 重量增加的耐力消耗比例。默认值：0.03")
-                .defineInRange("weight_consumption_per_kg", 0.03, 0.0, 10.0);
-        STAMINA_PARCOOL_CONSUMPTION_MULTIPLIER = BUILDER
-                .comment("ParCool 消耗耐力时，改为消耗本模组耐力的倍率。默认值：0.05")
-                .defineInRange("parcool_consumption_multiplier", 0.05, 0.0, 1000.0);
-        STAMINA_EXHAUSTION_END = BUILDER
-                .comment("力竭状态结束所需的耐力值(耐力归零进入力竭, 恢复到该值后结束)。默认值：20")
-                .defineInRange("exhaustion_end", 20.0, 0.0, 100000.0);
-        STAMINA_EXHAUSTION_RECOVERY_MULTIPLIER = BUILDER
-                .comment("力竭期间耐力恢复速度的倍率。默认值：2")
-                .defineInRange("exhaustion_recovery_multiplier", 2.0, 0.0, 100.0);
-        STAMINA_SLIDE_COST = BUILDER
-                .comment("ParCool 滑铲开始时消耗的耐力。默认值：10")
-                .defineInRange("slide_cost", 10.0, 0.0, 100000.0);
-        STAMINA_BAR_MODE = BUILDER
-                .comment("耐力条显示模式。默认值：smart")
                 .defineEnum("bar_mode", AimingStaminaBarMode.SMART);
         BUILDER.pop();
         SPECS.put("stamina", BUILDER.build());
@@ -1839,7 +1831,18 @@ public class Config {
         }
     }
 
-    /** Save all per-section config files. */
+    /** Finds the page file that owns a config value, including values in a nested section. */
+    public static Map.Entry<String, ModConfigSpec> findSpec(ModConfigSpec.ConfigValue<?> value) {
+        List<String> path = value.getPath();
+        for (var entry : SPECS.entrySet()) {
+            if (entry.getValue().getValues().get(path) == value) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    /** Save all per-page config files. */
     public static void saveAll() {
         for (ModConfigSpec spec : SPECS.values()) {
             spec.save();

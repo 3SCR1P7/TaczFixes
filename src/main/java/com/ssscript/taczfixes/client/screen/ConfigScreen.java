@@ -882,22 +882,11 @@ public class ConfigScreen {
     private Map.Entry<String, ModConfigSpec> findSpec(ModConfigSpec.ConfigValue<?> value) {
         var known = owners.get(value);
         if (known != null) return known;
-        List<String> path = value.getPath();
-        if (!path.isEmpty()) {
-            var spec = Config.SPECS.get(path.get(0));
-            if (spec != null && spec.getValues().get(path) == value) {
-                var owner = Map.entry(path.get(0), spec);
-                owners.put(value, owner);
-                return owner;
-            }
+        var owner = Config.findSpec(value);
+        if (owner != null) {
+            owners.put(value, owner);
         }
-        for (var spec : Config.SPECS.entrySet()) {
-            if (spec.getValue().getValues().get(path) == value) {
-                owners.put(value, spec);
-                return spec;
-            }
-        }
-        return null;
+        return owner;
     }
 
     private Optional<Component> thresholdWarning(String slug, AbstractConfigListEntry<?> field) {
