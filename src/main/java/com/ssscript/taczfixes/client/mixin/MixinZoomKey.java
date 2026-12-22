@@ -14,7 +14,6 @@ import com.tacz.guns.api.item.nbt.AttachmentItemDataAccessor;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -53,13 +52,11 @@ public class MixinZoomKey {
         if (TimelessAPI.getClientAttachmentIndex(id).map(ClientAttachmentIndex::getZoom).orElse(null) == null) {
             return false;
         }
-        CompoundTag tag = ItemNbt.getOrCreate(scope);
-        int number = AttachmentItemDataAccessor.getZoomNumberFromTag(tag);
-        AttachmentItemDataAccessor.setZoomNumberToTag(tag, (number + 1) % 2147483646);
-        CompoundTag gunTag = ItemNbt.getOrCreate(gun);
-        CompoundTag slots = gunTag.getCompound(CustomSlotStorage.TAG_KEY);
-        slots.put(active, ItemNbt.saveStack(scope));
-        gunTag.put(CustomSlotStorage.TAG_KEY, slots);
+        ItemNbt.mutate(scope, tag -> {
+            int number = AttachmentItemDataAccessor.getZoomNumberFromTag(tag);
+            AttachmentItemDataAccessor.setZoomNumberToTag(tag, (number + 1) % 2147483646);
+        });
+        CustomSlotStorage.updatePhysical(gun, active, scope);
         com.ssscript.taczfixes.common.network.NetworkHandler.CHANNEL.sendToServer(
                 new com.ssscript.taczfixes.common.network.ClientMessageCustomSlotZoom(active));
         return true;

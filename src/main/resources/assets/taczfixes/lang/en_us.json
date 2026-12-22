@@ -590,6 +590,7 @@
     "config.taczfixes.ui.milliseconds": "ms",
     "config.taczfixes.ui.seconds": "s",
     "config.taczfixes.ui.blocks": "blocks",
+    "config.taczfixes.ui.rollback_failed": "Could not roll back %s",
     "config.taczfixes.ui.save_failed": "Could not save settings",
     "config.taczfixes.ui.save_failed_reason": "%s",
 
@@ -599,7 +600,9 @@
     "gui.taczfixes.edit_data.confirm": "Confirm",
     "gui.taczfixes.edit_data.cancel": "Cancel",
     "gui.taczfixes.edit_data.invalid": "Invalid data file",
-    "gui.taczfixes.edit_data.saved": "Saved",
+    "gui.taczfixes.edit_data.saved": "Applied",
+    "gui.taczfixes.edit_data.write_failed": "Could not write %s to the source gun pack. Check enabled packs and the log.",
+    "gui.taczfixes.gun_packs.save_failed": "Could not read or write config/taczfixes_gunpacks.json. Check its format and permissions.",
     "gui.taczfixes.edit_data.kind_gun": "Gun Data",
     "gui.taczfixes.edit_data.kind_attachment": "Attachment Data",
     "gui.taczfixes.edit_data.json_ok": "JSON Valid",

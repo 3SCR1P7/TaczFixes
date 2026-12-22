@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.stream.Stream;
+import com.ssscript.taczfixes.common.data.GunPackHooks;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -53,8 +53,6 @@ public final class GunRecolorManager {
     private static final int CACHE_LIMIT = 16;
     private static final long KMEANS_SEED = 0x5EEDL;
 
-    private static int gunClusterCount = DEFAULT_GUN_CLUSTERS;
-    private static int attachmentClusterCount = DEFAULT_ATTACHMENT_CLUSTERS;
     /** 调色面板当前显示的分组数(跟随面板目标类型)。 */
     private static int uiClusterCount = DEFAULT_GUN_CLUSTERS;
 
@@ -69,7 +67,10 @@ public final class GunRecolorManager {
     /** 配件渲染时它所属的枪: 配件自身没有迷彩 NBT 时, 动态迷彩跟随枪。 */
     private static final ThreadLocal<Deque<ItemStack>> CAMO_SOURCE_STACK =
             ThreadLocal.withInitial(ArrayDeque::new);
-    private static final Map<String, TextureData> TEXTURES = new HashMap<>();
+    // 像素数组按实际字节计费。单张超大贴图允许独占缓存，避免每帧重做聚类。
+    private static final long TEXTURE_BUDGET = 64L * 1024 * 1024;
+    private static final Map<String, TextureData> TEXTURES = new LinkedHashMap<>(16, 0.75F, true);
+    private static long textureBytes;
     private static final LinkedHashMap<String, Recached> RECACHED = new LinkedHashMap<>();
     /** 重着色贴图 -> 原始贴图, 供 PBR 查找原 _s/_n 贴图。 */
     private static final Map<ResourceLocation, ResourceLocation> SOURCES = new HashMap<>();
@@ -108,28 +109,20 @@ public final class GunRecolorManager {
         return uiClusterCount;
     }
 
-    /** 打开调色面板前按目标类型切换到该类型记住的分组数(枪械默认 6, 配件默认 3)。不做任何缓存清理。 */
     public static void applyClusterCountFor(ItemStack target) {
-        uiClusterCount = isAttachment(target) ? attachmentClusterCount : gunClusterCount;
+        uiClusterCount = countFor(target);
     }
 
-    /** 修改分组数: 按目标类型记住, 并重置该目标的调色板(索引已失效)。不影响其它物品的着色。 */
+    /** 用调色板长度记录请求分组数。聚类合并后的空位以 -1 补齐，网络和改装码沿用同一数组。 */
     public static void setClusterCount(ItemStack target, int value) {
-        int clamped = Math.max(MIN_CLUSTERS, Math.min(MAX_CLUSTERS, value));
-        if (isAttachment(target)) {
-            attachmentClusterCount = clamped;
-        } else {
-            gunClusterCount = clamped;
-        }
-        uiClusterCount = clamped;
-        if (target != null && !target.isEmpty()) {
-            GunColorStorage.set(target, new int[0]);
-        }
+        uiClusterCount = Math.max(MIN_CLUSTERS, Math.min(MAX_CLUSTERS, value));
+        GunColorStorage.set(target, palette(new int[0], uiClusterCount));
     }
 
-    /** 该物品使用的分组数(按类型: 枪械 / 配件), 与面板 UI 选择无关。 */
     private static int countFor(ItemStack item) {
-        return isAttachment(item) ? attachmentClusterCount : gunClusterCount;
+        int stored = GunColorStorage.get(item).length;
+        if (stored > 0) return Math.max(MIN_CLUSTERS, Math.min(MAX_CLUSTERS, stored));
+        return isAttachment(item) ? DEFAULT_ATTACHMENT_CLUSTERS : DEFAULT_GUN_CLUSTERS;
     }
 
     private static boolean isAttachment(ItemStack item) {
@@ -307,23 +300,26 @@ public final class GunRecolorManager {
         if (stack == null || stack.isEmpty()) return null;
         if (!(stack.getItem() instanceof IGun) && !(stack.getItem() instanceof IAttachment)
                 && !LrWeapons.supports(stack)) return null;
+        int[] stored = GunColorStorage.get(stack);
+        if (!hasAnyTarget(stored)) return null;
         // 只允许用物品自己的贴图做调色, 防止残留/错误的渲染上下文把别的调色板套到当前贴图上
         ResourceLocation own = originalTexture(stack);
         if (own == null || !own.equals(original)) return null;
-        TextureData data = textureData(original, countFor(stack));
-        if (data == null || data.clusters.isEmpty()) return null;
-        int[] targets = palette(stack, data.clusters.size());
-        if (!hasAnyTarget(targets)) return null;
-
-        String key = original + "#" + Arrays.hashCode(targets);
+        int count = countFor(stack);
+        String key = original + "@" + count + "#" + Arrays.hashCode(stored);
         Recached cached = RECACHED.get(key);
         if (cached != null) return cached.rl();
+        TextureData data = textureData(original, count);
+        if (data == null || data.clusters.isEmpty()) return null;
+        int size = data.clusters.size();
+        int[] targets = stored.length == size ? stored : palette(stored, size);
+        if (stored.length > size && !hasAnyTarget(targets)) return null;
         NativeImage image = generate(data, targets);
         if (image == null) return null;
         DynamicTexture texture = new DynamicTexture(image);
         texture.setFilter(false, false);
         ResourceLocation rl = ResourceLocation.fromNamespaceAndPath("taczfixes",
-                "recolor/" + sanitize(original) + "_" + Integer.toHexString(Arrays.hashCode(targets)));
+                "recolor/" + sanitize(original) + "_" + count + "_" + Integer.toHexString(Arrays.hashCode(stored)));
         Minecraft.getInstance().getTextureManager().register(rl, texture);
         RECACHED.put(key, new Recached(rl, texture));
         SOURCES.put(rl, original);
@@ -367,7 +363,7 @@ public final class GunRecolorManager {
     public static void setTarget(ItemStack gun, int index, int rgb) {
         List<Cluster> clusters = clustersOf(gun);
         if (index < 0 || index >= clusters.size()) return;
-        int[] targets = palette(gun, clusters.size());
+        int[] targets = palette(gun, countFor(gun));
         targets[index] = rgb & 0xFFFFFF;
         GunColorStorage.set(gun, targets);
     }
@@ -375,17 +371,18 @@ public final class GunRecolorManager {
     public static void resetTarget(ItemStack gun, int index) {
         List<Cluster> clusters = clustersOf(gun);
         if (index < 0 || index >= clusters.size()) return;
-        int[] targets = palette(gun, clusters.size());
+        int[] targets = palette(gun, countFor(gun));
         targets[index] = -1;
         GunColorStorage.set(gun, targets);
     }
 
     public static void resetAll(ItemStack gun) {
-        GunColorStorage.set(gun, new int[0]);
+        GunColorStorage.set(gun, palette(new int[0], countFor(gun)));
     }
 
     public static void clearTextures() {
         TEXTURES.clear();
+        textureBytes = 0L;
         releaseAll();
     }
 
@@ -427,7 +424,17 @@ public final class GunRecolorManager {
         if (TEXTURES.containsKey(key)) return TEXTURES.get(key);
         TextureData data = buildTextureData(rl, count);
         TEXTURES.put(key, data);
+        textureBytes += pixelBytes(data);
+        while (TEXTURES.size() > 1 && (textureBytes > TEXTURE_BUDGET || TEXTURES.size() > 128)) {
+            String oldest = TEXTURES.keySet().iterator().next();
+            textureBytes -= pixelBytes(TEXTURES.remove(oldest));
+        }
         return data;
+    }
+
+    private static long pixelBytes(TextureData data) {
+        if (data == null) return 0L;
+        return 4L * data.argb.length + data.assign.length + data.pixS.length + data.pixL.length;
     }
 
     private static TextureData buildTextureData(ResourceLocation rl, int clusterTarget) {
@@ -777,7 +784,10 @@ public final class GunRecolorManager {
     }
 
     private static int[] palette(ItemStack gun, int size) {
-        int[] stored = GunColorStorage.get(gun);
+        return palette(GunColorStorage.get(gun), size);
+    }
+
+    private static int[] palette(int[] stored, int size) {
         int[] targets = new int[size];
         Arrays.fill(targets, -1);
         System.arraycopy(stored, 0, targets, 0, Math.min(stored.length, size));
@@ -811,16 +821,6 @@ public final class GunRecolorManager {
         } else {
             relative = "assets/" + rl.getNamespace() + "/textures/" + path + ".png";
         }
-        if (Files.isDirectory(taczDir)) {
-            try (Stream<Path> children = Files.list(taczDir)) {
-                List<Path> list = children.sorted().toList();
-                for (Path child : list) {
-                    NativeImage image = readFromPath(child, relative);
-                    if (image != null) return image;
-                }
-            } catch (Exception ignored) {
-            }
-        }
         try {
             var resource = Minecraft.getInstance().getResourceManager().getResource(rl);
             if (resource.isPresent()) {
@@ -829,6 +829,19 @@ public final class GunRecolorManager {
                 }
             }
         } catch (Exception ignored) {
+        }
+        // 动态注册的枪包资源不一定出现在原版资源管理器中。
+        try {
+            for (Object pack : GunPackHooks.activePacks(taczDir)) {
+                Path file = GunPackHooks.pathOf(pack);
+                if (file == null) continue;
+                for (String prefix : GunPackHooks.prefixes(pack)) {
+                    NativeImage image = readFromPath(file, prefix + relative);
+                    if (image != null) return image;
+                }
+            }
+        } catch (ReflectiveOperationException ex) {
+            com.ssscript.taczfixes.TaczFixesMod.LOGGER.warn("Could not resolve texture {}", rl, ex);
         }
         return null;
     }

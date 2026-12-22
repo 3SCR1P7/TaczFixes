@@ -383,9 +383,10 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
         WindBallistics.apply(bullet);
     }
 
-    @ModifyArg(method = "onHitEntity",
-            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/entity/EntityKineticBullet;tacAttackEntity(Lcom/tacz/guns/entity/EntityKineticBullet$MaybeMultipartEntity;FLorg/apache/commons/lang3/tuple/Pair;)V"),
-            index = 1, remap = false)
+    // 爆头倍率结算后、区分生物和非生物之前，统一修改攻击、事件和消息共用的 damage。
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "onHitEntity",
+            at = @At(value = "INVOKE", target = "Lcom/tacz/guns/entity/EntityKineticBullet$MaybeMultipartEntity;core()Lnet/minecraft/world/entity/Entity;", ordinal = 0),
+            ordinal = 0, remap = false)
     private float taczfixes$attenuateEntityHitDamage(float damage) {
         return taczfixes$applyImpactDamageMultipliers(damage);
     }

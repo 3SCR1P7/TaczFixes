@@ -373,59 +373,11 @@ public final class PbrBloom {
                     chainValid = smoothValid = false;
                     return;
                 }
-            } else {
-                verifyAcceleratedEmission();
             }
             composite();
         } finally {
             active = false;
             dirty = false;
-        }
-    }
-
-    private static java.nio.ByteBuffer verifyBuffer;
-
-    /**
-     * 回读发光附件, 确认加速渲染的主绘制真的把发光写进去了(alpha = 1 的位置)。
-     * 验证通过后 {@link PbrRenderer#shouldReplayEmission} 才不再为泛光补画整个模型;
-     * 验证不通过就继续走补画, 观感与以前一致, 不会出现"开了 AR 就没泛光"。
-     * 只做最多 3 次整图回读, 保证"发光只在屏幕某一条带"时也不会误判。
-     */
-    private static void verifyAcceleratedEmission() {
-        if (emission == null || !PbrRenderer.requestAcceleratedEmissionVerify()) {
-            return;
-        }
-        int width = emission.width;
-        int height = emission.height;
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        int size = width * height * 4;
-        java.nio.ByteBuffer buffer = verifyBuffer;
-        if (buffer == null || buffer.capacity() < size) {
-            buffer = BufferUtils.createByteBuffer(size);
-            verifyBuffer = buffer;
-        }
-        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        try {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, emission.frameBufferId);
-            GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
-            buffer.clear();
-            GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
-            int found = -1;
-            for (int i = 3; i < size; i += 4) {
-                if (buffer.get(i) != 0) {
-                    found = i / 4;
-                    break;
-                }
-            }
-            if (found >= 0) {
-                PbrRenderer.confirmAcceleratedEmission();
-                return;
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
         }
     }
 
@@ -775,6 +727,7 @@ public final class PbrBloom {
     }
 
     private static void releaseTargets() {
+        PbrRenderer.invalidateEmissionProbe();
         detachFromMainTarget();
         if (fallbackFbo >= 0) {
             GL30.glDeleteFramebuffers(fallbackFbo);

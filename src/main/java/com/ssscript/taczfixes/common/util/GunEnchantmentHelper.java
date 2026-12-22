@@ -114,7 +114,7 @@ public class GunEnchantmentHelper {
     }
 
     public static int getLevel(ItemStack stack, ResourceKey<Enchantment> enchantment) {
-        if (stack.isEmpty() || enchantment == null) {
+        if (stack == null || stack.isEmpty() || enchantment == null || !isEnabled()) {
             return 0;
         }
         int base = getRawLevel(stack, enchantment);

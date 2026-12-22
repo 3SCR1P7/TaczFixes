@@ -78,8 +78,7 @@ public class GunDataEditorHelper {
                     RecoilConfigJsonParser.collectRecoilModifiers(data.recoil_multiplier, rmElement.getAsJsonObject());
                 }
             }
-            data.shield = null;
-            if (root.has("gunsmithlib_extension") && root.get("gunsmithlib_extension").isJsonObject()
+            if (data.shield == null && root.has("gunsmithlib_extension") && root.get("gunsmithlib_extension").isJsonObject()
                     && root.getAsJsonObject("gunsmithlib_extension").has("shield")
                     && root.getAsJsonObject("gunsmithlib_extension").get("shield").isJsonObject()) {
                 com.google.gson.JsonObject shield = root.getAsJsonObject("gunsmithlib_extension").getAsJsonObject("shield");
@@ -90,7 +89,6 @@ public class GunDataEditorHelper {
             }
             TaczFixesDataManager.put(dataId, data);
             // 游戏内编辑同样要刷新运行时缓存, 否则界面上"已保存"但必须 /reload 才生效。
-            com.ssscript.taczfixes.common.data.CustomFireModeManager.put(dataId, data.fire_mode);
             com.ssscript.taczfixes.common.data.CustomSlotManager.bumpDataStamp();
             TaczFixesDataManager.syncPosAlterRanges();
         } catch (Exception ignored) {
@@ -109,10 +107,6 @@ public class GunDataEditorHelper {
     }
 
     /** 读取枪械源数据文件原文(目录包/zip)。找不到返回 null。 */
-    private static String normalizeLineEndings(String text) {
-        return text == null ? null : text.replace("\r\n", "\n").replace('\r', '\n');
-    }
-
     public static String readOriginalDataText(ItemStack gunItem) {
         if (gunItem == null || gunItem.isEmpty()) return null;
         IGun gun = IGun.getIGunOrNull(gunItem);
@@ -121,35 +115,7 @@ public class GunDataEditorHelper {
         if (gunId == null) return null;
         ResourceLocation dataId = TaczFixesDataManager.resolveDataId(gunId);
         if (dataId == null) return null;
-        try {
-            java.nio.file.Path taczDir = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("tacz");
-            if (!java.nio.file.Files.isDirectory(taczDir)) return null;
-            String rel = "data/" + dataId.getNamespace() + "/data/guns/" + dataId.getPath() + ".json";
-            try (java.util.stream.Stream<java.nio.file.Path> entries = java.nio.file.Files.list(taczDir)) {
-                for (java.nio.file.Path entry : (Iterable<java.nio.file.Path>) entries::iterator) {
-                    if (java.nio.file.Files.isDirectory(entry)) {
-                        java.nio.file.Path target = entry.resolve(rel);
-                        if (java.nio.file.Files.isRegularFile(target)) {
-                            return normalizeLineEndings(
-                                    java.nio.file.Files.readString(target, java.nio.charset.StandardCharsets.UTF_8));
-                        }
-                    } else if (entry.getFileName().toString().toLowerCase().endsWith(".zip")) {
-                        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry.toFile())) {
-                            java.util.zip.ZipEntry ze = zip.getEntry(rel);
-                            if (ze != null) {
-                                try (java.io.InputStream is = zip.getInputStream(ze)) {
-                                    return normalizeLineEndings(new String(is.readAllBytes(),
-                                            java.nio.charset.StandardCharsets.UTF_8));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // ignore
-        }
-        return null;
+        return PackDataStorage.GUN.read(dataId);
     }
 
     /** 获取当前枪械运行时的 data 文本: 优先源文件原文(保留 exclusive_attachments 等结构), 无文件才序列化兜底。 */

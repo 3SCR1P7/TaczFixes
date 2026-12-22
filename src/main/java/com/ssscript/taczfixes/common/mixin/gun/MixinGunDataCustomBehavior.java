@@ -41,7 +41,12 @@ public class MixinGunDataCustomBehavior {
         if (cfg == null || cfg.burst_data == null) return;
         BurstData bd = resolveBurst(cfg);
         if (bd == null || bd.getBpm() <= 0) return;
-        cir.setReturnValue(60_000L / bd.getBpm());
+        cir.setReturnValue(Math.max(1L, 60_000L / bd.getBpm()));
+    }
+
+    @Inject(method = "getBurstShootInterval", at = @At("RETURN"), cancellable = true, remap = false)
+    private void taczfixes$clampBurstInterval(CallbackInfoReturnable<Long> cir) {
+        if (cir.getReturnValue() < 1L) cir.setReturnValue(1L);
     }
 
     @Unique

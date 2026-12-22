@@ -21,6 +21,6 @@ public final class RecoilMultiplierStorage {
         if (stack == null || stack.isEmpty()) {
             return;
         }
-        ItemNbt.getOrCreate(stack).putFloat(TAG_KEY, value);
+        ItemNbt.mutate(stack, tag -> tag.putFloat(TAG_KEY, value));
     }
 }

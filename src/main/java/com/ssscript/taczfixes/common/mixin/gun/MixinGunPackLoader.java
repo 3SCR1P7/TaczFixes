@@ -33,7 +33,7 @@ public abstract class MixinGunPackLoader {
     private static void taczfixes$applyGunPackSettings(Path path, CallbackInfoReturnable<List<?>> cir) {
         if (Boolean.TRUE.equals(GunPackHooks.RAW_SCAN.get())) return;
         List<?> packList = cir.getReturnValue();
-        if (packList == null || packList.isEmpty()) return;
+        if (packList == null) return;
         Map<String, List<Object>> byId = new LinkedHashMap<>();
         for (Object pack : packList) {
             String name = GunPackHooks.nameOf(pack);
@@ -49,6 +49,7 @@ public abstract class MixinGunPackLoader {
             List<Object> packs = byId.get(id);
             if (packs != null) result.addAll(packs);
         }
+        GunPackHooks.rememberActivePacks(result);
         cir.setReturnValue(result);
     }
 

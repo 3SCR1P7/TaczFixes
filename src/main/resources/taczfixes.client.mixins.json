@@ -205,7 +205,6 @@
         "player.MixinLocalPlayerShootPreCheck",
         "player.MixinLocalPlayerShootRecoilKnockback",
         "player.MixinLocalPlayerShootShoulderAim",
-        "player.MixinClientMessagePlayerShootShoulderAim",
         "renderer.MixinItemInHandRendererFreeze",
         "renderer.MixinLivingEntityRendererFreezePartial",
         "entity.MixinLevelGuardTickFreezeClient",

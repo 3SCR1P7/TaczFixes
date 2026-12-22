@@ -459,39 +459,36 @@ public class AttachmentTaczFixesManager {
                 ? gunCfg.sway_crawl_multiplier : Config.AIMING_STAMINA_SWAY_CRAWL_MULTIPLIER.get();
         double meleeCost = gunCfg != null && gunCfg.melee_cost != null
                 ? gunCfg.melee_cost : Config.AIMING_STAMINA_MELEE_COST.get();
-        double shootCost = gunCfg != null && gunCfg.shoot_cost != null
-                ? gunCfg.shoot_cost : Config.AIMING_STAMINA_SHOOT_COST.get();
 
-        consumption = applyAimingModifier(gunItem, consumption,
+        List<AttachmentTaczFixesData> installed = collectData(gunItem);
+        consumption = applyAimingModifier(installed, consumption,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.consumption_multiplier);
-        recovery = applyAimingModifier(gunItem, recovery,
+        recovery = applyAimingModifier(installed, recovery,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.recovery_multiplier);
-        recoveryDelay = applyAimingModifier(gunItem, recoveryDelay,
+        recoveryDelay = applyAimingModifier(installed, recoveryDelay,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.recovery_delay);
-        minToAim = applyAimingModifier(gunItem, minToAim,
+        minToAim = applyAimingModifier(installed, minToAim,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.min_stamina_to_aim);
-        holdBreath = applyAimingModifier(gunItem, holdBreath,
+        holdBreath = applyAimingModifier(installed, holdBreath,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.hold_breath_consumption_multiplier);
-        weight = applyAimingModifier(gunItem, weight,
+        weight = applyAimingModifier(installed, weight,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.weight_consumption);
-        swayAmplitude = applyAimingModifier(gunItem, swayAmplitude,
+        swayAmplitude = applyAimingModifier(installed, swayAmplitude,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_amplitude);
-        swaySpeed = applyAimingModifier(gunItem, swaySpeed,
+        swaySpeed = applyAimingModifier(installed, swaySpeed,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_speed);
-        swayLow = applyAimingModifier(gunItem, swayLow,
+        swayLow = applyAimingModifier(installed, swayLow,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_low_stamina_multiplier);
-        swayCalm = applyAimingModifier(gunItem, swayCalm,
+        swayCalm = applyAimingModifier(installed, swayCalm,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_hold_breath_calm);
-        swayHoldLow = applyAimingModifier(gunItem, swayHoldLow,
+        swayHoldLow = applyAimingModifier(installed, swayHoldLow,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_hold_breath_low_multiplier);
-        swaySneak = applyAimingModifier(gunItem, swaySneak,
+        swaySneak = applyAimingModifier(installed, swaySneak,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_sneak_multiplier);
-        swayCrawl = applyAimingModifier(gunItem, swayCrawl,
+        swayCrawl = applyAimingModifier(installed, swayCrawl,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.sway_crawl_multiplier);
-        meleeCost = applyAimingModifier(gunItem, meleeCost,
+        meleeCost = applyAimingModifier(installed, meleeCost,
                 data -> data.aiming_stamina == null ? null : data.aiming_stamina.melee_cost);
-        shootCost = applyAimingModifier(gunItem, shootCost,
-                data -> data.aiming_stamina == null ? null : data.aiming_stamina.shoot_cost);
 
         GunTaczFixesData.AimingStaminaConfig result = new GunTaczFixesData.AimingStaminaConfig();
         result.consumption_multiplier = Math.max(0.0, consumption);
@@ -507,7 +504,7 @@ public class AttachmentTaczFixesManager {
         result.sway_sneak_multiplier = Math.max(0.0, swaySneak);
         result.sway_crawl_multiplier = Math.max(0.0, swayCrawl);
         result.melee_cost = Math.max(0.0, meleeCost);
-        result.shoot_cost = Math.max(0.0, shootCost);
+        result.shoot_cost = shootCost(gunCfg, installed);
         result.sway_hold_breath_calm = (int) Math.max(0, Math.round(swayCalm));
         return result;
     }
@@ -519,9 +516,10 @@ public class AttachmentTaczFixesManager {
                 ? gunCfg.consumption_multiplier : 1.0;
         double recovery = gunCfg != null && gunCfg.recovery_multiplier != null
                 ? gunCfg.recovery_multiplier : 1.0;
-        consumption = applyAimingModifier(gunItem, consumption,
+        List<AttachmentTaczFixesData> installed = collectData(gunItem);
+        consumption = applyAimingModifier(installed, consumption,
                 data -> data.stamina == null ? null : data.stamina.consumption_multiplier);
-        recovery = applyAimingModifier(gunItem, recovery,
+        recovery = applyAimingModifier(installed, recovery,
                 data -> data.stamina == null ? null : data.stamina.recovery_multiplier);
         GunTaczFixesData.StaminaConfig result = new GunTaczFixesData.StaminaConfig();
         result.consumption_multiplier = Math.max(0.0, consumption);
@@ -529,13 +527,29 @@ public class AttachmentTaczFixesManager {
         return result;
     }
 
-    private static double applyAimingModifier(ItemStack gunItem, double base,
+    public static float resolveShootCost(ItemStack gunItem) {
+        if (!Config.AIMING_STAMINA_ENABLED.get()) return 0.0F;
+        return (float) shootCost(TaczFixesDataManager.resolveAimingStamina(gunItem), collectData(gunItem));
+    }
+
+    private static double shootCost(GunTaczFixesData.AimingStaminaConfig config,
+                                    List<AttachmentTaczFixesData> installed) {
+        double base = config != null && config.shoot_cost != null
+                ? config.shoot_cost : Config.AIMING_STAMINA_SHOOT_COST.get();
+        return Math.max(0.0, applyAimingModifier(installed, base,
+                data -> data.aiming_stamina == null ? null : data.aiming_stamina.shoot_cost));
+    }
+
+    private static double applyAimingModifier(List<AttachmentTaczFixesData> installed, double base,
                                               Function<AttachmentTaczFixesData, Modifier> getter) {
-        List<Modifier> modifiers = collectValues(gunItem, getter);
-        if (modifiers.isEmpty()) {
-            return base;
+        List<Modifier> modifiers = null;
+        for (AttachmentTaczFixesData data : installed) {
+            Modifier modifier = getter.apply(data);
+            if (modifier == null) continue;
+            if (modifiers == null) modifiers = new ArrayList<>();
+            modifiers.add(modifier);
         }
-        return AttachmentPropertyManager.eval(modifiers, base);
+        return modifiers == null ? base : AttachmentPropertyManager.eval(modifiers, base);
     }
 
     /**

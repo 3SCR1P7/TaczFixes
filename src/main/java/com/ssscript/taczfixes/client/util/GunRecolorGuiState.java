@@ -12,7 +12,6 @@ import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.ssscript.taczfixes.common.util.TaczItemCompat;
-import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.network.ClientMessageGunColor;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
@@ -26,7 +25,6 @@ import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -201,7 +199,7 @@ public final class GunRecolorGuiState {
         changedCosmetics = null;
     }
 
-    /** 把配件调色板写回枪械的自定义槽 NBT(客户端预览用), 服务端由消息写回。 */
+    /** 把配件调色板写回枪械的配件槽(客户端预览用), 服务端由消息写回。 */
     private static void writeBack() {
         if (targetSlot == null || targetItem.isEmpty()) {
             return;
@@ -210,20 +208,7 @@ public final class GunRecolorGuiState {
         if (gun.isEmpty()) {
             return;
         }
-        if (targetSlot.startsWith("t:")) {
-            // 标准配件槽: 直接写枪械的配件 NBT(绕过 allowAttachment 校验, 保证实时预览)
-            String typeName = targetSlot.substring(2).toUpperCase(Locale.US);
-            CompoundTag tag = ItemNbt.getOrCreate(gun);
-            CompoundTag attachmentTag = new CompoundTag();
-            targetItem.save(com.ssscript.taczfixes.common.util.RegistryAccessHelper.provider(), attachmentTag);
-            tag.put(com.tacz.guns.api.item.nbt.GunItemDataAccessor.GUN_ATTACHMENT_BASE + typeName, attachmentTag);
-            return;
-        }
-        CompoundTag tag = ItemNbt.getOrCreate(gun);
-        CompoundTag slots = tag.contains(CustomSlotStorage.TAG_KEY, 10)
-                ? tag.getCompound(CustomSlotStorage.TAG_KEY) : new CompoundTag();
-        slots.put(targetSlot, ItemNbt.saveStack(targetItem));
-        tag.put(CustomSlotStorage.TAG_KEY, slots);
+        GunColorStorage.writeAttachment(gun, targetSlot, targetItem);
     }
 
     // ---------------- 面板构建 ----------------

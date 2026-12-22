@@ -10,19 +10,19 @@ import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class GunPosAlterManager {
-    private static final Map<ResourceLocation, Map<String, float[]>> RANGES = new ConcurrentHashMap<>();
+    private static volatile Map<ResourceLocation, Map<String, float[]>> clientRanges = Map.of();
+    private static volatile Map<ResourceLocation, Map<String, float[]>> serverRanges = Map.of();
     private static final Set<AttachmentType> CONFIG_TYPES = EnumSet.of(
             AttachmentType.GRIP, AttachmentType.LASER, AttachmentType.SCOPE, AttachmentType.STOCK);
 
     private GunPosAlterManager() {
     }
 
-    public static void putAll(Map<ResourceLocation, Map<String, float[]>> map) {
-        RANGES.clear();
-        RANGES.putAll(map);
+    static void replace(boolean client, Map<ResourceLocation, Map<String, float[]>> map) {
+        if (client) clientRanges = Map.copyOf(map);
+        else serverRanges = Map.copyOf(map);
     }
 
     public static float[] getRange(ResourceLocation gunId, String slotKey) {
@@ -54,10 +54,11 @@ public class GunPosAlterManager {
 
     private static Map<String, float[]> lookupRanges(ResourceLocation gunId) {
         if (gunId == null) return null;
-        Map<String, float[]> ranges = RANGES.get(gunId);
+        var source = TaczFixesDataManager.useClientData() ? clientRanges : serverRanges;
+        Map<String, float[]> ranges = source.get(gunId);
         if (ranges != null) return ranges;
         ResourceLocation dataId = TaczFixesDataManager.resolveDataId(gunId);
-        return dataId == null ? null : RANGES.get(dataId);
+        return dataId == null ? null : source.get(dataId);
     }
 
     public static boolean isEnabled(ItemStack gunStack, String slotKey) {

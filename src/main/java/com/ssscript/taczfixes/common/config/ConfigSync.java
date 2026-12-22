@@ -184,55 +184,43 @@ public final class ConfigSync {
         CLIENT_SYNCED_VALUES.clear();
     }
 
-    /**
-     * Client side: re-apply the server values after the local config was reloaded from disk.
-     * Does nothing on the server, where no overrides are stored.
-     */
-    public static void reapplyClientOverridesIfNeeded() {
-        if (CLIENT_SYNCED_VALUES.isEmpty()) {
-            return;
-        }
-        for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(CLIENT_SYNCED_VALUES.entrySet())) {
-            try {
-                Bound bound = boundsByKey().get(entry.getKey());
-                if (bound != null) {
-                    setValue(bound.value(), entry.getValue());
-                }
-            } catch (RuntimeException ignored) {
-            }
+    private static final Set<String> SAVING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static void onLocalReload(ModConfigSpec spec) {
+        if (CLIENT_SYNCED_VALUES.isEmpty()) return;
+        for (Bound bound : bounds()) {
+            if (Config.SPECS.get(bound.spec()) != spec || SAVING.contains(bound.spec())) continue;
+            String name = key(bound.spec(), bound.path());
+            Object override = CLIENT_SYNCED_VALUES.get(name);
+            if (override == null) continue;
+            // 文件重载后先记住玩家刚写入的值，再恢复联机覆盖。
+            CLIENT_ORIGINALS.put(name, copyValue(bound.value().get()));
+            setValue(bound.value(), override);
         }
     }
 
-    /**
-     * Client side: when the config GUI is saved, temporarily write the saved local values back so the
-     * server-authoritative values are never persisted into the client config files, then re-apply them.
-     */
     public static void saveFromConfigScreen(String specKey, ModConfigSpec spec) {
         if (CLIENT_SYNCED_VALUES.isEmpty()) {
             spec.save();
             return;
         }
-        for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(CLIENT_ORIGINALS.entrySet())) {
-            try {
-                Bound bound = boundsByKey().get(entry.getKey());
-                if (bound != null && bound.spec().equals(specKey)) {
-                    setValue(bound.value(), entry.getValue());
-                }
-            } catch (RuntimeException ignored) {
-            }
-        }
+        SAVING.add(specKey);
         try {
+            applyFileValues(specKey, CLIENT_ORIGINALS);
             spec.save();
         } finally {
-            for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(CLIENT_SYNCED_VALUES.entrySet())) {
-                try {
-                    Bound bound = boundsByKey().get(entry.getKey());
-                    if (bound != null && bound.spec().equals(specKey)) {
-                        setValue(bound.value(), entry.getValue());
-                    }
-                } catch (RuntimeException ignored) {
-                }
+            try {
+                applyFileValues(specKey, CLIENT_SYNCED_VALUES);
+            } finally {
+                SAVING.remove(specKey);
             }
+        }
+    }
+
+    private static void applyFileValues(String specKey, Map<String, Object> values) {
+        for (var entry : values.entrySet()) {
+            Bound bound = boundsByKey().get(entry.getKey());
+            if (bound != null && bound.spec().equals(specKey)) setValue(bound.value(), entry.getValue());
         }
     }
 

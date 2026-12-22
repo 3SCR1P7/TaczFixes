@@ -115,11 +115,11 @@ public final class ArcanaSkillBridge {
         if (stack == null || stack.isEmpty()) {
             return;
         }
-        net.minecraft.nbt.CompoundTag tag = ItemNbt.getOrCreate(stack);
-        net.minecraft.nbt.CompoundTag extras = tag.contains("Extras", 10)
-                ? tag.getCompound("Extras") : new net.minecraft.nbt.CompoundTag();
-        extras.putBoolean("IsGenerated", true);
-        tag.put("Extras", extras);
+        ItemNbt.mutate(stack, tag -> {
+            net.minecraft.nbt.CompoundTag extras = tag.getCompound("Extras");
+            extras.putBoolean("IsGenerated", true);
+            tag.put("Extras", extras);
+        });
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)

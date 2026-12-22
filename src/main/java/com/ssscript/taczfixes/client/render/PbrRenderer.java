@@ -36,6 +36,8 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
@@ -86,6 +88,8 @@ public final class PbrRenderer {
     private static int sceneColorWidth, sceneColorHeight;
     private static int sceneDepthWidth, sceneDepthHeight;
     private static boolean sceneColorCaptured;
+    private static boolean afterSceneStage;
+    private static long lastSsrConsumerAt;
 
     public static void beginAcceleratedPass() {
         acceleratedPbrPass = true;
@@ -103,37 +107,74 @@ public final class PbrRenderer {
         return emissionReplay;
     }
 
-    /**
-     * 加速渲染主绘制里写出的发光是否已被验证为"真的落到了发光附件上"。
-     * 验证通过前不关闭补画, 避免驱动/状态原因导致泛光直接消失。
-     */
-    private static boolean acceleratedEmissionVerified;
-    private static int acceleratedEmissionVerifyAttempts;
-    private static int acceleratedEmissionWrites;
+    // 每次只探测一个加速批次。普通绘制、补画和其他材质都不能为它提供样本。
+    private static int emissionGeneration = 1;
+    private static int emissionQuery;
+    private static PbrType probeOwner;
+    private static boolean probeActive;
+    private static boolean probeOutputsValid;
+    private static boolean accelerationEnabled;
+    private static long probeFrame;
 
     public static boolean shouldReplayEmission(RenderType type) {
-        // 加速路径的主绘制已验证能写出泛光光源: 不再为泛光把整个模型补画一遍。
-        if (acceleratedEmissionVerified) {
-            return false;
-        }
-        return !isEmissionReplay() && !PbrBloom.isCapturingReticle() && !isAcceleratedPbrPass() && PbrBloom.configured()
-                && com.tacz.guns.compat.ar.ARCompat.shouldAccelerate()
-                && resolve(type) instanceof PbrType;
+        return !isEmissionReplay() && !PbrBloom.isCapturingReticle() && !isAcceleratedPbrPass()
+                && PbrBloom.configured() && com.tacz.guns.compat.ar.ARCompat.shouldAccelerate()
+                && resolve(type) instanceof PbrType pbr && pbr.verifiedGeneration != emissionGeneration;
     }
 
-    /** 是否还需要一次回读验证; 最多尝试几次, 失败就继续走补画, 不影响观感。 */
-    static boolean requestAcceleratedEmissionVerify() {
-        if (acceleratedEmissionVerified || acceleratedEmissionWrites <= 0
-                || acceleratedEmissionVerifyAttempts >= 3) {
-            return false;
+    private static void beginEmissionProbe(PbrType owner) {
+        if (probeOwner != null || owner.verifiedGeneration == emissionGeneration || isEmissionReplay()
+                || owner.nextProbeFrame > probeFrame
+                || GL15.glGetQueryi(GL15.GL_SAMPLES_PASSED, GL15.GL_CURRENT_QUERY) != 0) {
+            return;
         }
-        acceleratedEmissionVerifyAttempts++;
-        return true;
+        if (emissionQuery == 0) emissionQuery = GL15.glGenQueries();
+        probeOwner = owner;
+        probeOutputsValid = false;
+        GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, emissionQuery);
+        probeActive = true;
     }
 
-    /** 回读确认发光附件里真的有像素被写入(alpha = 1)后, 才算 AR 路径的发光可用。 */
-    static void confirmAcceleratedEmission() {
-        acceleratedEmissionVerified = true;
+    public static void checkEmissionOutputs(ShaderInstance applied) {
+        if (!probeActive) return;
+        probeOutputsValid = applied == shader && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == applied.getId()
+                && GL30.glGetFragDataLocation(applied.getId(), "fragEmission") == 1
+                && GL30.glGetFragDataLocation(applied.getId(), "fragEmissionDepth") == 2
+                && GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) == Minecraft.getInstance().getMainRenderTarget().frameBufferId
+                && GL11.glGetInteger(GL20.GL_DRAW_BUFFER1) == GL30.GL_COLOR_ATTACHMENT1
+                && GL11.glGetInteger(GL20.GL_DRAW_BUFFER2) == GL30.GL_COLOR_ATTACHMENT2;
+    }
+
+    private static void finishEmissionProbe() {
+        if (probeActive) {
+            GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+            probeActive = false;
+        }
+    }
+
+    private static void pollEmissionProbe() {
+        probeFrame++;
+        boolean accelerated = com.tacz.guns.compat.ar.ARCompat.shouldAccelerate();
+        if (probeActive || accelerationEnabled != accelerated) {
+            invalidateEmissionProbe();
+            accelerationEnabled = accelerated;
+        }
+        if (probeOwner == null || GL15.glGetQueryObjecti(emissionQuery, GL15.GL_QUERY_RESULT_AVAILABLE) == 0) return;
+        if (probeOutputsValid && GL15.glGetQueryObjecti(emissionQuery, GL15.GL_QUERY_RESULT) > 0) {
+            probeOwner.verifiedGeneration = emissionGeneration;
+        } else {
+            // 不可见或不支持 MRT 的类型延迟重试，让其他材质也有机会验证。
+            probeOwner.nextProbeFrame = probeFrame + 60;
+        }
+        probeOwner = null;
+    }
+
+    static void invalidateEmissionProbe() {
+        finishEmissionProbe();
+        if (emissionQuery != 0) GL15.glDeleteQueries(emissionQuery);
+        emissionQuery = 0;
+        probeOwner = null;
+        emissionGeneration++;
     }
 
     /** 本模型是否有自发光骨骼(部件或其父链), 用于避免给不可能发光的模型补画。 */
@@ -243,17 +284,13 @@ public final class PbrRenderer {
         GunEffectPalette.beginFrame();
         frameEmission = false;
         enabledFrameValid = false;
-        acceleratedEmissionWrites = 0;
+        pollEmissionProbe();
         // 这些抑制计数器是 push/pop 配对的临时状态: 万一某次渲染异常导致 pop 丢失,
         // 不清零会让迷彩/材质兜底在本局游戏里永久失效。
         materialFallbackSuppression = 0;
         camoSuppression = 0;
         emissionBlendOverride = 0;
         beginEmissionBoundsFrame();
-        // 加速路径的发光在主绘制里写出, 拿不到顶点包围盒: 清掉上一帧的包围盒, 防止用过期区域裁掉光晕。
-        if (acceleratedEmissionVerified) {
-            previousBoundsValid = false;
-        }
     }
 
     // ----- 自发光几何的屏幕包围盒(用于泛光 mask/模糊/合成的 glScissor 裁剪) -----
@@ -485,6 +522,7 @@ public final class PbrRenderer {
 
     public static void updateCelestialLight(float partialTick) {
         // 光影启用时PBR 已被强制关闭, 不再更新 PBR uniform
+        afterSceneStage = false;
         sceneColorCaptured = false;
         skyMaskCaptured = false;
         if (!enabled()) return;
@@ -786,6 +824,19 @@ public final class PbrRenderer {
     private static int lastLocalLightBlockLight = -1;
     private static long lastPbrDrawAt = 0L;
 
+    public static void clearWorld() {
+        afterSceneStage = false;
+        lastSsrConsumerAt = 0L;
+        sceneColorCaptured = false;
+        skyVisibilityLevel = null;
+        lastLocalLightScanLevel = null;
+        localLightNextScan = 0L;
+        LIGHT_CANDIDATES.clear();
+        java.util.Arrays.fill(lightStrength, 0.0F);
+        java.util.Arrays.fill(lightTargetStrength, 0.0F);
+        java.util.Arrays.fill(lightSlotPos, null);
+    }
+
     private record LightCandidate(double score, BlockPos block, Vec3 position,
                                   net.minecraft.world.level.block.state.BlockState state) {
     }
@@ -1016,9 +1067,6 @@ public final class PbrRenderer {
         sceneCaptureShader = null;
         clearUniformCache();
         enabledFrameValid = false;
-        // 着色器重载后需要重新验证加速路径的发光写入。
-        acceleratedEmissionVerified = false;
-        acceleratedEmissionVerifyAttempts = 0;
         lastResolveOriginal = null;
         lastResolveResult = null;
         lastResolveProfile = null;
@@ -1197,6 +1245,12 @@ public final class PbrRenderer {
         setUniform(uRoughnessBoost, Config.PBR_ROUGHNESS_BOOST.get().floatValue());
         applyWetUniforms(hand, rainExposed);
         var main = Minecraft.getInstance().getMainRenderTarget();
+        // 只有场景完成后的透视绘制能使用本帧 SSR，排除 GUI 和补画。
+        if (afterSceneStage && !isEmissionReplay() && !PbrBloom.isCapturingReticle()
+                && RenderSystem.getProjectionMatrix().m33() == 0f && Config.PBR_SSR.get()
+                && Config.PBR_SSR_STRENGTH.get() > 0.0D) {
+            lastSsrConsumerAt = System.currentTimeMillis();
+        }
         boolean ssr = sceneColorCaptured && sceneColorTexture != 0 && sceneDepthTexture != 0
                 && Config.PBR_SSR.get() && Config.PBR_SSR_STRENGTH.get() > 0.0D;
         setUniform(uSSRStrength, ssr ? Config.PBR_SSR_STRENGTH.get().floatValue() : 0f);
@@ -1325,6 +1379,18 @@ public final class PbrRenderer {
     private static final org.joml.Matrix4f SCENE_CAPTURE_IDENTITY = new org.joml.Matrix4f();
     private static final org.joml.Matrix4f SCENE_SKY_PROJECTION = new org.joml.Matrix4f();
 
+    private static boolean needsSceneCapture(Minecraft mc) {
+        if (System.currentTimeMillis() - lastSsrConsumerAt <= 500L) return true;
+        if (!mc.options.getCameraType().isFirstPerson() || mc.player == null || mc.player.isSpectator()
+                || mc.options.hideGui || mc.getCameraEntity() != mc.player) return false;
+        return ssrWeapon(mc.player.getMainHandItem()) || ssrWeapon(mc.player.getOffhandItem());
+    }
+
+    private static boolean ssrWeapon(net.minecraft.world.item.ItemStack stack) {
+        return com.tacz.guns.api.item.IGun.getIGunOrNull(stack) != null
+                || com.ssscript.taczfixes.common.compat.LrWeapons.supports(stack);
+    }
+
     /** 绘云前记录无遮挡的天空，场景完成后再捕获合成后的颜色和深度。 */
     public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
         var stage = event.getStage();
@@ -1332,15 +1398,13 @@ public final class PbrRenderer {
         if (!beforeClouds && stage != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             return;
         }
+        afterSceneStage = !beforeClouds;
         if (!Config.PBR_SSR.get() || Config.PBR_SSR_STRENGTH.get() <= 0.0D
                 || shader == null || sceneCaptureShader == null || !enabled()) {
             return;
         }
-        // 最近没有 PBR 几何在画(手里不是枪/没画世界里的枪)时, 不需要为 SSR 捕获场景。
-        if (System.currentTimeMillis() - lastPbrDrawAt > 500L) {
-            return;
-        }
         var mc = Minecraft.getInstance();
+        if (!needsSceneCapture(mc)) return;
         var main = mc.getMainRenderTarget();
         if (main == null || main.width <= 0 || main.height <= 0) {
             return;
@@ -1748,6 +1812,8 @@ public final class PbrRenderer {
         private final PbrMaterialProfile profile;
         /** 本次加速绘制里是否开着发光 MRT(在 clearRenderState() 里恢复)。 */
         private boolean acceleratedEmissionWrite;
+        private int verifiedGeneration;
+        private long nextProbeFrame;
         /** 加速绘制前保存的纹理槽 3/4/5/6/7: 主绘制绑定了枪械贴图/主深度, 结束后必须还回去。 */
         private boolean texturesSaved;
         private int savedSpecularSlot, savedNormalSlot, savedDepthSlot, savedSceneSlot, savedSceneDepthSlot;
@@ -1781,7 +1847,7 @@ public final class PbrRenderer {
         public void setupRenderState() {
             original.setupRenderState();
             // 加速渲染时 PbrType.draw() 不会执行(几何由 AR 自己提交), 这里也记一次时间:
-            // SSR 场景捕获与局部光更新都靠它判断"最近有没有 PBR 几何在画"。
+            // 局部光更新需要知道最近是否有 PBR 几何。
             lastPbrDrawAt = System.currentTimeMillis();
             if (isAcceleratedPbrPass() && !PbrBloom.isCapturingReticle()) {
                 // 主绘制会绑定枪械贴图(3/4)、主深度(5)、场景色/深度(6/7): 先记下旧值, clearRenderState() 里还回去。
@@ -1808,7 +1874,9 @@ public final class PbrRenderer {
                     acceleratedEmissionWrite = PbrBloom.beginEmissionWrite(mainTarget);
                     if (acceleratedEmissionWrite) {
                         emissionBoundsUnknown = true;
-                        acceleratedEmissionWrites++;
+                        beginEmissionProbe(this);
+                    } else {
+                        verifiedGeneration = 0;
                     }
                 }
             } else {
@@ -1820,6 +1888,7 @@ public final class PbrRenderer {
         @Override
         public void clearRenderState() {
             if (acceleratedEmissionWrite) {
+                if (probeOwner == this) finishEmissionProbe();
                 acceleratedEmissionWrite = false;
                 PbrBloom.endEmissionWrite();
             }

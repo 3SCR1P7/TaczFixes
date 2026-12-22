@@ -28,7 +28,8 @@ public class MixinAnvilScreenGunCost {
         if (abilities.instabuild) {
             return true;
         }
-        int gunLevel = ItemNbt.getOrCreate(target).getInt("GunLevel");
+        var tag = ItemNbt.get(target);
+        int gunLevel = tag == null ? 0 : tag.getInt("GunLevel");
         return menu.getCost() <= gunLevel + 39;
     }
 }

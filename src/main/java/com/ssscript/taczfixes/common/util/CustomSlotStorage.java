@@ -97,12 +97,25 @@ public class CustomSlotStorage {
         return attachment == null ? null : attachment.getAttachmentId(item);
     }
 
+    /** 仅回写已有配件的属性，保留原厂件选择和适配器。 */
+    public static void updatePhysical(ItemStack gun, String slotId, ItemStack item) {
+        if (slotId == null || item == null || item.isEmpty()) return;
+        CompoundTag saved = ItemNbt.saveStack(item);
+        if (saved.isEmpty()) return;
+        ItemNbt.mutate(gun, tag -> {
+            CompoundTag slots = tag.getCompound(TAG_KEY);
+            slots.put(slotId, saved);
+            tag.put(TAG_KEY, slots);
+        });
+    }
+
     /** 安装物理配件; 同时清空该槽的原厂件选择, 避免卸下后默认原厂件"复活"。 */
     public static void install(ItemStack gun, String slotId, ItemStack item) {
         if (item == null || item.isEmpty()) return;
         // 必须走 ItemStack.update(mutate): 1.21.1 的组件是可变共享对象, 直接改 getUnsafe()
         // 会让 broadcastChanges() 的快照比对(ItemStack.matches)恒为 true, 客户端收不到更新。
         CompoundTag saved = ItemNbt.saveStack(item);
+        if (saved.isEmpty()) return;
         ItemNbt.mutate(gun, tag -> {
             CompoundTag slots = tag.contains(TAG_KEY, 10) ? tag.getCompound(TAG_KEY) : new CompoundTag();
             slots.put(slotId, saved);

@@ -95,27 +95,28 @@ public abstract class MixinModernKineticGunScriptAPI {
     @Unique
     public int getLevel() {
         if (itemStack == null || itemStack.isEmpty()) return 0;
-        return ItemNbt.getOrCreate(itemStack).getInt("GunLevel");
+        CompoundTag tag = ItemNbt.get(itemStack);
+        return tag == null ? 0 : tag.getInt("GunLevel");
     }
 
     /** lua: gun:getExp() 获取枪械当前经验值。 */
     @Unique
     public int getExp() {
         if (itemStack == null || itemStack.isEmpty()) return 0;
-        return ItemNbt.getOrCreate(itemStack).getInt("GunLevelExp");
+        CompoundTag tag = ItemNbt.get(itemStack);
+        return tag == null ? 0 : tag.getInt("GunLevelExp");
     }
 
     /** lua: gun:setExp(int) 设置枪械经验值并同步重算等级。 */
     @Unique
     public void setExp(int exp) {
         if (itemStack == null || itemStack.isEmpty()) return;
-        if (exp < 0) exp = 0;
-        CompoundTag tag = ItemNbt.getOrCreate(itemStack);
-        tag.putInt("GunLevelExp", exp);
+        int experience = Math.max(0, exp);
         IGun gun = IGun.getIGunOrNull(itemStack);
-        if (gun != null) {
-            tag.putInt("GunLevel", gun.getLevel(exp));
-        }
+        ItemNbt.mutate(itemStack, tag -> {
+            tag.putInt("GunLevelExp", experience);
+            if (gun != null) tag.putInt("GunLevel", gun.getLevel(experience));
+        });
     }
 
     /** lua: api:runCommand("cmd ...") 以开火者身份在服务端执行命令, 命令整体为一个字符串, 参数以空格拼接。

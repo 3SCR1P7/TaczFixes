@@ -1,9 +1,11 @@
 package com.ssscript.taczfixes.common.util;
 
+import com.tacz.guns.api.item.nbt.GunItemDataAccessor;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 /** 枪械贴图调色板: 每个颜色分组的自标色(RGB, -1 = 保持原色); 同时保存动态迷彩 id。 */
 public final class GunColorStorage {
@@ -18,6 +20,18 @@ public final class GunColorStorage {
     private static volatile Runnable camoChangeListener;
 
     private GunColorStorage() {
+    }
+
+    /** 预览与服务端共用。只更新物理配件，保留槽位的原厂件选择。 */
+    public static void writeAttachment(ItemStack gun, String slotId, ItemStack attachment) {
+        if (!slotId.startsWith("t:")) {
+            CustomSlotStorage.updatePhysical(gun, slotId, attachment);
+            return;
+        }
+        CompoundTag saved = ItemNbt.saveStack(attachment);
+        if (saved.isEmpty()) return;
+        String type = slotId.substring(2).toUpperCase(Locale.US);
+        ItemNbt.mutate(gun, tag -> tag.put(GunItemDataAccessor.GUN_ATTACHMENT_BASE + type, saved));
     }
 
     public static void setCamoChangeListener(Runnable listener) {

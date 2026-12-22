@@ -385,29 +385,33 @@ public final class GunPackInstaller {
      * @param desiredName   CurseForge 文件列表里的文件名
      * @return 最终落盘的文件
      */
-    public static Path replaceInstalled(Path taczDir, Path oldFile, Path installedFile, String desiredName) {
-        if (installedFile == null) return oldFile;
-        Path desired = taczDir.resolve(safeFileName(desiredName));
-        Path result = installedFile;
-        try {
-            // 仅当目标名正好是旧版本文件时才原地替换(避免误删其它枪包)
-            if (!installedFile.equals(desired) && oldFile != null && desired.equals(oldFile)) {
-                // Release the zip handle held by the loaded pack first, otherwise delete/move fails on Windows.
-                com.ssscript.taczfixes.client.util.GunPackZipHandleCloser.closeHandles(desired);
-                Files.deleteIfExists(desired);
-                Files.move(installedFile, desired, StandardCopyOption.REPLACE_EXISTING);
-                result = desired;
-            }
-        } catch (IOException ignored) {
-            result = installedFile;
+    public static Path replaceInstalled(Path taczDir, Path oldFile, Path installedFile, String desiredName) throws IOException {
+        if (oldFile == null || oldFile.equals(installedFile)) return installedFile;
+        Path root = taczDir.toAbsolutePath().normalize();
+        Path old = oldFile.toAbsolutePath().normalize();
+        Path fresh = installedFile.toAbsolutePath().normalize();
+        if (!root.equals(old.getParent()) || !root.equals(fresh.getParent())) {
+            throw new IOException("Invalid gun pack location");
         }
         try {
-            if (oldFile != null && !oldFile.equals(result) && Files.isRegularFile(oldFile)) {
-                Files.deleteIfExists(oldFile);
+            com.ssscript.taczfixes.client.util.GunPackZipHandleCloser.closeHandles(oldFile);
+            if (root.resolve(safeFileName(desiredName)).equals(old)) {
+                // 同名更新必须一次替换，避免先删掉仍可正常使用的旧版本。
+                Files.move(fresh, old, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                return oldFile;
             }
-        } catch (IOException ignored) {
+            Files.deleteIfExists(old);
+            return installedFile;
+        } catch (IOException failure) {
+            // 保留旧版与安装记录，将新下载移出可加载列表以便恢复。
+            try {
+                com.ssscript.taczfixes.client.util.GunPackZipHandleCloser.closeHandles(installedFile);
+                Files.move(fresh, fresh.resolveSibling(UUID.randomUUID() + ".update-failed"));
+            } catch (IOException rollback) {
+                failure.addSuppressed(rollback);
+            }
+            throw failure;
         }
-        return result;
     }
 
     /** 人类可读的文件大小。 */

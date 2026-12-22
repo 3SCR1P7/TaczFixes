@@ -26,7 +26,7 @@ public final class ConfigSyncReloadHandler {
             return;
         }
         // Client side: a local config reload throws away the in-memory override, re-apply it.
-        ConfigSync.reapplyClientOverridesIfNeeded();
+        ConfigSync.onLocalReload(spec);
         ConfigSyncHandler.markConfigReloaded();
     }
 }

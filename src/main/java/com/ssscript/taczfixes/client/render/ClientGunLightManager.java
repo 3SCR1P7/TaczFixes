@@ -4,7 +4,6 @@ import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.GunLightColor;
 import com.tacz.guns.entity.EntityKineticBullet;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -18,6 +17,8 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -29,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @SuppressWarnings({"unchecked", "deprecation", "removal", "rawtypes"})
 public final class ClientGunLightManager {
     private static final Map<Long, ActiveLight> LIGHTS = new ConcurrentHashMap<>();
+    private static final TreeMap<Long, LinkedHashSet<Long>> EXPIRATIONS = new TreeMap<>();
     private static final Map<Integer, TrackedBullet> BULLETS = new ConcurrentHashMap<>();
 
     private ClientGunLightManager() {
@@ -128,12 +130,14 @@ public final class ClientGunLightManager {
         long now = System.currentTimeMillis();
         ActiveLight light;
         if (existing != null) {
+            unschedule(key, existing);
             light = existing;
             existing.refresh(position, color, levelMax, levelMin, now, now + time);
         } else {
             light = new ActiveLight(now, now + time, levelMax, levelMin, levelMax, color, position);
             LIGHTS.put(key, light);
         }
+        EXPIRATIONS.computeIfAbsent(light.endMillis, ignored -> new LinkedHashSet<>()).add(key);
         if (color < 0) {
             removeShimmerLight(light.shimmerLight);
             light.shimmerLight = null;
@@ -147,18 +151,19 @@ public final class ClientGunLightManager {
         }
     }
 
-    private static boolean evictOldest(ClientLevel level) {
-        Long oldestKey = null;
-        long oldestEnd = Long.MAX_VALUE;
-        for (Map.Entry<Long, ActiveLight> entry : LIGHTS.entrySet()) {
-            if (entry.getValue().endMillis < oldestEnd) {
-                oldestEnd = entry.getValue().endMillis;
-                oldestKey = entry.getKey();
-            }
+    private static void unschedule(long key, ActiveLight light) {
+        var bucket = EXPIRATIONS.get(light.endMillis);
+        if (bucket != null && bucket.remove(key) && bucket.isEmpty()) {
+            EXPIRATIONS.remove(light.endMillis);
         }
-        if (oldestKey == null) {
+    }
+
+    private static boolean evictOldest(ClientLevel level) {
+        var earliest = EXPIRATIONS.firstEntry();
+        if (earliest == null) {
             return false;
         }
+        long oldestKey = earliest.getValue().iterator().next();
         removeLight(level, oldestKey, BlockPos.of(oldestKey));
         return true;
     }
@@ -206,12 +211,13 @@ public final class ClientGunLightManager {
             addRaw(BlockPos.containing(to), time, levelMax, levelMin, color);
             return;
         }
-        int steps = Math.max(1, (int) Math.ceil(distance * 2.0d));
-        LongOpenHashSet visited = new LongOpenHashSet();
+        int steps = segmentSteps(distance, color, levelMax);
+        BlockPos previous = null;
         for (int i = 0; i <= steps; i++) {
             double t = (double) i / (double) steps;
             BlockPos pos = BlockPos.containing(Mth.lerp(t, from.x, to.x), Mth.lerp(t, from.y, to.y), Mth.lerp(t, from.z, to.z));
-            if (visited.add(pos.asLong())) {
+            if (!pos.equals(previous)) {
+                previous = pos;
                 addRaw(pos, time, levelMax, levelMin, color);
             }
         }
@@ -290,8 +296,9 @@ public final class ClientGunLightManager {
     public static void removeInChunk(net.minecraft.world.level.ChunkPos chunkPos) {
         List<Long> removed = new ArrayList<>();
         for (Map.Entry<Long, ActiveLight> entry : LIGHTS.entrySet()) {
-            if (new net.minecraft.world.level.ChunkPos(entry.getKey()).equals(chunkPos)) {
+            if (new net.minecraft.world.level.ChunkPos(BlockPos.of(entry.getKey())).equals(chunkPos)) {
                 removed.add(entry.getKey());
+                unschedule(entry.getKey(), entry.getValue());
                 removeShimmerLight(entry.getValue().shimmerLight);
             }
         }
@@ -306,22 +313,29 @@ public final class ClientGunLightManager {
             removeShimmerLight(light.shimmerLight);
         }
         LIGHTS.clear();
+        EXPIRATIONS.clear();
         BULLETS.clear();
     }
 
-    /** 在线段 AB 经过的所有方块上生成光照。 */
+    // 大半径彩色光的相邻影响范围重叠，保留两端并合并中间采样。方块光仍逐格生成。
+    private static int segmentSteps(double distance, int color, int radius) {
+        double spacing = color < 0 ? 0.5 : Mth.clamp(radius / 6.0, 0.5, 2.0);
+        return Math.max(1, (int) Math.ceil(distance / spacing));
+    }
+
     private static void addSegmentLights(Vec3 from, Vec3 to, GunTaczFixesData.LightEntry entry) {
         double distance = from.distanceTo(to);
         if (distance < 1.0E-6) {
             add(BlockPos.containing(to), entry);
             return;
         }
-        int steps = Math.max(1, (int) Math.ceil(distance * 2.0d));
-        LongOpenHashSet visited = new LongOpenHashSet();
+        int steps = segmentSteps(distance, GunLightColor.parse(entry.color), entry.level_max == null ? 15 : entry.level_max);
+        BlockPos previous = null;
         for (int i = 0; i <= steps; i++) {
             double t = (double) i / (double) steps;
             BlockPos pos = BlockPos.containing(Mth.lerp(t, from.x, to.x), Mth.lerp(t, from.y, to.y), Mth.lerp(t, from.z, to.z));
-            if (visited.add(pos.asLong())) {
+            if (!pos.equals(previous)) {
+                previous = pos;
                 add(pos, entry);
             }
         }
@@ -332,6 +346,7 @@ public final class ClientGunLightManager {
         if (light == null) {
             return;
         }
+        unschedule(key, light);
         removeShimmerLight(light.shimmerLight);
         if (light.blockEmission() != 0) {
             relight(level, pos);

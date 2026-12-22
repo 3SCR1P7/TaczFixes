@@ -28,7 +28,10 @@ vec3 collect_light(vec3 fragPos, vec4 vertex_color, int begin, int end) {
     vec3 lightColor = vec3(0., 0., 0.);
     for (int i= begin; i<end;i++){
         Light l = lights[i];
-        float intensity = smoothstep(0., 1., 1. - distance(l.position, fragPos) / l.radius);
+        vec3 offset = l.position - fragPos;
+        float distanceSq = dot(offset, offset);
+        if (l.radius <= 0.0 || distanceSq >= l.radius * l.radius) continue;
+        float intensity = smoothstep(0., 1., 1. - sqrt(distanceSq) / l.radius);
 
         #ifdef ADDITIVE
         lightColor += l.color.rgb * l.color.a * intensity;

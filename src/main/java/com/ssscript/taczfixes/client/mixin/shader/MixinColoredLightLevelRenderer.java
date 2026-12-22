@@ -23,15 +23,16 @@ public abstract class MixinColoredLightLevelRenderer {
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void taczfixes$coloredLightPre(DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera,
                                            GameRenderer gameRenderer, LightTexture lightTexture,
-                                           Matrix4f projectionMatrix, Matrix4f frustumMatrix, CallbackInfo ci) {
+                                           Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         Vec3 position = camera.getPosition();
-        LightManager.INSTANCE.renderLevelPre(0, (float) position.x, (float) position.y, (float) position.z);
+        LightManager.INSTANCE.renderLevelPre(0, (float) position.x, (float) position.y, (float) position.z,
+                viewMatrix, projectionMatrix);
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))
     private void taczfixes$coloredLightPost(DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera,
                                             GameRenderer gameRenderer, LightTexture lightTexture,
-                                            Matrix4f projectionMatrix, Matrix4f frustumMatrix, CallbackInfo ci) {
+                                            Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         LightManager.INSTANCE.renderLevelPost();
     }
 }

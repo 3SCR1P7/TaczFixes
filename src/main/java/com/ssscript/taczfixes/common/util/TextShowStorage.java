@@ -30,10 +30,11 @@ public final class TextShowStorage {
         if (stack == null || stack.isEmpty() || key.isEmpty()) {
             return;
         }
-        CompoundTag tag = ItemNbt.getOrCreate(stack);
-        CompoundTag values = tag.contains(TAG_KEY, 10) ? tag.getCompound(TAG_KEY) : new CompoundTag();
-        values.putString(key, value == null ? "" : value);
-        tag.put(TAG_KEY, values);
+        ItemNbt.mutate(stack, tag -> {
+            CompoundTag values = tag.getCompound(TAG_KEY);
+            values.putString(key, value == null ? "" : value);
+            tag.put(TAG_KEY, values);
+        });
     }
 
     public static String get(ItemStack stack, String name) {

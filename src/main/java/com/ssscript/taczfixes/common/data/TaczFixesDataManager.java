@@ -14,42 +14,49 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class TaczFixesDataManager {
-    private static final Map<ResourceLocation, GunTaczFixesData> DATA = new ConcurrentHashMap<>();
+    private static volatile Map<ResourceLocation, GunTaczFixesData> serverData = new ConcurrentHashMap<>();
+    private static volatile Map<ResourceLocation, GunTaczFixesData> clientData;
 
-    private TaczFixesDataManager() {
+    private TaczFixesDataManager() {}
+
+    static boolean useClientData() {
+        if (clientData == null) return false;
+        var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        // 单人世界由集成服发布包含内置数据包及覆盖项的完整快照，所有线程读取同一版本。
+        // 退出单人世界后，联机客户端仍保留自己上次资源重载得到的本地枪包。
+        return server == null;
     }
 
-    public static void clear() {
-        DATA.clear();
-    }
-
-    /** 增量写入: 调用方(重载监听)在重载开始时先 clear(), 之后多次 putAll 不会互相覆盖。 */
-    public static void putAll(Map<ResourceLocation, GunTaczFixesData> map) {
-        for (Map.Entry<ResourceLocation, GunTaczFixesData> entry : map.entrySet()) {
-            if (entry.getKey() != null && entry.getValue() != null) {
-                DATA.put(entry.getKey(), entry.getValue());
-            }
-        }
+    public static void replace(boolean client, Map<ResourceLocation, GunTaczFixesData> values) {
+        var snapshot = new ConcurrentHashMap<>(values);
+        if (client) clientData = snapshot;
+        else serverData = snapshot;
+        CustomSlotManager.bumpDataStamp();
+        syncPosAlterRanges(client, snapshot);
     }
 
     public static GunTaczFixesData get(ResourceLocation dataId) {
-        return DATA.get(dataId);
+        return getAll().get(dataId);
     }
 
     public static void put(ResourceLocation dataId, GunTaczFixesData data) {
         if (dataId != null && data != null) {
-            DATA.put(dataId, data);
+            getAll().put(dataId, data);
         }
     }
 
     public static Map<ResourceLocation, GunTaczFixesData> getAll() {
-        return DATA;
+        return useClientData() ? clientData : serverData;
     }
 
     /** 把枪械 data 中的 pos_alter 范围同步到运行时管理器。 */
     public static void syncPosAlterRanges() {
+        syncPosAlterRanges(useClientData(), getAll());
+    }
+
+    private static void syncPosAlterRanges(boolean client, Map<ResourceLocation, GunTaczFixesData> snapshot) {
         Map<ResourceLocation, Map<String, float[]>> ranges = new java.util.HashMap<>();
-        for (Map.Entry<ResourceLocation, GunTaczFixesData> entry : DATA.entrySet()) {
+        for (Map.Entry<ResourceLocation, GunTaczFixesData> entry : snapshot.entrySet()) {
             Map<String, java.util.List<Double>> configured = entry.getValue() == null ? null : entry.getValue().pos_alter;
             if (configured == null || configured.isEmpty()) continue;
             Map<String, float[]> slotRanges = new java.util.HashMap<>();
@@ -78,7 +85,7 @@ public class TaczFixesDataManager {
             }
         } catch (RuntimeException ignored) {
         }
-        GunPosAlterManager.putAll(ranges);
+        GunPosAlterManager.replace(client, ranges);
     }
 
     public static ResourceLocation resolveDataId(ResourceLocation gunId) {
@@ -91,12 +98,12 @@ public class TaczFixesDataManager {
     @Nullable
     public static GunTaczFixesData.MuzzleHeatConfig getMuzzleHeat(ResourceLocation gunId) {
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.muzzle_heat;
     }
 
     public static Double getLimbFactor(ResourceLocation dataId) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.limb_factor;
     }
 
@@ -110,7 +117,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.refit_point;
     }
 
@@ -121,7 +128,7 @@ public class TaczFixesDataManager {
             IGun gun = IGun.getIGunOrNull(gunStack);
             if (gun != null) {
                 ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-                GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+                GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
                 raw = data == null ? null : data.imbuement;
             }
         }
@@ -148,7 +155,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.aiming_stamina;
     }
 
@@ -159,7 +166,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.stamina;
     }
 
@@ -170,7 +177,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.charge;
     }
 
@@ -181,7 +188,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.durability;
     }
 
@@ -192,7 +199,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.allow_shooting_underwater;
     }
 
@@ -203,7 +210,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.blocking;
     }
 
@@ -227,7 +234,7 @@ public class TaczFixesDataManager {
         if (gun == null) return 0;
         ResourceLocation gunId = gun.getGunId(gunStack);
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         double base = data != null && data.fire_noise != null ? data.fire_noise : defaultFireNoise(gunId);
         double noise = AttachmentTaczFixesManager.applyFireNoise(gunStack, gun, base);
         return Double.isFinite(noise) ? Math.max(0.0D, noise) : 0.0D;
@@ -236,7 +243,7 @@ public class TaczFixesDataManager {
     /** 枪械 data 中的穿透倍率覆盖类型默认值。 */
     public static double resolveBulletPenetrationMultiplier(@Nullable ResourceLocation gunId) {
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         if (data != null && data.bullet_penetration != null) {
             return Double.isFinite(data.bullet_penetration) ? Math.max(0.0D, data.bullet_penetration) : 0.0D;
         }
@@ -250,7 +257,7 @@ public class TaczFixesDataManager {
 
     public static double resolvePierceDamageReduction(@Nullable ResourceLocation gunId) {
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         double value = data != null && data.pierce_damage_reduction != null
                 ? data.pierce_damage_reduction : Config.BLOCK_PENETRATION_DAMAGE_REDUCTION.get();
         return Double.isFinite(value) ? Math.max(0.0D, Math.min(1.0D, value)) : 1.0D;
@@ -269,7 +276,7 @@ public class TaczFixesDataManager {
         if (isLightDisabled(gunId, dataId)) {
             return null;
         }
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         if (data != null && data.light != null) {
             return data.light;
         }
@@ -283,7 +290,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.enchantment_ability;
     }
 
@@ -349,7 +356,7 @@ public class TaczFixesDataManager {
     }
 
     public static GunTaczFixesData.RecoilConfig resolveRecoil(ResourceLocation dataId, FireMode mode) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         if (data == null || data.recoil_multiplier == null || data.recoil_multiplier.isEmpty()) {
             return null;
         }
@@ -371,7 +378,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return true;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null || data.allow_animation_zoom == null || data.allow_animation_zoom;
     }
 
@@ -381,7 +388,7 @@ public class TaczFixesDataManager {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return null;
         ResourceLocation dataId = resolveDataId(gun.getGunId(gunStack));
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.bullet_in_barrel;
     }
 
@@ -389,7 +396,7 @@ public class TaczFixesDataManager {
     @Nullable
     public static GunTaczFixesData.DualWieldConfig resolveDualWield(ResourceLocation gunId) {
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.dual_wield;
     }
 
@@ -432,7 +439,7 @@ public class TaczFixesDataManager {
     }
 
     public static GunTaczFixesData.FireKnockbackConfig resolveFireKnockback(ResourceLocation dataId) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.fire_knockback;
     }
 
@@ -442,7 +449,7 @@ public class TaczFixesDataManager {
      */
     public static GunTaczFixesData.RicochetConfig resolveRicochet(ResourceLocation gunId) {
         ResourceLocation dataId = resolveDataId(gunId);
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         GunTaczFixesData.RicochetConfig gun = data == null ? null : data.bullet_ricochet;
 
         GunTaczFixesData.RicochetConfig result = new GunTaczFixesData.RicochetConfig();
@@ -464,14 +471,14 @@ public class TaczFixesDataManager {
 
     /** 枪械 data 字段 suppression: 逐项覆盖压制效果配置; 未填写时返回 null(使用全局配置)。 */
     public static GunTaczFixesData.SuppressionConfig getSuppressionConfig(ResourceLocation dataId) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.suppression;
     }
 
     /** 枪械 data 字段 jump_inaccuracy: 滞空散布倍率及其涨落速度。
      * 缺失时回退到配置文件默认值(分别默认 1.0 / 0.1)。 */
     public static GunTaczFixesData.JumpInaccuracyConfig getJumpInaccuracyConfig(ResourceLocation dataId) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         GunTaczFixesData.JumpInaccuracyConfig cfg = data == null ? null : data.jump_inaccuracy;
         GunTaczFixesData.JumpInaccuracyConfig result = new GunTaczFixesData.JumpInaccuracyConfig();
         result.multiplier = cfg != null && cfg.multiplier != null ? cfg.multiplier
@@ -482,13 +489,13 @@ public class TaczFixesDataManager {
     }
 
     public static boolean usesConfiguredSpreadRecovery(ResourceLocation dataId) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null || data.inaccuracy_multiplier == null || data.inaccuracy_multiplier.isEmpty();
     }
 
     private static InaccuracyParams resolveInaccuracyParams(ResourceLocation dataId, InaccuracyType state,
                                                             long ceaseFireDelay) {
-        GunTaczFixesData data = dataId == null ? null : DATA.get(dataId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         if (data == null || data.inaccuracy_multiplier == null || data.inaccuracy_multiplier.isEmpty()) {
             return fromConfig(ceaseFireDelay);
         }

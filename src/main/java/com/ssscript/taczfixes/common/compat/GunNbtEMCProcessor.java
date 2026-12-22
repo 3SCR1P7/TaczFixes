@@ -8,6 +8,8 @@ import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAmmoBox;
+import com.ssscript.taczfixes.common.util.CustomSlotStorage;
+import com.tacz.guns.util.VirtualOemAttachment;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -132,36 +134,33 @@ public class GunNbtEMCProcessor implements IDataComponentProcessor {
             if (ammoValue > 0) {
                 total = add(total, ammoValue);
             }
+            // 只按物理存储位置计价，标准槽的逻辑查询还可能映射到自定义激光槽。
             for (AttachmentType type : AttachmentType.values()) {
-                if (type == AttachmentType.NONE) {
-                    continue;
-                }
-                CompoundTag attachmentTag = gun.getAttachmentTag(stack, type);
-                ResourceLocation installedId = AttachmentItemDataAccessor.getAttachmentIdFromTag(attachmentTag);
-                if (installedId == null) {
-                    continue;
-                }
-                ResourceLocation builtinId = gun.getBuiltInAttachmentId(stack, type);
-                if (installedId.equals(builtinId)) {
-                    continue;
-                }
-                long value = storedAttachment(installedId);
-                if (value > 0) {
-                    total = add(total, value);
-                }
+                String key = "Attachment" + type.name();
+                if (type == AttachmentType.NONE || !nbt.contains(key, 10)) continue;
+                ItemStack attachment = ItemNbt.parseStack(nbt.getCompound(key));
+                IAttachment data = IAttachment.getIAttachmentOrNull(attachment);
+                if (data == null || VirtualOemAttachment.isMarked(attachment)) continue;
+                ResourceLocation id = data.getAttachmentId(attachment);
+                if (id == null || id.equals(gun.getBuiltInAttachmentId(stack, type))
+                        || VirtualOemAttachment.isAllowedVirtualOem(gunId, id, type)) continue;
+                long value = storedAttachment(id);
+                if (value > 0) total = add(total, value);
+            }
+            for (String slot : nbt.getCompound(CustomSlotStorage.TAG_KEY).getAllKeys()) {
+                ItemStack attachment = CustomSlotStorage.getPhysical(stack, slot);
+                IAttachment data = IAttachment.getIAttachmentOrNull(attachment);
+                if (data == null || VirtualOemAttachment.isMarked(attachment)) continue;
+                ResourceLocation id = data.getAttachmentId(attachment);
+                if (id == null) continue;
+                long value = storedAttachment(id);
+                if (value > 0) total = add(total, value);
             }
             if (GunsmithLibHelper.isLoaded() && stack.isDamaged()) {
-                int maxItemDamage = stack.getMaxDamage();
-                int remainingItemDamage = maxItemDamage - stack.getDamageValue();
-                if (maxItemDamage > 0) {
-                    if (remainingItemDamage == 0) {
-                        return 0;
-                    }
-                    if (remainingItemDamage == 1) {
-                        total /= maxItemDamage;
-                    } else if (remainingItemDamage > 1) {
-                        total = multiply(total, remainingItemDamage) / maxItemDamage;
-                    }
+                int maxDamage = stack.getMaxDamage();
+                if (maxDamage > 0) {
+                    int remaining = Math.max(0, maxDamage - stack.getDamageValue());
+                    total = multiply(total, remaining) / maxDamage;
                 }
             }
             var durabilityConfig = DurabilityStorage.config(stack);

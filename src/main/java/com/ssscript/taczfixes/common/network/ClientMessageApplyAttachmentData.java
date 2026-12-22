@@ -36,10 +36,12 @@ public class ClientMessageApplyAttachmentData {
             if (player == null || !player.hasPermissions(2)) {
                 return;
             }
+            if (!AttachmentDataEditorHelper.validateAttachmentData(msg.fullText)) return;
             ResourceLocation dataId = AttachmentDataEditorHelper.resolveDataId(msg.attachmentId);
             AttachmentDataEditorHelper.applyTaczFixes(dataId, msg.fullText);
-            if (AttachmentDataOverrideStorage.save(dataId, msg.fullText)) {
-                AttachmentDataOverrideStorage.applyAll();
+            if (!AttachmentDataOverrideStorage.save(dataId, msg.fullText)) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "gui.taczfixes.edit_data.write_failed", dataId));
             }
         });
         context.setPacketHandled(true);

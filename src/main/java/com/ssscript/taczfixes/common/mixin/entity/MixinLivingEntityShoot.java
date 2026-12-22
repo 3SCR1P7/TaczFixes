@@ -42,9 +42,8 @@ public class MixinLivingEntityShoot {
             at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$blockShootLowAimingStamina(CallbackInfoReturnable<ShootResult> cir) {
         if (!(shooter instanceof net.minecraft.server.level.ServerPlayer player)) return;
-        com.ssscript.taczfixes.common.data.GunTaczFixesData.AimingStaminaConfig cfg =
-                com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager.resolveAimingStamina(player.getMainHandItem());
-        if (com.ssscript.taczfixes.common.handler.AimingStaminaHandler.isInsufficient(player, cfg.shoot_cost.floatValue())) {
+        float cost = AttachmentTaczFixesManager.resolveShootCost(player.getMainHandItem());
+        if (com.ssscript.taczfixes.common.handler.AimingStaminaHandler.isInsufficient(player, cost)) {
             cir.setReturnValue(ShootResult.COOL_DOWN);
         }
     }
@@ -55,9 +54,8 @@ public class MixinLivingEntityShoot {
     private void taczfixes$consumeShootAimingStamina(CallbackInfoReturnable<ShootResult> cir) {
         if (cir.getReturnValue() != ShootResult.SUCCESS) return;
         if (!(shooter instanceof net.minecraft.server.level.ServerPlayer player)) return;
-        com.ssscript.taczfixes.common.data.GunTaczFixesData.AimingStaminaConfig cfg =
-                com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager.resolveAimingStamina(player.getMainHandItem());
-        com.ssscript.taczfixes.common.handler.AimingStaminaHandler.consume(player, cfg.shoot_cost.floatValue());
+        float cost = AttachmentTaczFixesManager.resolveShootCost(player.getMainHandItem());
+        com.ssscript.taczfixes.common.handler.AimingStaminaHandler.consume(player, cost);
     }
 
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true, remap = false)

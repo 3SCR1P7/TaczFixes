@@ -23,7 +23,8 @@ public enum LightManager {
     INSTANCE;
     private static final int MAXIMUM_LIGHT_SUPPORT = 2048;
     private final List<ColorPointLight> UV_LIGHT = new ArrayList<>(MAXIMUM_LIGHT_SUPPORT);
-    private final List<ColorPointLight> NO_UV_LIGHT = new ArrayList<>(MAXIMUM_LIGHT_SUPPORT);
+    private final java.util.LinkedHashSet<ColorPointLight> NO_UV_LIGHT = new java.util.LinkedHashSet<>();
+    private final org.joml.FrustumIntersection frustum = new org.joml.FrustumIntersection();
     private final FloatBuffer BUFFER = BufferUtils.createFloatBuffer(MAXIMUM_LIGHT_SUPPORT * ColorPointLight.STRUCT_SIZE);
 
     ShaderUBO lightUBO;
@@ -207,11 +208,13 @@ public enum LightManager {
         return UV_LIGHT.size() + NO_UV_LIGHT.size();
     }
 
-    public void renderLevelPre(int blockLightSize, float camX, float camY, float camZ) {
+    public void renderLevelPre(int blockLightSize, float camX, float camY, float camZ,
+                               org.joml.Matrix4f view, org.joml.Matrix4f projection) {
         if (lightUBO == null || envUBO == null) {
             return;
         }
-        updateNoUVLight();
+        frustum.set(new org.joml.Matrix4f(projection).mul(view));
+        updateNoUVLight(camX, camY, camZ);
         lightUBO.bufferSubData(getOffset(UV_LIGHT.size()), BUFFER);
         envUBO.bufferSubData(0, new int[]{UV_LIGHT.size() + blockLightSize});
         envUBO.bufferSubData(4, new int[]{NO_UV_LIGHT_COUNT});
@@ -220,11 +223,12 @@ public enum LightManager {
 
     private int NO_UV_LIGHT_COUNT = 0;
 
-    public void updateNoUVLight() {
+    private void updateNoUVLight(float camX, float camY, float camZ) {
         NO_UV_LIGHT_COUNT = 0;
         BUFFER.clear();
         for (ColorPointLight light : NO_UV_LIGHT) {
-            if (light.enable) {
+            if (light.enable && frustum.testSphere(light.x - camX, light.y - camY, light.z - camZ,
+                    light.radius + 2.0f)) {
                 light.uploadBuffer(BUFFER);
                 NO_UV_LIGHT_COUNT++;
             }

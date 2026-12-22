@@ -38,11 +38,12 @@ public class ClientMessageApplyGunData {
                 return;
             }
             ResourceLocation dataId = TaczFixesDataManager.resolveDataId(msg.gunId);
-            GunDataEditorHelper.applyTaczFixes(dataId, msg.fullText);
             if (GunDataEditorHelper.applyByGunId(msg.gunId, msg.fullText)) {
+                GunDataEditorHelper.applyTaczFixes(dataId, msg.fullText);
                 // 立即写入源枪包(zip/目录)并清理暂存, 不依赖后续 reload
-                if (GunDataOverrideStorage.save(dataId, msg.fullText)) {
-                    GunDataOverrideStorage.applyAll();
+                if (!GunDataOverrideStorage.save(dataId, msg.fullText)) {
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                            "gui.taczfixes.edit_data.write_failed", dataId));
                 }
             }
         });

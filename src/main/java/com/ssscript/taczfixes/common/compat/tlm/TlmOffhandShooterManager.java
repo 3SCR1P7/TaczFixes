@@ -146,18 +146,16 @@ public final class TlmOffhandShooterManager {
                 if (stack.getItem() instanceof AbstractGunItem gunItem) {
                     gunItem.tickHeat(this.data, stack, this.entity);
                 }
+            } finally {
                 OffhandShooterManager.popActiveData();
-                ShooterDataHolder mainData = IGunOperator.fromLivingEntity(this.entity).getDataHolder();
-                boolean mainhandFocusAiming = mainData.isAiming || mainData.aimingProgress > 0.0f;
-                LivingEntity target = findAttackTarget();
-                if (target == null || mainhandFocusAiming || gameTime < this.nextAttackGameTime || this.data.reloadStateType.isReloading() || this.data.isBolting) {
-                    return;
-                }
-                fireAt(target, gameTime);
-            } catch (Throwable th) {
-                OffhandShooterManager.popActiveData();
-                throw th;
             }
+            ShooterDataHolder mainData = IGunOperator.fromLivingEntity(this.entity).getDataHolder();
+            boolean mainhandFocusAiming = mainData.isAiming || mainData.aimingProgress > 0.0f;
+            LivingEntity target = findAttackTarget();
+            if (target == null || mainhandFocusAiming || gameTime < this.nextAttackGameTime || this.data.reloadStateType.isReloading() || this.data.isBolting) {
+                return;
+            }
+            fireAt(target, gameTime);
         }
 
         private boolean bindIfChanged() {
@@ -252,15 +250,14 @@ public final class TlmOffhandShooterManager {
             float yaw = (float) (-Math.toDegrees(Math.atan2(targetX, targetZ)));
             float pitch = (float) (-Math.toDegrees(Math.atan2(targetY, Math.sqrt((targetX * targetX) + (targetZ * targetZ)))));
             long timestamp = GunTime.nowMillis() - this.data.baseTimestamp;
+            ShootResult result;
             OffhandShooterManager.pushActiveData(this.data);
             try {
-                ShootResult result = this.shoot.shoot(() -> Float.valueOf(pitch), () -> Float.valueOf(yaw), timestamp);
+                result = this.shoot.shoot(() -> pitch, () -> yaw, timestamp);
+            } finally {
                 OffhandShooterManager.popActiveData();
-                handleShootResult(result, stack, gun, gunIndex, gameTime);
-            } catch (Throwable th) {
-                OffhandShooterManager.popActiveData();
-                throw th;
             }
+            handleShootResult(result, stack, gun, gunIndex, gameTime);
         }
 
         private void handleShootResult(ShootResult result, ItemStack stack, IGun gun, CommonGunIndex gunIndex, long gameTime) throws IllegalAccessException, NoSuchMethodException, SecurityException, IllegalArgumentException, InvocationTargetException {

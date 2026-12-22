@@ -1,6 +1,5 @@
 package com.ssscript.taczfixes.client.mixin;
 
-import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.data.CustomSlotDefinition;
 import com.ssscript.taczfixes.common.data.CustomSlotManager;
 import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
@@ -10,7 +9,6 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.gui.components.refit.HSVSliderGroup;
 import com.tacz.guns.util.LaserColorUtil;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -91,10 +89,6 @@ public class MixinHSVSliderGroupCustomSlot {
     @Unique
     private void taczfixes$writeBack(ItemStack item) {
         ItemStack gun = this.inventory.getItem(this.gunItemIndex);
-        CompoundTag tag = ItemNbt.getOrCreate(gun);
-        CompoundTag slots = tag.contains(CustomSlotStorage.TAG_KEY, 10)
-                ? tag.getCompound(CustomSlotStorage.TAG_KEY) : new CompoundTag();
-        slots.put(CustomSlotGuiState.get(), ItemNbt.saveStack(item));
-        tag.put(CustomSlotStorage.TAG_KEY, slots);
+        CustomSlotStorage.updatePhysical(gun, CustomSlotGuiState.get(), item);
     }
 }

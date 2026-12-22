@@ -19,16 +19,13 @@ public final class DualWieldStackId {
     }
 
     public static UUID getOrCreate(ItemStack stack) {
-        CompoundTag tag = ItemNbt.getOrCreate(stack);
-        if (!tag.hasUUID(TAG_KEY)) {
-            tag.putUUID(TAG_KEY, UUID.randomUUID());
-        }
-        return tag.getUUID(TAG_KEY);
+        UUID existing = get(stack);
+        return existing != null ? existing : regenerate(stack);
     }
 
     public static UUID regenerate(ItemStack stack) {
         UUID stackId = UUID.randomUUID();
-        ItemNbt.getOrCreate(stack).putUUID(TAG_KEY, stackId);
+        ItemNbt.mutate(stack, tag -> tag.putUUID(TAG_KEY, stackId));
         return stackId;
     }
 

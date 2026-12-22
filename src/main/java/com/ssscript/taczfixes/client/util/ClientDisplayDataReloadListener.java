@@ -48,17 +48,16 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                         LOGGER.warn("taczfixes: dynamic camo scan failed", t);
                         com.ssscript.taczfixes.client.util.camo.DynamicCamo.stage(java.util.List.of());
                     }
-                    return scan(resourceManager);
+                    return new ReloadData(scan(resourceManager), TaczFixesDataReloadListener.scanFileSystemGunData());
                 }, backgroundExecutor)
                 .thenCompose(barrier::wait)
                 .thenAcceptAsync(result -> {
-                    AttachmentGroupOffsetManager.putAll(result);
-                    TaczFixesDataManager.putAll(TaczFixesDataReloadListener.scanFileSystemGunData());
-                    com.ssscript.taczfixes.common.data.CustomSlotManager.bumpDataStamp();
-                    TaczFixesDataManager.syncPosAlterRanges();
+                    AttachmentGroupOffsetManager.putAll(result.offsets());
+                    TaczFixesDataManager.replace(true, result.guns());
                     com.ssscript.taczfixes.client.hud.CustomHudManager.clear();
                     CustomHudController.onResourceReload();
                     com.ssscript.taczfixes.client.util.GunPackIconLoader.clear();
+                    GripHandLocator.clear();
                     com.ssscript.taczfixes.client.util.GunRecolorManager.clearTextures();
                     // 静态贴图透明度缓存不随资源重载失效: 重载后新贴图 alpha 变化 / 旧异常结果必须重新扫描。
                     com.ssscript.taczfixes.client.util.GunTransparency.clear();
@@ -66,6 +65,9 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                     com.ssscript.taczfixes.client.util.GunModelPivot.clear();
                 }, gameExecutor);
     }
+
+    private record ReloadData(Map<ResourceLocation, Map<String, float[]>> offsets,
+                              Map<ResourceLocation, com.ssscript.taczfixes.common.data.GunTaczFixesData> guns) {}
 
     private static Map<ResourceLocation, Map<String, float[]>> scan(ResourceManager resourceManager) {
         Map<ResourceLocation, Map<String, float[]>> offsets = new HashMap<>();
@@ -100,7 +102,16 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                         valid = false;
                         break;
                     }
-                    offset[i] = (float) component.getAsDouble();
+                    try {
+                        offset[i] = component.getAsFloat();
+                    } catch (NumberFormatException ex) {
+                        valid = false;
+                        break;
+                    }
+                    if (!Float.isFinite(offset[i])) {
+                        valid = false;
+                        break;
+                    }
                 }
                 if (valid) {
                     offsets.put(offsetEntry.getKey(), offset);

@@ -42,7 +42,7 @@ public class MixinModernKineticGunItemFireSelect {
     @Unique
     public void taczfixes$fireSelectSetCustomId(ItemStack stack, String id) {
         if (stack == null) return;
-        ItemNbt.getOrCreate(stack).putString("TaczFixesCustomFireMode", id == null ? "" : id);
+        ItemNbt.mutate(stack, tag -> tag.putString("TaczFixesCustomFireMode", id == null ? "" : id));
     }
 
     @Inject(method = "fireSelect", at = @At("HEAD"), cancellable = true, remap = false)

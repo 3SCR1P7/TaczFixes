@@ -1,14 +1,12 @@
 package com.ssscript.taczfixes.common.network;
 
 import com.ssscript.taczfixes.common.util.TaczItemCompat;
-import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
 import com.ssscript.taczfixes.common.compat.LrWeapons;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -77,31 +75,23 @@ public class ClientMessageGunColor {
             GunColorStorage.set(gunStack, targets);
             GunColorStorage.setCamo(gunStack, message.camo);
             if (message.cosmetics != null) message.cosmetics.save(gunStack);
-        } else if (message.slotId.startsWith("t:")) {
-            AttachmentType type;
-            try {
-                type = AttachmentType.valueOf(message.slotId.substring(2).toUpperCase(Locale.US));
-            } catch (IllegalArgumentException ex) {
-                return;
-            }
-            ItemStack item = gun == null ? ItemStack.EMPTY : TaczItemCompat.getAttachment(gun, gunStack, type);
-            if (item.isEmpty()) return;
-            GunColorStorage.set(item, targets);
-            GunColorStorage.setCamo(item, message.camo);
-            CompoundTag tag = ItemNbt.getOrCreate(gunStack);
-            CompoundTag attachmentTag = new CompoundTag();
-            item.save(com.ssscript.taczfixes.common.util.RegistryAccessHelper.provider(), attachmentTag);
-            tag.put(com.tacz.guns.api.item.nbt.GunItemDataAccessor.GUN_ATTACHMENT_BASE + type.name(), attachmentTag);
         } else {
-            ItemStack item = CustomSlotStorage.getPhysical(gunStack, message.slotId);
+            ItemStack item;
+            if (message.slotId.startsWith("t:")) {
+                AttachmentType type;
+                try {
+                    type = AttachmentType.valueOf(message.slotId.substring(2).toUpperCase(Locale.US));
+                } catch (IllegalArgumentException ex) {
+                    return;
+                }
+                item = gun == null ? ItemStack.EMPTY : TaczItemCompat.getAttachment(gun, gunStack, type);
+            } else {
+                item = CustomSlotStorage.getPhysical(gunStack, message.slotId);
+            }
             if (item.isEmpty()) return;
             GunColorStorage.set(item, targets);
             GunColorStorage.setCamo(item, message.camo);
-            CompoundTag tag = ItemNbt.getOrCreate(gunStack);
-            CompoundTag slots = tag.contains(CustomSlotStorage.TAG_KEY, 10)
-                    ? tag.getCompound(CustomSlotStorage.TAG_KEY) : new CompoundTag();
-            slots.put(message.slotId, ItemNbt.saveStack(item));
-            tag.put(CustomSlotStorage.TAG_KEY, slots);
+            GunColorStorage.writeAttachment(gunStack, message.slotId, item);
         }
         player.inventoryMenu.broadcastChanges();
     }

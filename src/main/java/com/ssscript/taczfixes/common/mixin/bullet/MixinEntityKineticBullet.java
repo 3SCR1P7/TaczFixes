@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.common.mixin.bullet;
 
 import com.ssscript.taczfixes.common.util.LimbDamageHelper;
+import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.ssscript.taczfixes.common.util.OffhandBulletSource;
 import com.ssscript.taczfixes.common.util.OffhandShooterManager;
 import com.tacz.guns.api.entity.IGunOperator;
@@ -57,6 +58,14 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
     @Unique
     private boolean dualWield$offhandSource;
 
+    @Unique
+    private ShotOrigin taczfixes$shot;
+
+    @Override
+    public ShotOrigin taczfixes$shotOrigin() {
+        return taczfixes$shot;
+    }
+
     @Redirect(method = {"<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceLocation;ZLcom/tacz/guns/resource/pojo/data/gun/GunData;Lcom/tacz/guns/resource/pojo/data/gun/BulletData;)V"}, at = @At(value = "INVOKE", target = "Lcom/tacz/guns/api/entity/IGunOperator;getCacheProperty()Lcom/tacz/guns/resource/modifier/AttachmentCacheProperty;"))
     private AttachmentCacheProperty dualWield$captureSource(IGunOperator operator, EntityType<? extends Projectile> type, Level level, LivingEntity shooter, ItemStack gunItem, ResourceLocation ammoId, ResourceLocation gunId, ResourceLocation gunDisplayId, boolean tracer, GunData gunData, BulletData bulletData) {
         ShooterDataHolder offhandData = OffhandShooterManager.findOffhandData(shooter, gunItem);
@@ -73,6 +82,7 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
         if (shooter == null) {
             return;
         }
+        if (!level.isClientSide()) taczfixes$shot = ShotOrigin.current(shooter, gunItem);
         boolean offhand = this.dualWield$offhandSource;
         boolean mainhandDual = !offhand && OffhandShooterManager.findOffhandData(shooter, shooter.getOffhandItem()) != null;
         if (!offhand && !mainhandDual) {

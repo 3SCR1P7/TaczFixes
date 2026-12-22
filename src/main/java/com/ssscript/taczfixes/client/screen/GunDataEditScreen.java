@@ -6,7 +6,6 @@ import com.ssscript.taczfixes.common.util.AttachmentDataEditorHelper;
 import com.ssscript.taczfixes.common.util.GunDataEditorHelper;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
-import com.tacz.guns.resource.pojo.data.gun.GunData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -182,12 +181,6 @@ public class GunDataEditScreen extends Screen {
         if (!this.modified) {
             return;
         }
-        GunData gunData = GunDataEditorHelper.parseGunData(this.content);
-        if (gunData == null) {
-            this.triedConfirm = true;
-            this.clearWidgetFocus();
-            return;
-        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.hasPermissions(2)) {
             this.triedConfirm = true;
@@ -197,15 +190,17 @@ public class GunDataEditScreen extends Screen {
         ItemStack held = mc.player.getMainHandItem();
         if (held.getItem() instanceof IAttachment) {
             ResourceLocation attachmentId = AttachmentDataEditorHelper.attachmentIdOf(held);
-            if (attachmentId == null || !AttachmentDataEditorHelper.validateAttachmentData(this.content)) {
+            if (!this.editingAttachment || attachmentId == null || !this.dataIdText.equals(attachmentId.toString())
+                    || !AttachmentDataEditorHelper.validateAttachmentData(this.content)) {
                 this.triedConfirm = true;
                 this.clearWidgetFocus();
                 return;
             }
             ResourceLocation dataId = AttachmentDataEditorHelper.resolveDataId(attachmentId);
             AttachmentDataEditorHelper.applyTaczFixes(dataId, this.content);
-            if (com.ssscript.taczfixes.common.util.AttachmentDataOverrideStorage.save(dataId, this.content)) {
-                com.ssscript.taczfixes.common.util.AttachmentDataOverrideStorage.applyAll();
+            if (!mc.hasSingleplayerServer()
+                    && !com.ssscript.taczfixes.common.util.AttachmentDataOverrideStorage.save(dataId, this.content)) {
+                mc.player.sendSystemMessage(Component.translatable("gui.taczfixes.edit_data.write_failed", dataId));
             }
             com.ssscript.taczfixes.common.network.NetworkHandler.CHANNEL.sendToServer(
                     new com.ssscript.taczfixes.common.network.ClientMessageApplyAttachmentData(
@@ -217,18 +212,19 @@ public class GunDataEditScreen extends Screen {
         }
         IGun gun = IGun.getIGunOrNull(held);
         ResourceLocation gunId = gun == null ? null : gun.getGunId(held);
-        if (gun == null || gunId == null) {
+        if (this.editingAttachment || gunId == null || !this.dataIdText.equals(gunId.toString())) {
             this.triedConfirm = true;
             this.clearWidgetFocus();
             return;
         }
         // 客户端本地立即生效(视觉/单机反馈), 服务器端由包处理(应用+暂存持久化)
         ResourceLocation dataId = com.ssscript.taczfixes.common.data.TaczFixesDataManager.resolveDataId(gunId);
-        GunDataEditorHelper.applyTaczFixes(dataId, this.content);
         if (GunDataEditorHelper.applyByGunId(gunId, this.content)) {
+            GunDataEditorHelper.applyTaczFixes(dataId, this.content);
             // 本地同样写入源枪包(多人联机时本机包独立于服务器)
-            if (com.ssscript.taczfixes.common.util.GunDataOverrideStorage.save(dataId, this.content)) {
-                com.ssscript.taczfixes.common.util.GunDataOverrideStorage.applyAll();
+            if (!mc.hasSingleplayerServer()
+                    && !com.ssscript.taczfixes.common.util.GunDataOverrideStorage.save(dataId, this.content)) {
+                mc.player.sendSystemMessage(Component.translatable("gui.taczfixes.edit_data.write_failed", dataId));
             }
             com.ssscript.taczfixes.common.network.NetworkHandler.CHANNEL.sendToServer(
                     new com.ssscript.taczfixes.common.network.ClientMessageApplyGunData(gunId, this.content));

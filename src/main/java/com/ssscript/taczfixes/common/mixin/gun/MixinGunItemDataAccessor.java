@@ -31,7 +31,7 @@ public class MixinGunItemDataAccessor {
     @Unique
     public void taczfixes$setCustomFireModeId(ItemStack stack, String id) {
         if (stack == null) return;
-        ItemNbt.getOrCreate(stack).putString("TaczFixesCustomFireMode", id == null ? "" : id);
+        ItemNbt.mutate(stack, tag -> tag.putString("TaczFixesCustomFireMode", id == null ? "" : id));
     }
 
     /** 覆盖接口 default: 自定义 id 存在时按其 type 映射为核心枚举; 否则原逻辑。 */
@@ -66,7 +66,7 @@ public class MixinGunItemDataAccessor {
     @Unique
     public void setFireMode(ItemStack stack, FireMode mode) {
         if (stack == null) return;
-        ItemNbt.getOrCreate(stack).putString("GunFireMode", mode == null ? "UNKNOWN" : mode.name());
+        ItemNbt.mutate(stack, tag -> tag.putString("GunFireMode", mode == null ? "UNKNOWN" : mode.name()));
     }
 
     @Unique

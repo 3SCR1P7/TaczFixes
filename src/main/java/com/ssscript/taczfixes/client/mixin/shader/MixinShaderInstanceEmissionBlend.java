@@ -15,5 +15,6 @@ public abstract class MixinShaderInstanceEmissionBlend {
         PbrRenderer.applyEmissionBlendOverride();
         // 着色器 apply 会把 GL_BLEND 对所有 draw buffer 重新打开; 发光 MRT 期间要把发光深度附件关回去。
         PbrBloom.applyEmissionDepthBlendFix();
+        PbrRenderer.checkEmissionOutputs((ShaderInstance) (Object) this);
     }
 }
