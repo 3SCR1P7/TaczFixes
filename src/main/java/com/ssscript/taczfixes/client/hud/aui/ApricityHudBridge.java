@@ -4,7 +4,7 @@ import com.sighs.apricityui.ApricityUI;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.parser.HTML;
-import com.ssscript.taczfixes.client.hud.ApricityHudBackend;
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudBackend;
 import com.ssscript.taczfixes.client.hud.CustomHudSnapshot;
 
 import java.util.List;

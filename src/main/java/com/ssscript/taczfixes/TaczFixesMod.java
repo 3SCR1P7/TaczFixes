@@ -280,7 +280,7 @@ public class TaczFixesMod {
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunEnchantmentTooltipHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackKeyHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackMenuButtonHandler());
-            MinecraftForge.EVENT_BUS.register(com.ssscript.taczfixes.client.hud.CustomHudController.instance());
+            MinecraftForge.EVENT_BUS.register(com.ssscript.taczfixes.client.hud.aui.CustomHudController.instance());
             // 启动后后台检查已安装枪包更新; 有更新时在枪包管理界面显示红点
             com.ssscript.taczfixes.client.util.curseforge.GunPackUpdateChecker.checkOnStartupAsync();
         });

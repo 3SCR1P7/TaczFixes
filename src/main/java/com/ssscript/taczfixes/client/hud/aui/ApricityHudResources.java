@@ -1,5 +1,7 @@
 package com.ssscript.taczfixes.client.hud;
 
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudBackend;
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudSupport;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 

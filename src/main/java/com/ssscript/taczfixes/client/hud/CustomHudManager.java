@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.hud;
 
+import com.ssscript.taczfixes.client.hud.aui.ApricityHudSupport;
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;

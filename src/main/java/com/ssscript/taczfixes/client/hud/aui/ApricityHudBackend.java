@@ -1,4 +1,6 @@
-package com.ssscript.taczfixes.client.hud;
+package com.ssscript.taczfixes.client.hud.aui;
+
+import com.ssscript.taczfixes.client.hud.CustomHudSnapshot;
 
 import java.util.List;
 
