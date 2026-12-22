@@ -95,6 +95,11 @@ final class GunGripProfile {
         return this.controller == controller && handOffset == offset && this.rig == rig;
     }
 
+    Vector3f idleTrigger(Matrix4f base) {
+        // The item origin is the gun pack's third-person grip if no idle wrist is available.
+        return trigger.idlePoint == null ? new Vector3f() : base.transformPosition(trigger.idlePoint, new Vector3f());
+    }
+
     ShellReloadPose reload(BedrockGunModel model) {
         if (controller == null) return ShellReloadPose.NONE;
         if (loops == null) {
