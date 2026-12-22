@@ -1,11 +1,16 @@
 package com.ssscript.taczfixes.client.mixin.compat.pa;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.ssscript.taczfixes.client.util.dual.DualWieldAnimatorContext;
 import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
-import java.util.Optional;
 import com.tacz.guns.client.resource.GunDisplayInstance;
+import com.tacz.guns.compat.playeranimator.AnimationName;
+import java.util.Optional;
+import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
@@ -77,6 +82,21 @@ public abstract class MixinPlayerAnimatorAnimationManager {
                                                             ResourceLocation dataId, String animationName,
                                                             CallbackInfo callback) {
         DualWieldAnimatorContext.begin(DualWieldEligibility.isDualWielding(player));
+    }
+
+    // The action layer may reject a new clip while the previous one is playing.
+    // Tag only the layer that actually accepts this local reload.
+    @WrapOperation(method = "playOnceAnimation", at = @At(value = "INVOKE",
+            target = "Ljava/util/Optional;ifPresent(Ljava/util/function/Consumer;)V"), remap = false)
+    private static void taczfixes$identifyReload(Optional<?> clip, Consumer<?> install, Operation<Void> original,
+                                                 AbstractClientPlayer player, GunDisplayInstance display,
+                                                 ResourceLocation dataId, String animationName) {
+        if (player == Minecraft.getInstance().player && (AnimationName.RELOAD_UPPER.equals(animationName)
+                || AnimationName.LIE_RELOAD.equals(animationName))) {
+            DualWieldAnimatorContext.withReloadModel(display.getGunModel(), () -> original.call(clip, install));
+        } else {
+            original.call(clip, install);
+        }
     }
 
     @Inject(method = {"playOnceAnimation"}, at = {@At("RETURN")}, remap = false)

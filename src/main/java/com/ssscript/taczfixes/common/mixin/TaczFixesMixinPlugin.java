@@ -98,7 +98,8 @@ public class TaczFixesMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".MixinEmbeddium")) {
             return EMBEDDIUM_PRESENT;
         }
-        if ("com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
+        if ("com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimationLayer".equals(mixinClassName)
+                || "com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAnimationManager".equals(mixinClassName)
                 || "com.ssscript.taczfixes.client.mixin.compat.pa.MixinPlayerAnimatorAdjustment".equals(mixinClassName)) {
             return PLAYER_ANIMATOR_PRESENT;
         }

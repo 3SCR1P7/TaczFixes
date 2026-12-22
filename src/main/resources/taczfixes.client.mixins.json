@@ -238,6 +238,7 @@
         "MixinObjectAnimationRunner",
         "compat.pa.MixinPlayerAnimatorAdjustment",
         "compat.pa.MixinPlayerAnimatorAnimationManager",
+        "compat.pa.MixinPlayerAnimationLayer",
         "compat.pa.MixinPlayerAnimatorCompat",
         "MixinCommonNetworkCache",
         "MixinRangefinderLock",
