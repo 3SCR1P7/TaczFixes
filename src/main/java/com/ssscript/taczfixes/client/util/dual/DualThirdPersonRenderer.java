@@ -68,7 +68,7 @@ public final class DualThirdPersonRenderer {
             handPhase = DualRenderContext.HandPhase.MAIN;
         }
         DualRenderContext.setPhase(handPhase);
-        applyThirdPersonGunAdjustment(entity, stack, offhand, poseStack);
+        applyMinigunPitchCorrection(entity, stack, poseStack);
         // TaCZ 只支持右手第三人称枪械渲染; 左手位置由外层姿态提供, 这里固定用右手上下文。
         LivingEntity previousHolder = GunBarrelHeat.setRenderHolder(entity);
         try {
@@ -91,16 +91,8 @@ public final class DualThirdPersonRenderer {
         poseStack.translate(side / 16.0F, 0.125F, -0.625F);
     }
 
-    public static void applyThirdPersonGunAdjustment(LivingEntity entity, ItemStack stack, boolean offhand,
-                                                     PoseStack poseStack) {
-        applyMinigunPitchCorrection(entity, stack, offhand, poseStack);
-        if (offhand) {
-            OffhandCameraController.applyModelRecoil(poseStack, stack, true);
-        }
-    }
-
     /* minigun 动画的枪械在双持第三人称使用 default 持枪动画时, 按两种动画的手臂俯仰差补偿枪口方向。 */
-    private static void applyMinigunPitchCorrection(LivingEntity entity, ItemStack stack, boolean offhand, PoseStack poseStack) {
+    static void applyMinigunPitchCorrection(LivingEntity entity, ItemStack stack, PoseStack poseStack) {
         GunDisplayInstance display = (GunDisplayInstance) TimelessAPI.getGunDisplay(stack).orElse(null);
         if (display == null) {
             return;

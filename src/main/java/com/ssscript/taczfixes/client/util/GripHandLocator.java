@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.util;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.mixin.MixinAnimationControllerAccessor;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
+import com.ssscript.taczfixes.client.util.dual.TrackingRig;
 import com.ssscript.taczfixes.client.util.refit.StandbySlotBuffer;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.AttachmentGroupOffsetHelper;
@@ -36,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
+import java.lang.ref.WeakReference;
 
 /** Applies an attachment's grip locator to the arm pose while TaCZ renders it. */
 public final class GripHandLocator {
@@ -86,7 +88,7 @@ public final class GripHandLocator {
     /** Resolves the animated hand node's model-space parent transform. */
     public static Matrix4f resolveGunPose(BedrockAnimatedModel animatedModel, Matrix4f handNodePose) {
         if (!(animatedModel instanceof BedrockGunModel gunModel) || handNodePose == null) return null;
-        BedrockPart handNode = gunModel.getNode("lefthand_pos");
+        BedrockPart handNode = TrackingRig.of(gunModel).supportHand();
         if (handNode == null) return null;
         PoseStack localHandPose = new PoseStack();
         StandbySlotBuffer.applyNodePathTransform(handNode, localHandPose);
@@ -106,6 +108,22 @@ public final class GripHandLocator {
             setup = new GripSetup(gunStack, gun);
             SETUPS.put(gunModel, setup);
         }
+        return resolveMount(gunModel, gunStack, setup);
+    }
+
+    /** Remote displays may share a model with the local first-person gun. */
+    public static final class RemoteGrip {
+        private GripSetup setup;
+
+        public GripTarget resolve(BedrockGunModel model, ItemStack stack) {
+            IGun gun = IGun.getIGunOrNull(stack);
+            if (gun == null) return null;
+            if (setup == null || !setup.matches(stack, gun)) setup = new GripSetup(stack, gun);
+            return resolveMount(model, stack, setup);
+        }
+    }
+
+    private static GripTarget resolveMount(BedrockGunModel gunModel, ItemStack gunStack, GripSetup setup) {
         LocatorMount locatorMount = setup.locator;
         if (locatorMount == null) return null;
         BedrockPart locator = findLocator(locatorMount.model());
@@ -143,7 +161,7 @@ public final class GripHandLocator {
     }
 
     private static float animationWeight(BedrockGunModel model, ItemStack gunStack, HumanoidArm arm, BedrockPart mount) {
-        BedrockPart handNode = model.getNode("lefthand_pos");
+        BedrockPart handNode = TrackingRig.of(model).supportHand();
         if (handNode == null) return 0f;
         GripSetup setup = SETUPS.get(model);
         if (setup == null) return 0f;
@@ -231,7 +249,14 @@ public final class GripHandLocator {
         AnimationController controller = stateMachine.getAnimationController();
         if (controller == null) return null;
         synchronized (controller) {
-            for (ObjectAnimationRunner runner : ((MixinAnimationControllerAccessor) controller).dualWield$getCurrentRunners()) {
+            var access = (MixinAnimationControllerAccessor) controller;
+            if (state.controller == null || state.controller.get() != controller) {
+                state.controller = new WeakReference<>(controller);
+                ObjectAnimation idle = TrackingRig.of(model).idle(access.dualWield$getPrototypes());
+                state.idleName = idle == null ? null : idle.name;
+                state.idleHandPosition = null;
+            }
+            for (ObjectAnimationRunner runner : access.dualWield$getCurrentRunners()) {
                 if (runner == null || runner.isStopped()) continue;
                 if (state.movesHand(runner.getAnimation())) return false;
                 ObjectAnimationRunner transition = runner.getTransitionTo();
@@ -347,13 +372,15 @@ public final class GripHandLocator {
 
     private static final class GripState {
         private final List<BedrockPart> handPath;
+        private WeakReference<AnimationController> controller;
+        private String idleName;
         private Vector3f idleHandPosition;
         private long lastCorrectionUpdateNanos;
         private float correctionWeight;
 
         // 常驻相机、呼吸和根节点轨道不影响握持基准。只检查相对骨骼链上会移动腕部的轨道。
         private boolean movesHand(ObjectAnimation animation) {
-            if (animation == null || isIdle(animation)) return false;
+            if (animation == null || isIdle(animation) || animation.name.equals(idleName)) return false;
             for (int index = 0; index < handPath.size(); index++) {
                 var channels = animation.getChannels().get(handPath.get(index).name);
                 if (channels == null || channels.isEmpty()) continue;

@@ -7,10 +7,9 @@ import com.ssscript.taczfixes.common.util.DualWieldEligibility;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.resource.GunDisplayInstance;
-import com.tacz.guns.compat.playeranimator.AnimationName;
+import com.tacz.guns.compat.playeranimator.PlayerAnimatorCompat;
 import java.util.Optional;
 import java.util.function.Consumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
@@ -85,15 +84,14 @@ public abstract class MixinPlayerAnimatorAnimationManager {
     }
 
     // The action layer may reject a new clip while the previous one is playing.
-    // Tag only the layer that actually accepts this local reload.
+    // Bind the layer to the actual player and display only when it accepts the action.
     @WrapOperation(method = "playOnceAnimation", at = @At(value = "INVOKE",
             target = "Ljava/util/Optional;ifPresent(Ljava/util/function/Consumer;)V"), remap = false)
-    private static void taczfixes$identifyReload(Optional<?> clip, Consumer<?> install, Operation<Void> original,
+    private static void taczfixes$identifyAction(Optional<?> clip, Consumer<?> install, Operation<Void> original,
                                                  AbstractClientPlayer player, GunDisplayInstance display,
                                                  ResourceLocation dataId, String animationName) {
-        if (player == Minecraft.getInstance().player && (AnimationName.RELOAD_UPPER.equals(animationName)
-                || AnimationName.LIE_RELOAD.equals(animationName))) {
-            DualWieldAnimatorContext.withReloadModel(display.getGunModel(), () -> original.call(clip, install));
+        if (dataId.equals(PlayerAnimatorCompat.ONCE_UPPER_ANIMATION)) {
+            DualWieldAnimatorContext.withAction(player, display.getGunModel(), () -> original.call(clip, install));
         } else {
             original.call(clip, install);
         }

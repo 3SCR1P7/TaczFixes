@@ -98,7 +98,7 @@ public final class DualFirstPersonRenderer {
             DualFocusAimState.applyFirstPersonOffhandLowReady(poseStack, partialTick);
             // 副手模型开火后坐/抖动: 主手由 TaCZ FirstPersonRenderGunEvent 的 shoot sway 提供,
             // 副手没有对应事件, 这里用 OffhandCameraController 的 spline 模型后坐补偿接上。
-            OffhandCameraController.applyModelRecoil(poseStack, stack, false);
+            OffhandCameraController.applyFirstPersonModelRecoil(poseStack, stack);
             DualRenderContext.captureOffhandModelBase(model, poseStack.last().pose());
             MuzzleFlashRender.isSelf = true;
             ShellRender.isSelf = true;

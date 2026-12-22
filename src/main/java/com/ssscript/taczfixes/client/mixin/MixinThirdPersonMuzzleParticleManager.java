@@ -25,7 +25,6 @@ public abstract class MixinThirdPersonMuzzleParticleManager {
 
     @Inject(method = "onShoot", at = @At("HEAD"))
     private static void taczfixes$recordAfterSmokeShot(LivingEntity shooter, ItemStack stack, CallbackInfo callback) {
-        com.ssscript.taczfixes.client.util.dual.ThirdPersonAnimationTracker.recordShot(shooter, stack);
         MuzzleAfterSmoke.onShoot(shooter, stack);
         GunBarrelHeat.onShoot(shooter, stack);
         // 远端玩家也记录一次, 供第三人称火光按手过滤。

@@ -63,8 +63,6 @@ public final class OffhandCameraController {
     private static final float MODEL_SIDE_TRANSLATION_SCALE = 0.0035f;
     private static final float MAX_MODEL_PITCH_DEGREES = 16.0f;
     private static final float MAX_MODEL_YAW_DEGREES = 10.0f;
-    private static final float THIRD_PERSON_MINIMUM_PITCH_DEGREES = 12.0f;
-    private static final float THIRD_PERSON_BACK_TRANSLATION_SCALE = 0.006f;
     private static final long MODEL_IMPULSE_VISIBLE_TIME_MS = 180;
     private static PolynomialSplineFunction pitchSplineFunction;
     private static PolynomialSplineFunction yawSplineFunction;
@@ -374,8 +372,7 @@ public final class OffhandCameraController {
         }
     }
 
-    static void applyModelRecoil(PoseStack poseStack, ItemStack renderedStack, boolean thirdPerson) {
-        float f;
+    static void applyFirstPersonModelRecoil(PoseStack poseStack, ItemStack renderedStack) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (poseStack == null || !DualWieldEligibility.isDualWielding(player) || shootTimestamp < 0 || !matchesRecoilSource(renderedStack)) {
             return;
@@ -393,24 +390,9 @@ public final class OffhandCameraController {
             if (Math.abs(yaw) < Math.abs(minimumYaw)) {
                 yaw = clampFinite(minimumYaw, -10.0f, MAX_MODEL_YAW_DEGREES);
             }
-            if (thirdPerson) {
-                float pitchDirection = pendingModelPitch < 0.0f ? -1.0f : 1.0f;
-                float visiblePitch = pitchDirection * THIRD_PERSON_MINIMUM_PITCH_DEGREES * envelope;
-                if (Math.abs(pitch) < Math.abs(visiblePitch)) {
-                    pitch = clampFinite(visiblePitch, -16.0f, MAX_MODEL_PITCH_DEGREES);
-                }
-            }
         }
-        if (Math.abs(pitch) < 1.0E-4f && Math.abs(yaw) < 1.0E-4f) {
-            return;
-        }
-        if (thirdPerson) {
-            f = THIRD_PERSON_BACK_TRANSLATION_SCALE;
-        } else {
-            f = MODEL_BACK_TRANSLATION_SCALE;
-        }
-        float backTranslationScale = f;
-        poseStack.translate((-yaw) * MODEL_SIDE_TRANSLATION_SCALE, (-Math.max(pitch, 0.0f)) * 0.0025f, Math.max(Math.abs(pitch), Math.abs(yaw) * 0.5f) * backTranslationScale);
+        if (Math.abs(pitch) < 1.0E-4f && Math.abs(yaw) < 1.0E-4f) return;
+        poseStack.translate((-yaw) * MODEL_SIDE_TRANSLATION_SCALE, (-Math.max(pitch, 0.0f)) * 0.0025f, Math.max(Math.abs(pitch), Math.abs(yaw) * 0.5f) * MODEL_BACK_TRANSLATION_SCALE);
         poseStack.mulPose(Axis.XP.rotationDegrees((-pitch) * MODEL_PITCH_ROTATION_SCALE));
         poseStack.mulPose(Axis.YP.rotationDegrees(yaw * MODEL_YAW_ROTATION_SCALE));
         poseStack.mulPose(Axis.ZP.rotationDegrees((-yaw) * MODEL_ROLL_ROTATION_SCALE));

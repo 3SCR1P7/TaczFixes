@@ -72,8 +72,7 @@ public abstract class MixinDualItemInHandLayer<T extends LivingEntity, M extends
         try {
             getParentModel().translateToHand(physicalArm, poseStack);
             boolean nativeHeldItem = !DualThirdPersonRenderer.isDualMode(entity);
-            var playerAnimation = com.ssscript.taczfixes.client.util.dual.ThirdPersonPlayerAnimatorTransforms
-                    .capture(entity, physicalArm);
+            var playerAnimation = nativeHeldItem ? ThirdPersonAnimationTracker.playerAnimation(entity, physicalArm) : null;
             if (nativeHeldItem) {
                 com.ssscript.taczfixes.client.util.dual.ThirdPersonPlayerAnimatorTransforms
                         .applyArmBend(playerAnimation, poseStack);

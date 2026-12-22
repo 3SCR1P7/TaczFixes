@@ -9,11 +9,13 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class ThirdPersonPlayerAnimatorTransforms {
     private static final Api API = Api.load();
+    private static final Pose IDENTITY = new Pose(new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(1f));
 
     private ThirdPersonPlayerAnimatorTransforms() {
     }
@@ -42,7 +44,8 @@ public final class ThirdPersonPlayerAnimatorTransforms {
     }
 
     public static void applyArmBend(Pose pose, PoseStack poseStack) {
-        Vector3f bend = pose.bend();
+        if (pose == IDENTITY || pose.bend.y == 0f) return;
+        Vector3f bend = pose.bend;
         float axisAngle = -bend.x;
         Vector3f axis = new Vector3f((float) Math.cos(axisAngle), 0.0F, (float) Math.sin(axisAngle));
         poseStack.translate(0.0F, 0.25F, 0.0F);
@@ -51,9 +54,10 @@ public final class ThirdPersonPlayerAnimatorTransforms {
     }
 
     public static void applyHeldItem(Pose pose, PoseStack poseStack) {
-        Vector3f scale = pose.itemScale();
-        Vector3f position = pose.itemPosition();
-        Vector3f rotation = pose.itemRotation();
+        if (pose == IDENTITY) return;
+        Vector3f scale = pose.itemScale;
+        Vector3f position = pose.itemPosition;
+        Vector3f rotation = pose.itemRotation;
         poseStack.scale(scale.x, scale.y, scale.z);
         poseStack.translate(position.x / 16.0F, position.y / 16.0F, position.z / 16.0F);
         poseStack.mulPose(Axis.ZP.rotation(rotation.z));
@@ -87,7 +91,7 @@ public final class ThirdPersonPlayerAnimatorTransforms {
         }
 
         public Matrix4f bendMatrix() {
-            Vector3f bend = bend();
+            if (bend.y == 0f) return new Matrix4f();
             float axisAngle = -bend.x;
             Vector3f axis = new Vector3f((float) Math.cos(axisAngle), 0.0F, (float) Math.sin(axisAngle));
             return new Matrix4f().translate(0.0F, 0.25F, 0.0F)
@@ -107,13 +111,13 @@ public final class ThirdPersonPlayerAnimatorTransforms {
         }
 
         private static Pose identity() {
-            return new Pose(new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(1.0F));
+            return IDENTITY;
         }
     }
 
     private static final class Api {
         private final Class<?> playerType;
-        private final Class<?> transformType;
+        private final Map<String, Object> transforms = new HashMap<>();
         private final Method animationMethod;
         private final Method activeMethod;
         private final Method transformMethod;
@@ -122,14 +126,15 @@ public final class ThirdPersonPlayerAnimatorTransforms {
         private final Method getY;
         private final Method getZ;
         private final Constructor<?> vectorConstructor;
-        private final Field zeroVector;
 
         private Api(Class<?> playerType, Class<?> transformType,
                     Method animationMethod, Method activeMethod, Method transformMethod,
                     Method bendEnabledMethod, Method getX, Method getY, Method getZ,
-                    Constructor<?> vectorConstructor, Field zeroVector) {
+                    Constructor<?> vectorConstructor) {
             this.playerType = playerType;
-            this.transformType = transformType;
+            for (Object type : transformType.getEnumConstants()) {
+                transforms.put(((Enum<?>) type).name(), type);
+            }
             this.animationMethod = animationMethod;
             this.activeMethod = activeMethod;
             this.transformMethod = transformMethod;
@@ -138,7 +143,6 @@ public final class ThirdPersonPlayerAnimatorTransforms {
             this.getY = getY;
             this.getZ = getZ;
             this.vectorConstructor = vectorConstructor;
-            this.zeroVector = zeroVector;
         }
 
         private static Api load() {
@@ -148,15 +152,20 @@ public final class ThirdPersonPlayerAnimatorTransforms {
                 Class<?> processor = Class.forName("dev.kosmx.playerAnim.core.impl.AnimationProcessor", false, loader);
                 Class<?> transform = Class.forName("dev.kosmx.playerAnim.api.TransformType", false, loader);
                 Class<?> vector = Class.forName("dev.kosmx.playerAnim.core.util.Vec3f", false, loader);
-                Class<?> helper = Class.forName("dev.kosmx.playerAnim.impl.Helper", false, loader);
+                Method bend = null;
+                try {
+                    bend = Class.forName("dev.kosmx.playerAnim.impl.Helper", false, loader).getMethod("isBendEnabled");
+                } catch (ReflectiveOperationException | LinkageError ignored) {
+                    // Held-item transforms are independent of the optional bend implementation.
+                }
+                if (!transform.isEnum()) return null;
                 return new Api(player, transform,
                         player.getMethod("playerAnimator_getAnimation"),
                         processor.getMethod("isActive"),
                         processor.getMethod("get3DTransform", String.class, transform, vector),
-                        helper.getMethod("isBendEnabled"),
+                        bend,
                         vector.getMethod("getX"), vector.getMethod("getY"), vector.getMethod("getZ"),
-                        vector.getConstructor(float.class, float.class, float.class),
-                        vector.getField("ZERO"));
+                        vector.getConstructor(float.class, float.class, float.class));
             } catch (ReflectiveOperationException | LinkageError exception) {
                 return null;
             }
@@ -171,6 +180,7 @@ public final class ThirdPersonPlayerAnimatorTransforms {
         }
 
         private boolean isBendEnabled() {
+            if (bendEnabledMethod == null) return false;
             try {
                 return (Boolean) bendEnabledMethod.invoke(null);
             } catch (ReflectiveOperationException | LinkageError exception) {
@@ -180,17 +190,14 @@ public final class ThirdPersonPlayerAnimatorTransforms {
 
         private Vector3f transform(Object animation, String part, String transformName,
                                    float x, float y, float z) throws ReflectiveOperationException {
-            Object fallback = x == 0.0F && y == 0.0F && z == 0.0F && transformName.equals("ROTATION")
-                    ? zeroVector.get(null) : vectorConstructor.newInstance(x, y, z);
-            Object type;
-            try {
-                type = transformType.getField(transformName).get(null);
-            } catch (NoSuchFieldException exception) {
-                return new Vector3f(x, y, z);
-            }
+            Object type = transforms.get(transformName);
+            if (type == null) return new Vector3f(x, y, z);
+            Object fallback = vectorConstructor.newInstance(x, y, z);
             Object value = transformMethod.invoke(animation, part, type, fallback);
-            return new Vector3f(((Number) getX.invoke(value)).floatValue(),
+            if (value == null) return new Vector3f(x, y, z);
+            Vector3f result = new Vector3f(((Number) getX.invoke(value)).floatValue(),
                     ((Number) getY.invoke(value)).floatValue(), ((Number) getZ.invoke(value)).floatValue());
+            return result.isFinite() ? result : new Vector3f(x, y, z);
         }
     }
 }
