@@ -15,11 +15,21 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.world.item.ItemStack;
 
 public final class NoiseState {
     private static final double NEARBY_SHOT_RANGE_SQUARED = 16.0D * 16.0D;
     private static final double NEARBY_FULL_NOISE_RANGE_SQUARED = 4.0D * 4.0D;
+    private static final long OCCLUSION_CACHE_MS = 100L;
+    private static final Map<UUID, Occlusion> OCCLUSION_CACHE = new HashMap<>();
     private static final SoundEvent RING = SoundEvent.createVariableRangeEvent(
             ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "fire_noise_ring"));
     private static double value;
@@ -88,6 +98,7 @@ public final class NoiseState {
             return;
         }
         double attenuation = NEARBY_FULL_NOISE_RANGE_SQUARED / Math.max(NEARBY_FULL_NOISE_RANGE_SQUARED, distanceSquared);
+        attenuation *= occlusionAttenuation(player, shooter);
         double noise = TaczFixesDataManager.resolveFireNoise(stack) * attenuation;
         if (noise <= 0.0D) {
             return;
@@ -200,6 +211,7 @@ public final class NoiseState {
             ringing = null;
         }
         owner = null;
+        OCCLUSION_CACHE.clear();
         value = 0.0D;
         mainStopAt = offhandStopAt = nearbyStopAt = 0L;
         filterIntensity = soundProofingFilterIntensity = ringVolume = 0.0F;
@@ -223,15 +235,59 @@ public final class NoiseState {
     }
 
     private static double soundProofing(LocalPlayer player) {
-        return player.getAttributeValue(TaczFixesMod.SOUND_PROOFING_ATTRIBUTE.get());
+        double value = player.getAttributeValue(TaczFixesMod.SOUND_PROOFING_ATTRIBUTE.get());
+        return Double.isFinite(value) ? Math.max(0.0D, Math.min(1.0D, value)) : 0.0D;
+    }
+
+    /**
+     * Sound occlusion is intentionally cached for a short period. Gunfire events can arrive
+     * several times in one client tick, and tracing every event would make busy firefights
+     * needlessly expensive. The cache is keyed by the shooter and invalidated when either
+     * endpoint changes block position.
+     */
+    private static double occlusionAttenuation(LocalPlayer listener, LivingEntity shooter) {
+        long now = GunTime.nowMillis();
+        UUID id = shooter.getUUID();
+        Occlusion cached = OCCLUSION_CACHE.get(id);
+        int listenerPos = listener.blockPosition().hashCode();
+        int shooterPos = shooter.blockPosition().hashCode();
+        if (cached != null && now - cached.time <= OCCLUSION_CACHE_MS
+                && cached.listenerPos == listenerPos && cached.shooterPos == shooterPos) {
+            return cached.attenuation;
+        }
+
+        Vec3 start = listener.getEyePosition();
+        Vec3 end = shooter.getEyePosition();
+        BlockHitResult hit = listener.level().clip(new ClipContext(start, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, listener));
+        double attenuation = 1.0D;
+        if (hit.getType() != HitResult.Type.MISS) {
+            var state = listener.level().getBlockState(hit.getBlockPos());
+            if (!state.isAir()) {
+                double hardness = state.getDestroySpeed(listener.level(), hit.getBlockPos());
+                if (hardness < 0.0D) {
+                    attenuation = 0.12D;
+                } else if (state.isSolidRender(listener.level(), hit.getBlockPos())) {
+                    attenuation = 0.30D + 0.18D / (1.0D + Math.sqrt(Math.max(0.0D, hardness)));
+                } else {
+                    attenuation = 0.72D;
+                }
+            }
+        }
+        attenuation = Math.max(0.08D, Math.min(1.0D, attenuation));
+        OCCLUSION_CACHE.put(id, new Occlusion(now, listenerPos, shooterPos, attenuation));
+        return attenuation;
+    }
+
+    private record Occlusion(long time, int listenerPos, int shooterPos, double attenuation) {
     }
 
 
     private static void updateIntensity(int max) {
-        filterIntensity = Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()
-                * intensity(Config.FIRE_NOISE_FILTER_THRESHOLD.get(), max);
-        fireNoiseRingVolume = Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
-                * intensity(Config.FIRE_NOISE_TINNITUS_THRESHOLD.get(), max);
+        filterIntensity = clamp01(Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()
+                * intensity(Config.FIRE_NOISE_FILTER_THRESHOLD.get(), max));
+        fireNoiseRingVolume = clamp01(Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
+                * intensity(Config.FIRE_NOISE_TINNITUS_THRESHOLD.get(), max));
         updateRingingVolume();
     }
 
@@ -275,6 +331,10 @@ public final class NoiseState {
             ringing = new RingingSound();
             soundManager.play(ringing);
         }
+    }
+
+    private static float clamp01(float value) {
+        return Math.max(0.0F, Math.min(1.0F, value));
     }
 
     private static float intensity(int threshold, int max) {

@@ -2,6 +2,9 @@ package com.ssscript.taczfixes.client.mixin.shader;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.render.GunOpacity;
+import com.tacz.guns.client.model.BedrockAttachmentModel;
+import com.tacz.guns.client.model.BedrockGunModel;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.tacz.guns.client.model.bedrock.BedrockModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -40,6 +43,10 @@ public abstract class MixinBedrockModelPbr {
 
     @ModifyVariable(method = RENDER, at = @At("HEAD"), argsOnly = true, remap = false)
     private RenderType taczfixes$pbr(RenderType original) {
+        BedrockModel model = (BedrockModel) (Object) this;
+        if (model instanceof BedrockGunModel || model instanceof BedrockAttachmentModel) {
+            return GunOpacity.resolve(original);
+        }
         return PbrRenderer.resolve(original);
     }
 

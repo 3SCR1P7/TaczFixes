@@ -66,7 +66,7 @@ public final class WeaponPoseSync {
                     || display.getAnimationStateMachine().getAnimationController() != controller) return;
             action = WeaponGaze.action(display.getAnimationStateMachine(), ShellReloadPose.reloading(hand));
         } else {
-            if (!LrWeapons.supports(stack)) return;
+            if (!LrWeapons.canTrack(stack)) return;
             var renderer = LrWeaponRender.renderer(stack);
             if (renderer == null || renderer.getModel(stack) != model) return;
             action = WeaponGaze.action(renderer.getStateMachine(stack), false);
@@ -132,7 +132,7 @@ public final class WeaponPoseSync {
                 || !message.weapon().equals(ClientMessageWeaponPose.weaponId(stack))) return;
         BedrockAnimatedModel model;
         GunDisplayInstance display = null;
-        if (LrWeapons.supports(stack)) {
+        if (LrWeapons.canTrack(stack)) {
             if (message.hand() != InteractionHand.MAIN_HAND) return;
             var renderer = LrWeaponRender.renderer(stack);
             model = renderer == null ? null : renderer.getModel(stack);
@@ -205,7 +205,7 @@ public final class WeaponPoseSync {
             if (display != null) {
                 return TimelessAPI.getGunDisplay(stack).orElse(null) == display && display.getGunModel() == model;
             }
-            if (!LrWeapons.supports(stack)) return false;
+            if (!LrWeapons.canTrack(stack)) return false;
             var renderer = LrWeaponRender.renderer(stack);
             return renderer != null && renderer.getModel(stack) == model;
         }

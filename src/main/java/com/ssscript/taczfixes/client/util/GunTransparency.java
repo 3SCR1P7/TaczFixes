@@ -24,7 +24,7 @@ public final class GunTransparency {
         if (texture == null) {
             return false;
         }
-        return CACHE.computeIfAbsent(texture, GunTransparency::scan);
+        return CACHE.computeIfAbsent(GunRecolorManager.sourceOf(texture), GunTransparency::scan);
     }
 
     private static boolean scan(ResourceLocation texture) {

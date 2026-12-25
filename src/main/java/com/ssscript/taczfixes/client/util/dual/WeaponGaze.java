@@ -79,7 +79,9 @@ public final class WeaponGaze {
                 desiredYaw = influence * Mth.clamp(Mth.wrapDegrees((targetYaw - baseYaw) * Mth.RAD_TO_DEG)
                         * Mth.DEG_TO_RAD, -0.85f, 0.85f);
             }
-            float blend = 1f - (float) Math.exp(-dt * (count == 0 ? 13f : 17f));
+            // Keep the head from snapping when a reload/inspect clip changes camera keys.
+            // A short, frame-rate independent response is still immediate enough for aiming.
+            float blend = 1f - (float) Math.exp(-dt * (count == 0 ? 9f : 12f));
             pitch = Mth.lerp(blend, pitch, desiredPitch);
             yaw = Mth.lerp(blend, yaw, desiredYaw);
             if (count == 0 && Math.abs(pitch) + Math.abs(yaw) < 0.0005f) pitch = yaw = 0f;

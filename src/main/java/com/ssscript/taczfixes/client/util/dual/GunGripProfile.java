@@ -21,6 +21,8 @@ final class GunGripProfile {
     private final Contact trigger;
     private final Contact support;
     private final boolean freeAtRest;
+    final boolean consumable;
+    final boolean leftCarriesItem;
     private final HeldPart magazine;
     private final HeldPart spare;
     private final HeldPart separate;
@@ -30,9 +32,11 @@ final class GunGripProfile {
     final PoseInertia.Rotation rotation = new PoseInertia.Rotation();
     private long timestamp;
 
-    GunGripProfile(AnimationController controller, float handOffset, TrackingRig rig, BedrockAnimatedModel model) {
+    GunGripProfile(AnimationController controller, float handOffset, TrackingRig rig, BedrockAnimatedModel model,
+                   boolean consumable) {
         BedrockPart[] body = rig.bodyPath();
         this.rig = rig;
+        this.consumable = consumable;
         this.controller = controller;
         this.handOffset = handOffset;
         ObjectAnimation idle = null;
@@ -42,6 +46,7 @@ final class GunGripProfile {
                 idle = rig.idle(clips);
             }
         }
+        leftCarriesItem = consumable && rig.leftCarriesItem(model, idle);
         Matrix4f reference = idle == null || body == null ? null : idleTransform(body, idle);
         if (usable(reference)) reference.invert();
         else reference = null;
@@ -91,8 +96,8 @@ final class GunGripProfile {
         return delta.lengthSquared() > 0.43f * 0.43f;
     }
 
-    boolean matches(AnimationController controller, float offset, TrackingRig rig) {
-        return this.controller == controller && handOffset == offset && this.rig == rig;
+    boolean matches(AnimationController controller, float offset, TrackingRig rig, boolean consumable) {
+        return this.controller == controller && handOffset == offset && this.rig == rig && this.consumable == consumable;
     }
 
     Vector3f idleTrigger(Matrix4f base) {

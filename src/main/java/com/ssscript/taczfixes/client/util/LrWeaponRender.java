@@ -10,6 +10,7 @@ import com.tacz.guns.client.animation.statemachine.ItemAnimationStateContext;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer;
 import me.xjqsh.lrtactical.api.LrTacticalAPI;
+import me.xjqsh.lrtactical.api.item.IConsumable;
 import me.xjqsh.lrtactical.api.item.IThrowable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -166,6 +167,12 @@ public final class LrWeaponRender {
         if (renderer instanceof MixinLrShieldTransforms shield) {
             transforms = shield.taczfixes$transforms();
             offset = shield.taczfixes$displayOffset();
+        } else if (stack.getItem() instanceof IConsumable) {
+            var display = LrTacticalAPI.getConsumableDisplay(stack).orElse(null);
+            if (display != null) {
+                transforms = display.getTransforms();
+                offset = display.getDisplayOffset();
+            }
         } else if (stack.getItem() instanceof IThrowable) {
             var display = LrTacticalAPI.getThrowableDisplay(stack).orElse(null);
             if (display != null) {
@@ -182,10 +189,14 @@ public final class LrWeaponRender {
         PoseStack pose = new PoseStack();
         ItemDisplayContext context = arm == HumanoidArm.RIGHT ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
                 : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
-        // Vanilla's -0.5 item origin cancels the renderer's pivot translation.
+        // Match LRTactical's renderByItem sequence exactly. The half-block translations
+        // surround ItemTransform, so omitting them changes the pivot for scaled/rotated
+        // consumables and makes them float in third person.
+        pose.translate(0.5f, 0.5f, 0.5f);
         if (transforms != null) transforms.getTransform(context).apply(false, pose);
+        pose.translate(-0.5f, -0.5f, -0.5f);
         if (offset != null) pose.translate(offset.x, offset.y, offset.z);
-        pose.translate(0, 1, 0);
+        pose.translate(0.5f, 1.5f, 0.5f);
         pose.mulPose(Axis.ZP.rotationDegrees(180));
         return pose.last().pose();
     }

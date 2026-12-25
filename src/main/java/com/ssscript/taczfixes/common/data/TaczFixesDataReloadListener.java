@@ -77,11 +77,12 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
             JsonObject root = element.getAsJsonObject();
             if (!root.has("taczfixes") && !root.has("gunsmithlib_extension")) continue;
             try {
-                GunTaczFixesData data = root.has("taczfixes")
-                        ? GSON.fromJson(root.get("taczfixes"), GunTaczFixesData.class)
+                JsonElement resolvedTaczFixes = resolveTaczFixes(entry.getKey(), all, new HashSet<>());
+                GunTaczFixesData data = resolvedTaczFixes != null
+                        ? GSON.fromJson(resolvedTaczFixes, GunTaczFixesData.class)
                         : new GunTaczFixesData();
                 if (data != null) {
-                    JsonElement tfElement = root.get("taczfixes");
+                    JsonElement tfElement = resolvedTaczFixes;
                     if (tfElement != null && tfElement.isJsonObject()) {
                         JsonElement rmElement = tfElement.getAsJsonObject().get("recoil_multiplier");
                         if (rmElement != null && rmElement.isJsonObject()) {
@@ -99,6 +100,28 @@ public class TaczFixesDataReloadListener implements PreparableReloadListener {
                 LOGGER.error("taczfixes: failed to parse taczfixes of gun data {}", entry.getKey(), ex);
             }
         }
+    }
+
+    private static JsonElement resolveTaczFixes(ResourceLocation id, Map<ResourceLocation, JsonElement> all, Set<ResourceLocation> visiting) {
+        JsonElement element = all.get(id);
+        if (element == null || !element.isJsonObject()) return null;
+        JsonElement raw = element.getAsJsonObject().get("taczfixes");
+        if (raw == null || !raw.isJsonObject()) return raw;
+        JsonObject child = raw.getAsJsonObject().deepCopy();
+        JsonElement inherit = child.get("inherit");
+        if (inherit == null || !inherit.isJsonPrimitive() || !visiting.add(id)) return child;
+        ResourceLocation parent = ResourceLocation.tryParse(inherit.getAsString());
+        JsonElement parentResolved = parent == null ? null : resolveTaczFixes(parent, all, visiting);
+        if (parent != null && parentResolved == null) {
+            LOGGER.warn("taczfixes: inherited data {} references missing gun data {}", id, parent);
+        }
+        visiting.remove(id);
+        if (parentResolved != null && parentResolved.isJsonObject()) {
+            JsonObject merged = parentResolved.getAsJsonObject().deepCopy();
+            for (var entry : child.entrySet()) merged.add(entry.getKey(), entry.getValue());
+            return merged;
+        }
+        return child;
     }
 
     public static Map<ResourceLocation, GunTaczFixesData> scanFileSystemGunData() {

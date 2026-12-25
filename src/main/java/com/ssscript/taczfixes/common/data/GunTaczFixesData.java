@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 public class GunTaczFixesData {
+    /** 可选的父枪械 data ID。子 data 中填写的字段覆盖父 data，其余字段继承。 */
+    public String inherit;
     public Integer refit_point;
     public Double limb_factor;
     public Boolean allow_animation_zoom;

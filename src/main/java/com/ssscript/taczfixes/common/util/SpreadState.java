@@ -41,16 +41,26 @@ public class SpreadState {
         if (shooter == null || gunId == null || params == null) return;
         Entry entry = STATES.computeIfAbsent(new Key(shooter.getUUID(), offhand), k -> new ConcurrentHashMap<>())
                 .computeIfAbsent(gunId, k -> new Entry(shooter));
-        entry.stacks = Math.min(entry.stacks + 1, params.maxStack);
-        entry.lastShotTime = System.currentTimeMillis();
-        entry.params = params;
+        synchronized (entry) {
+            long now = System.currentTimeMillis();
+            decay(entry, now, params);
+            entry.stacks = Math.min(entry.stacks + 1, Math.max(0, params.maxStack));
+            entry.lastShotTime = now;
+            entry.params = params;
+        }
     }
 
     public static float modifyInaccuracy(LivingEntity shooter, boolean offhand, ResourceLocation gunId, InaccuracyParams params, float baseInaccuracy) {
         if (shooter == null || gunId == null) return baseInaccuracy;
         Map<ResourceLocation, Entry> perGun = STATES.get(new Key(shooter.getUUID(), offhand));
         Entry entry = perGun == null ? null : perGun.get(gunId);
-        int currentStacks = entry == null ? 0 : Math.max(0, entry.stacks - 1);
+        int currentStacks = 0;
+        if (entry != null) {
+            synchronized (entry) {
+                decay(entry, System.currentTimeMillis(), params);
+                currentStacks = Math.max(0, entry.stacks - 1);
+            }
+        }
         return applyPenalty(baseInaccuracy, currentStacks, params);
     }
 
@@ -58,7 +68,9 @@ public class SpreadState {
         Map<ResourceLocation, Entry> perGun = STATES.get(new Key(shooter.getUUID(), offhand));
         Entry entry = perGun == null ? null : perGun.get(gunId);
         if (entry != null) {
-            entry.lastShotTime = System.currentTimeMillis();
+            synchronized (entry) {
+                entry.lastShotTime = System.currentTimeMillis();
+            }
         }
     }
 
@@ -69,6 +81,21 @@ public class SpreadState {
         float percMultiplier = 1.0f + (float) (stacks * shotPercent);
         float flatAdd = (float) (stacks * shotAddend);
         return baseInaccuracy * percMultiplier + flatAdd;
+    }
+
+    private static void decay(Entry entry, long now, InaccuracyParams params) {
+        if (entry.stacks <= 0 || params == null) return;
+        long delay = Math.max(0L, params.cooldownDelay);
+        if (now - entry.lastShotTime < delay) return;
+        int stacksToRemove;
+        if (params.shotPercent <= 0.0D) {
+            stacksToRemove = 1;
+        } else {
+            stacksToRemove = (int) Math.ceil(Math.max(0.0D, params.cooldownSpeed) / params.shotPercent);
+            stacksToRemove = Math.max(1, stacksToRemove);
+        }
+        entry.stacks = Math.max(0, entry.stacks - stacksToRemove);
+        entry.lastShotTime = now;
     }
 
     public static void clear(UUID playerId) {
@@ -90,18 +117,10 @@ public class SpreadState {
                     guns.remove();
                     continue;
                 }
-                if (entry.stacks <= 0) continue;
                 InaccuracyParams params = entry.params;
                 if (params == null) continue;
-                if (now - entry.lastShotTime >= params.cooldownDelay) {
-                    int stacksToRemove;
-                    if (params.shotPercent <= 0) {
-                        stacksToRemove = 1;
-                    } else {
-                        stacksToRemove = (int) Math.ceil(params.cooldownSpeed / params.shotPercent);
-                        if (stacksToRemove < 1) stacksToRemove = 1;
-                    }
-                    entry.stacks = Math.max(0, entry.stacks - stacksToRemove);
+                synchronized (entry) {
+                    decay(entry, now, params);
                 }
             }
             if (perGun.isEmpty()) {

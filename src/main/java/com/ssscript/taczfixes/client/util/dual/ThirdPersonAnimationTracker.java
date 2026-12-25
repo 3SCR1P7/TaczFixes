@@ -164,7 +164,7 @@ public final class ThirdPersonAnimationTracker {
     private static void prune(EntityPose pose) {
         pose.guns.keySet().retainAll(pose.samples.keySet());
         PoseSample main = pose.samples.get(InteractionHand.MAIN_HAND);
-        if (main != null && LrWeapons.supports(main.stack())) pose.guns.remove(InteractionHand.MAIN_HAND);
+        if (main != null && LrWeapons.canTrack(main.stack())) pose.guns.remove(InteractionHand.MAIN_HAND);
         pose.profiles.keySet().retainAll(pose.samples.keySet());
         pose.reloadAnchors.keySet().retainAll(pose.guns.keySet());
         pose.arms.values().removeIf(arm -> !pose.profiles.containsValue(arm.profile()));
@@ -178,10 +178,10 @@ public final class ThirdPersonAnimationTracker {
         if (instance != null) {
             ItemStack visible = instance.currentItem();
             if (isBlacklisted(visible)) return selected;
-            if (IGun.getIGunOrNull(visible) != null || LrWeapons.supports(visible)) return visible;
+            if (IGun.getIGunOrNull(visible) != null || LrWeapons.canTrack(visible)) return visible;
         }
         // A hotbar selection can precede the client tick that creates its instance.
-        if (IGun.getIGunOrNull(selected) != null || LrWeapons.supports(selected)) return ItemStack.EMPTY;
+        if (IGun.getIGunOrNull(selected) != null || LrWeapons.canTrack(selected)) return ItemStack.EMPTY;
         return selected;
     }
 
@@ -197,7 +197,7 @@ public final class ThirdPersonAnimationTracker {
 
     private static void updateMainHand(LocalPlayer player, ItemStack stack, float partialTick) {
         boolean puttingAway = FirstPersonRenderHandler.shouldLockVanilla(InteractionHand.MAIN_HAND);
-        if (LrWeapons.supports(stack)) {
+        if (LrWeapons.canTrack(stack)) {
             var renderer = LrWeaponRender.renderer(stack);
             BedrockAnimatedModel weapon = LrWeaponRender.sample(renderer, player, stack, partialTick, puttingAway);
             if (weapon != null) {
@@ -251,13 +251,14 @@ public final class ThirdPersonAnimationTracker {
             InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
             sample = currentSample(entity, other);
             palm = sample == null ? null : sample.animatedLeftPalm();
-            if (sample != null && sample.grips() != null && sample.grips().supportMotion() < 0.05f) return null;
+            if (sample != null && !sample.profile().consumable && sample.grips() != null
+                    && sample.grips().supportMotion() < 0.05f) return null;
         }
         if (!valid(palm)) {
             return null;
         }
         boolean offhand = sample.hand() == InteractionHand.OFF_HAND;
-        boolean holding = palm == sample.animatedRightPalm();
+        boolean holding = palm == sample.holdingPalm();
         Vector3f focus = holding ? sample.focus() : null;
         HeldPart part = sample.grips() == null ? null : sample.grips().part();
         if (offhand) {
@@ -303,7 +304,7 @@ public final class ThirdPersonAnimationTracker {
         }
         InteractionHand hand = stack == entity.getOffhandItem() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         PoseSample sample = currentSample(entity, hand);
-        return sample != null && sameGun(sample.stack(), stack) && valid(sample.animatedRightPalm());
+        return sample != null && sameGun(sample.stack(), stack) && valid(sample.holdingPalm());
     }
 
     public record YsmHandTarget(HumanoidArm sourceArm, Matrix4f palm, Vector3f focus, boolean carriesPart) {
@@ -421,7 +422,7 @@ public final class ThirdPersonAnimationTracker {
                 playerAnimation(entity, mainArm);
         ThirdPersonPlayerAnimatorTransforms.Pose offPlayerAnimation =
                 playerAnimation(entity, offArm);
-        if (main != null && LrWeapons.supports(main.stack()) && valid(main.animatedRightPalm()) && head != null) {
+        if (main != null && LrWeapons.canTrack(main.stack()) && valid(main.holdingPalm()) && head != null) {
             applyLrPose(entity, main, mainArm, model, slimArms, swing,
                     mainPlayerAnimation.bendMatrix(), offPlayerAnimation.bendMatrix());
         } else {
@@ -479,7 +480,7 @@ public final class ThirdPersonAnimationTracker {
     static void finishRemote(AbstractClientPlayer player) {
         EntityPose pose = POSES.get(player);
         PoseSample main = pose.samples.get(InteractionHand.MAIN_HAND);
-        if (LrWeapons.loaded() && (main == null || !LrWeapons.supports(main.stack()))) {
+        if (LrWeapons.loaded() && (main == null || !LrWeapons.canTrack(main.stack()))) {
             LrWeaponRender.removeRemote(player);
         }
         if (pose.samples.isEmpty()) POSES.remove(player);
@@ -491,7 +492,7 @@ public final class ThirdPersonAnimationTracker {
                               float run, float mounted, WeaponGaze.Action action) {
         if (display != null && model instanceof BedrockGunModel gun) {
             captureGun(player, hand, stack, gun, display, reload, mounted, action);
-        } else if (LrWeapons.supports(stack)) {
+        } else if (LrWeapons.canTrack(stack)) {
             Matrix4f transform = LrWeaponRender.sampleRemote(player, stack, model, run);
             var renderer = LrWeaponRender.renderer(stack);
             var machine = renderer == null ? null : renderer.getStateMachine(stack);
@@ -505,16 +506,16 @@ public final class ThirdPersonAnimationTracker {
                                   WeaponGaze.Action action) {
         float offset = handOffset(player);
         EntityPose pose = POSES.computeIfAbsent(player, ignored -> new EntityPose());
-        GunGripProfile profile = gripProfile(pose, hand, model, controller, offset);
+        GunGripProfile profile = gripProfile(pose, hand, model, controller, offset, LrWeapons.isConsumable(stack));
         capturePose(player, hand, stack, model, transform, ShellReloadPose.NONE, profile, offset, 0f, action, null);
     }
 
     private static GunGripProfile gripProfile(EntityPose pose, InteractionHand hand, BedrockAnimatedModel model,
-                                              AnimationController controller, float offset) {
+                                              AnimationController controller, float offset, boolean consumable) {
         TrackingRig paths = TrackingRig.of(model);
         GunGripProfile profile = pose.profiles.get(hand);
-        if (profile == null || !profile.matches(controller, offset, paths)) {
-            profile = new GunGripProfile(controller, offset, paths, model);
+        if (profile == null || !profile.matches(controller, offset, paths, consumable)) {
+            profile = new GunGripProfile(controller, offset, paths, model, consumable);
             pose.profiles.put(hand, profile);
             pose.reloadAnchors.remove(hand);
         }
@@ -550,7 +551,7 @@ public final class ThirdPersonAnimationTracker {
             pose.profiles.remove(hand);
         }
         float offset = handOffset(player);
-        GunGripProfile profile = gripProfile(pose, hand, model, controller, offset);
+        GunGripProfile profile = gripProfile(pose, hand, model, controller, offset, LrWeapons.isConsumable(stack));
         ShellReloadPose reload = remoteReload == null ? profile.reload(model) : remoteReload;
         if (reload.weight() <= 0f) pose.reloadAnchors.remove(hand);
         // Shell reloads can replace the root rotation. Mirror the final pose once for both gun and wrists.
@@ -559,7 +560,7 @@ public final class ThirdPersonAnimationTracker {
         }
         gun.captureAnimatedBones();
         Matrix4f base = transformScale == null ? null : gunTransform(model, transformScale, remoteReload == null);
-        boolean defaultHold = base != null && !PlayerAnimatorCompat.isInstalled()
+        boolean defaultHold = base != null && display != null && !PlayerAnimatorCompat.isInstalled()
                 && ThirdPersonManager.getAnimation(display.getThirdPersonAnimation()) == ThirdPersonManager.getAnimation("default");
         capturePose(player, hand, stack, model, base, reload, profile, offset, remoteGrip, action,
                 defaultHold ? profile.idleTrigger(base) : null);
@@ -591,7 +592,7 @@ public final class ThirdPersonAnimationTracker {
             animatedRightPalm = palmMatrix(base, paths.rightHandPath(), -handOffset);
             Matrix4f muzzle = body == null || paths.muzzle() == null || !support && action == WeaponGaze.Action.NONE ? null
                     : appendBone(new Matrix4f(body), paths.muzzle());
-            if (support) {
+            if (support || profile.leftCarriesItem) {
                 animatedLeftPalm = palmMatrix(base, paths.leftHandPath(), handOffset);
                 if (model instanceof BedrockGunModel gunModel && paths.separateWeapon() == null) {
                     GripHandLocator.GripTarget grip = remoteGrip >= 0f ? profile.remoteGrip.resolve(gunModel, stack)
@@ -612,7 +613,9 @@ public final class ThirdPersonAnimationTracker {
                 }
             }
             grips = profile.sample(base, body, animatedRightPalm, animatedLeftPalm, foregrip, mounted, reload, action, now, dual);
-            if (action != WeaponGaze.Action.NONE && valid(animatedRightPalm)) {
+            if (action != WeaponGaze.Action.NONE && profile.leftCarriesItem && valid(animatedLeftPalm)) {
+                focus = animatedLeftPalm.getTranslation(new Vector3f());
+            } else if (action != WeaponGaze.Action.NONE && valid(animatedRightPalm)) {
                 // Aim slightly ahead of the trigger, even when the loading hand leaves the weapon.
                 focus = grips != null && grips.trigger() != null ? new Vector3f(grips.trigger())
                         : animatedRightPalm.getTranslation(new Vector3f());
@@ -765,7 +768,7 @@ public final class ThirdPersonAnimationTracker {
     private static Matrix4f itemAnchor(ArmedModel model, LivingEntity entity, PoseSample sample,
                                        HumanoidArm heldArm, boolean customItemLayer, boolean nativeHeldItem,
                                        ThirdPersonPlayerAnimatorTransforms.Pose playerAnimation) {
-        if (sample == null || (!customItemLayer && heldArm == HumanoidArm.LEFT && !LrWeapons.supports(sample.stack()))) {
+        if (sample == null || (!customItemLayer && heldArm == HumanoidArm.LEFT && !LrWeapons.canTrack(sample.stack()))) {
             return null;
         }
         PoseStack pose = new PoseStack();
@@ -825,7 +828,9 @@ public final class ThirdPersonAnimationTracker {
             anchor.rotateLocal(correction);
             float inward = grips.triggerMotion() == null ? 0.5f : 0.3f;
             float yaw = head.yRot + (holding.side == HumanoidArm.RIGHT ? -inward : inward);
-            float pitch = head.xRot - Mth.lerp(aim, 1.15f, 1.52f);
+            float pitch = Mth.clamp(head.xRot - Mth.lerp(aim, 1.15f, 1.52f), -1.95f, -0.65f);
+            yaw = Mth.wrapDegrees(yaw * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+            yaw = Mth.clamp(yaw, -2.25f, 2.25f);
             holdAngles.lerp(new Vector3f(pitch, yaw, 0f), 1f - drop);
         } else {
             correction = reloadAnchorCorrection(sample, anchor, head, holding);
@@ -1013,7 +1018,18 @@ public final class ThirdPersonAnimationTracker {
     private static void applyLrPose(LivingEntity entity, PoseSample sample, HumanoidArm arm, HumanoidModel<?> model,
                                      boolean slim, float swing,
                                      Matrix4f mainBend, Matrix4f supportBend) {
-        Matrix4f anchor = LrWeaponRender.armAnchor(entity, model.head, arm);
+        // A model's authored left hand normally maps to the player's off arm.
+        // With that arm occupied, mirror the whole pose onto the main arm instead.
+        boolean left = sample.usesLeftPalm();
+        boolean offArmFree = entity.getOffhandItem().isEmpty();
+        HumanoidArm viewArm = left && !offArmFree ? arm.getOpposite() : arm;
+        Matrix4f anchor = LrWeaponRender.armAnchor(entity, model.head, viewArm);
+        if (left && offArmFree) {
+            arm = arm.getOpposite();
+            Matrix4f swap = mainBend;
+            mainBend = supportBend;
+            supportBend = swap;
+        }
         if (!valid(anchor)) return;
         ModelPart holding = arm == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
         ModelPart supporting = arm == HumanoidArm.RIGHT ? model.leftArm : model.rightArm;
@@ -1022,16 +1038,20 @@ public final class ThirdPersonAnimationTracker {
         Quaternionf torso = new Quaternionf().rotationZYX(body.zRot, body.yRot, body.xRot);
         Vector3f shoulder = lrShoulder(holding, arm, body, torso, run);
         float reach = wristOffset(holding, arm, slim, mainBend).length();
-        Vector3f grip = anchor.transformPosition(sample.animatedRightPalm().getTranslation(new Vector3f()));
+        Vector3f grip = anchor.transformPosition(sample.holdingPalm().getTranslation(new Vector3f()));
         Vector3f target = new Vector3f(grip).sub(shoulder);
         if (!finite(target) || target.lengthSquared() < 1.0E-8f) return;
         target.normalize(reach).add(shoulder);
-        Matrix4f support = sample.animatedLeftPalm();
+        Matrix4f support = left ? sample.animatedRightPalm() : sample.animatedLeftPalm();
         Vector3f otherShoulder = null;
         float freeSwing = 0f;
-        if (entity.getOffhandItem().isEmpty()) {
+        if (offArmFree) {
             otherShoulder = lrShoulder(supporting, arm.getOpposite(), body, torso, run);
-            float motion = valid(support) && sample.grips() != null ? sample.grips().supportMotion() : 0f;
+            float motion = 0f;
+            if (valid(support)) {
+                if (sample.profile().consumable) motion = 1f;
+                else if (sample.grips() != null) motion = sample.grips().supportMotion();
+            }
             freeSwing = 1f;
             if (motion > 0f) {
                 Vector3f spacing = anchor.transformPosition(support.getTranslation(new Vector3f())).sub(grip);
@@ -1044,7 +1064,7 @@ public final class ThirdPersonAnimationTracker {
         if (sample.focus() != null) POSES.get(entity).gaze.include(sample.action(), target);
         anchor.translateLocal(target.sub(grip));
         if (!valid(anchor)) return;
-        aimArmAtPalm(holding, arm, slim, anchor, sample.animatedRightPalm(), mainBend, shoulder, null, 0f);
+        aimArmAtPalm(holding, arm, slim, anchor, sample.holdingPalm(), mainBend, shoulder, null, 0f);
         if (otherShoulder != null) {
             // A released hand follows the stride, including its roll, independently of the bat.
             float side = arm == HumanoidArm.RIGHT ? 1f : -1f;
@@ -1084,10 +1104,12 @@ public final class ThirdPersonAnimationTracker {
         if (weight <= 0f) return;
         float radius = Mth.sqrt(Math.max(0f, reach * reach - along * along));
         Vector3f fitted = radial.normalize(radius).fma(along, axis);
-        Vector3f direction = target.sub(shoulder).lerp(fitted, weight);
+        // Work in an explicit shoulder-relative frame before restoring world position.
+        // Keeping this vector separate avoids aliasing the target during the constraint solve.
+        Vector3f direction = new Vector3f(target).sub(shoulder).lerp(fitted, weight);
         if (direction.lengthSquared() > 1.0E-8f) direction.normalize(reach);
         else direction.set(fitted);
-        target.add(shoulder);
+        target.set(direction).add(shoulder);
     }
 
     private static Vector3f shoulderPosition(ModelPart part) {
@@ -1356,6 +1378,13 @@ public final class ThirdPersonAnimationTracker {
                               Matrix4f animatedLeftPalm, float foregrip, ShellReloadPose reload,
                               GunGripProfile.Grips grips, GunGripProfile profile, Vector3f idleTrigger,
                               WeaponGaze.Action action, Vector3f focus, Quaternionf cameraRotation, long timestampNanos) {
+        boolean usesLeftPalm() {
+            return profile.consumable && valid(animatedLeftPalm) && (profile.leftCarriesItem || !valid(animatedRightPalm));
+        }
+
+        Matrix4f holdingPalm() {
+            return usesLeftPalm() ? animatedLeftPalm : animatedRightPalm;
+        }
     }
 
     private static final class EntityPose {

@@ -67,7 +67,7 @@ public final class PbrRenderer {
     private static AbstractUniform uDefaultRoughness, uDefaultMetal, uDefaultReflection, uEnvStrength;
     private static AbstractUniform uAnisotropy, uWetDetail, uSSRStrength, uTime;
     private static AbstractUniform uMetalnessBoost, uRoughnessBoost;
-    private static AbstractUniform uSSRSteps, uScreenSize;
+    private static AbstractUniform uSSRSteps, uSSRMaxDistance, uSSRHitThickness, uScreenSize;
     private static AbstractUniform uSceneSkyProjMat;
     private static AbstractUniform uViewRotX, uViewRotY, uViewRotZ;
     private static AbstractUniform uCameraPos;
@@ -251,6 +251,7 @@ public final class PbrRenderer {
     }
 
     public static void applyEmissionBlendOverride() {
+        GunOpacity.applyBlend();
         if (emissionBlendOverride > 0) {
             RenderSystem.disableBlend();
         }
@@ -1043,6 +1044,10 @@ public final class PbrRenderer {
 
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
+        GunOpacity.release();
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_opacity"), DefaultVertexFormat.POSITION_TEX),
+                s -> GunOpacity.composite = s);
         MATERIALS.clear();
         TYPES.clear();
         CAMO_TYPES.clear();
@@ -1190,6 +1195,8 @@ public final class PbrRenderer {
         uWetDetail = s.safeGetUniform("WetDetail");
         uSSRStrength = s.safeGetUniform("SSRStrength");
         uSSRSteps = s.safeGetUniform("SSRSteps");
+        uSSRMaxDistance = s.safeGetUniform("SSRMaxDistance");
+        uSSRHitThickness = s.safeGetUniform("SSRHitThickness");
         uSceneSkyProjMat = s.safeGetUniform("SceneSkyProjMat");
         uScreenSize = s.safeGetUniform("ScreenSize");
         uViewRotX = s.safeGetUniform("ViewRotX");
@@ -1245,6 +1252,8 @@ public final class PbrRenderer {
                 && Config.PBR_SSR.get() && Config.PBR_SSR_STRENGTH.get() > 0.0D;
         setUniform(uSSRStrength, ssr ? Config.PBR_SSR_STRENGTH.get().floatValue() : 0f);
         setUniform(uSSRSteps, ssr ? Config.PBR_SSR_STEPS.get() : 0);
+        setUniform(uSSRMaxDistance, ssr ? Config.PBR_SSR_MAX_DISTANCE.get().floatValue() : 0.0F);
+        setUniform(uSSRHitThickness, ssr ? Config.PBR_SSR_HIT_THICKNESS.get().floatValue() : 0.06F);
         if (ssr) {
             if (uSceneSkyProjMat != null) uSceneSkyProjMat.set(SCENE_SKY_PROJECTION);
             RenderSystem.setShaderTexture(6, sceneColorTexture);
@@ -1370,10 +1379,13 @@ public final class PbrRenderer {
     private static final org.joml.Matrix4f SCENE_SKY_PROJECTION = new org.joml.Matrix4f();
 
     private static boolean needsSceneCapture(Minecraft mc) {
-        if (System.currentTimeMillis() - lastSsrConsumerAt <= 500L) return true;
+        // Keep the capture alive briefly after a consumer draw, but only when a local gun
+        // can actually sample it. GUI, spectator and third-person passes do not need SSR.
         if (!mc.options.getCameraType().isFirstPerson() || mc.player == null || mc.player.isSpectator()
                 || mc.options.hideGui || mc.getCameraEntity() != mc.player) return false;
-        return ssrWeapon(mc.player.getMainHandItem()) || ssrWeapon(mc.player.getOffhandItem());
+        if (!ssrWeapon(mc.player.getMainHandItem()) && !ssrWeapon(mc.player.getOffhandItem())) return false;
+        return System.currentTimeMillis() - lastSsrConsumerAt <= 500L
+                || Config.PBR_SSR_STEPS.get() > 0;
     }
 
     private static boolean ssrWeapon(net.minecraft.world.item.ItemStack stack) {
@@ -1784,7 +1796,45 @@ public final class PbrRenderer {
         return false;
     }
 
-    private static final class PbrType extends RenderType {
+    static void drawOpacityLayer(ShaderInstance layer) {
+        ensureSceneCaptureQuad();
+        RenderSystem.setShader(() -> layer);
+        sceneCaptureQuad.bind();
+        sceneCaptureQuad.drawWithShader(SCENE_CAPTURE_IDENTITY, SCENE_CAPTURE_IDENTITY, layer);
+    }
+
+    static RenderType opacityType(RenderType original) {
+        RenderType resolved = resolve(original);
+        if (resolved instanceof PbrType pbr) {
+            if (pbr.opacityVariant == null) {
+                pbr.opacityVariant = new PbrType(original, pbr.material, pbr.camo, pbr.cosmetics,
+                        pbr.hand, pbr.rainExposed, pbr.profile);
+                pbr.opacityVariant.opacity = true;
+            }
+            return pbr.opacityVariant;
+        }
+        PbrType plain = new PbrType(original, new Material(null, null, false), CamoUniforms.NONE,
+                GunCosmetics.DEFAULT, false, false, null);
+        plain.opacity = true;
+        return plain;
+    }
+
+    static final class PbrType extends RenderType {
+        private boolean opacity;
+        private PbrType opacityVariant;
+
+        void prepareOpacity(int pass) {
+            if (enabled() && pass != 2) {
+                applyMaterialState(material, hand, rainExposed, profile);
+                applyAppearance();
+            }
+            setUniform(uClipLaserToScope, 0);
+            setUniform(uEmissionPass, 0);
+            shader.safeGetUniform("OpacityPass").set(pass);
+            shader.safeGetUniform("PlainLighting").set(enabled() ? 0 : 1);
+            RenderSystem.setShader(() -> shader);
+        }
+
         private void applyLaserScopeMask() {
             int mask = laser && hand ? PbrBloom.scopeMaskTexture() : 0;
             if (mask != 0) {
@@ -1917,9 +1967,24 @@ public final class PbrRenderer {
             ShaderInstance previous = RenderSystem.getShader();
             try {
                 // Read vertices before upload and use the matrices installed by setupRenderState().
-                boolean geometryEmitted = analyzeEmissionGeometry(data, emitsLight());
+                boolean geometryEmitted = enabled() && analyzeEmissionGeometry(data, emitsLight());
                 if (geometryEmitted) {
                     markEmissionSource();
+                }
+                VertexBuffer retained = opacity && mainTarget ? GunOpacity.retain(this, geometryEmitted) : null;
+                if (retained != null) {
+                    retained.bind();
+                    retained.upload(data);
+                    prepareOpacity(1);
+                    boolean write = geometryEmitted && PbrBloom.beginEmissionWrite(true);
+                    try {
+                        retained.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), shader);
+                    } finally {
+                        if (write) PbrBloom.endEmissionWrite();
+                        shader.safeGetUniform("OpacityPass").set(0);
+                        shader.safeGetUniform("PlainLighting").set(0);
+                    }
+                    return;
                 }
                 mesh.bind();
                 mesh.upload(data);

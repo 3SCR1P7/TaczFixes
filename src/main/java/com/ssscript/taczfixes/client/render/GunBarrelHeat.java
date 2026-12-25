@@ -82,7 +82,7 @@ public final class GunBarrelHeat {
         Object key = heatKey(stack, shooter, gunId, id);
         Warmth warmth = findWarmth(stack, key);
         if (warmth == null) {
-            warmth = new Warmth(shooter);
+            warmth = new Warmth(shooter, hand);
         } else if (warmth.key != null && !key.equals(warmth.key)) {
             TRACKED_WARMTH.remove(warmth.key, warmth);
         }
@@ -287,6 +287,7 @@ public final class GunBarrelHeat {
 
     private static final class Warmth {
         private final WeakReference<LivingEntity> shooter;
+        private final InteractionHand hand;
         private Object key;
         private HeatRule rule;
         private int amount;
@@ -296,8 +297,9 @@ public final class GunBarrelHeat {
         private long changedAt;
         private long blendDuration = HEAT_BLEND_MILLISECONDS;
 
-        private Warmth(LivingEntity shooter) {
+        private Warmth(LivingEntity shooter, InteractionHand hand) {
             this.shooter = new WeakReference<>(shooter);
+            this.hand = hand;
         }
 
         private void recordShot(HeatRule rule, long stopAt, long now) {
@@ -332,8 +334,7 @@ public final class GunBarrelHeat {
 
         private boolean hasPendingShot(long now) {
             return shooter.get() instanceof LocalPlayer player && player.isAlive()
-                    && (hasPendingShot(player, InteractionHand.MAIN_HAND, now)
-                    || hasPendingShot(player, InteractionHand.OFF_HAND, now));
+                    && hasPendingShot(player, hand, now);
         }
 
         private boolean hasPendingShot(LocalPlayer player, InteractionHand hand, long now) {

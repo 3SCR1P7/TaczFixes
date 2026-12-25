@@ -35,7 +35,8 @@ public class MixinShootOnceIncrement {
                 ? CeaseFireTiming.delay(shooter, gunItem, gun, true) : 0L;
         InaccuracyParams params = TaczFixesDataManager.resolveInaccuracyParams(dataId, state, gunItem, delay);
         boolean offhand = com.ssscript.taczfixes.common.util.OffhandShooterManager.isActiveOffhandStack(shooter, gunItem);
-        SpreadState.onShot(shooter, offhand, dataId, params);
+        // SpreadState is advanced from GunFirePostEvent after the shot is confirmed.
+        // Keeping this hook free of state mutation avoids counting blocked or empty shots.
         MultishotHelper.onShotStart();
         com.ssscript.taczfixes.common.util.DoubleShotHelper.onShotStart();
     }

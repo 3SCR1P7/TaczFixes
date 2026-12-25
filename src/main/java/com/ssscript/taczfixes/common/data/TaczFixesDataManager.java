@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TaczFixesDataManager {
     private static volatile Map<ResourceLocation, GunTaczFixesData> serverData = new ConcurrentHashMap<>();
     private static volatile Map<ResourceLocation, GunTaczFixesData> clientData;
+    private static final Map<ResourceLocation, ResourceLocation> DATA_ID_CACHE = new ConcurrentHashMap<>();
 
     private TaczFixesDataManager() {}
 
@@ -31,6 +32,7 @@ public class TaczFixesDataManager {
         var snapshot = new ConcurrentHashMap<>(values);
         if (client) clientData = snapshot;
         else serverData = snapshot;
+        DATA_ID_CACHE.clear();
         CustomSlotManager.bumpDataStamp();
         syncPosAlterRanges(client, snapshot);
     }
@@ -90,9 +92,9 @@ public class TaczFixesDataManager {
 
     public static ResourceLocation resolveDataId(ResourceLocation gunId) {
         if (gunId == null) return null;
-        return TimelessAPI.getCommonGunIndex(gunId)
+        return DATA_ID_CACHE.computeIfAbsent(gunId, id -> TimelessAPI.getCommonGunIndex(id)
                 .map(index -> index.getPojo().getData())
-                .orElse(gunId);
+                .orElse(id));
     }
 
     @Nullable
