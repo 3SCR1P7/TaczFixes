@@ -95,6 +95,8 @@ public class ConfigScreen {
             bool_(e, entry, "visual_effect.ssr", Config.PBR_SSR);
             dbl_(e, entry, "visual_effect.ssr_strength", Config.PBR_SSR_STRENGTH);
             intSlider_(e, entry, "visual_effect.ssr_steps", Config.PBR_SSR_STEPS, 4, 64);
+            dbl_(e, entry, "visual_effect.ssr_max_distance", Config.PBR_SSR_MAX_DISTANCE);
+            dbl_(e, entry, "visual_effect.ssr_hit_thickness", Config.PBR_SSR_HIT_THICKNESS);
         });
         sub(cat, entry, "default_pbr", e -> {
             bool_(e, entry, "visual_effect.fallback_material", Config.PBR_FALLBACK_MATERIAL);

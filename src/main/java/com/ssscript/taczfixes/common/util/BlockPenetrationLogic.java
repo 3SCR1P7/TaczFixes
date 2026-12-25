@@ -139,9 +139,10 @@ public final class BlockPenetrationLogic {
         }
 
         PenetrationState state = getCurrentOrInitialState(bullet, hitPosition);
-        double remainingBudget = Math.max(0.0D, state.totalBudget - state.spentBudget);
+        // 当前目标按入射时的预算结算伤害，本次穿透消耗只影响后续命中。
         float damageMultiplier = (float) calculateDamageMultiplier(state.totalBudget, state.spentBudget,
                 ((BulletPenetrationAccess) bullet).taczfixes$getPierceDamageReduction());
+        double remainingBudget = Math.max(0.0D, state.totalBudget - state.spentBudget);
         double thickness = getEntityThickness(entity, hitPosition, startVec, endVec);
         double cost = thickness;
         boolean blocked = isEntityPenetrationBlocked(entity);
@@ -160,6 +161,7 @@ public final class BlockPenetrationLogic {
         }
         ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(new PenetrationState(preparation.totalBudget(),
                 preparation.updatedSpentBudget(), null));
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationDamageMultiplier(preparation.damageMultiplier());
     }
 
     public static double getRemainingPenetrationBudget(EntityKineticBullet bullet, Vec3 hitPosition) {
@@ -193,6 +195,8 @@ public final class BlockPenetrationLogic {
         }
         double spentBudget = Math.min(state.totalBudget, state.spentBudget + cost);
         ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(new PenetrationState(state.totalBudget, spentBudget, null));
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationDamageMultiplier((float) calculateDamageMultiplier(
+                state.totalBudget, spentBudget, ((BulletPenetrationAccess) bullet).taczfixes$getPierceDamageReduction()));
         return true;
     }
 
@@ -213,7 +217,9 @@ public final class BlockPenetrationLogic {
         Float armorIgnore = access.taczfixes$modifyProperty("armor_ignore", Float.class, 0.0F);
         double armorIgnoreValue = armorIgnore == null ? 0.0D : armorIgnore;
         double totalBudget = createTotalBudget(bullet, hitPosition, armorIgnoreValue);
-        return new PenetrationState(totalBudget, 0.0D, null);
+        PenetrationState initial = new PenetrationState(totalBudget, 0.0D, null);
+        ((BulletPenetrationAccess) bullet).taczfixes$setPenetrationState(initial);
+        return initial;
     }
 
     private static double createTotalBudget(EntityKineticBullet bullet, Vec3 hitPosition, double armorIgnoreValue) {

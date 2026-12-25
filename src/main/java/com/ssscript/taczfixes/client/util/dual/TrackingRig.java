@@ -69,6 +69,33 @@ public record TrackingRig(BedrockPart[] rightHandPath, BedrockPart[] leftHandPat
         return contains(other, branch) ? null : branch;
     }
 
+    // Count the item's idle geometry on each side of the hand fork. Tools that appear
+    // during use must not move the anchor away from the hand carrying the container.
+    boolean leftCarriesItem(BedrockAnimatedModel model, ObjectAnimation idle) {
+        if (leftHandPath == null) return false;
+        if (rightHandPath == null) return true;
+        BedrockPart left = supportHand();
+        BedrockPart right = rightHandPath[rightHandPath.length - 1];
+        return itemCubes(model, independentBranch(left, right), left, idle)
+                > itemCubes(model, independentBranch(right, left), right, idle);
+    }
+
+    private static int itemCubes(BedrockAnimatedModel model, BedrockPart part, BedrockPart hand, ObjectAnimation idle) {
+        if (part == null || part == hand || part.name == null) return 0;
+        var channels = idle == null ? null : idle.getChannels().get(part.name);
+        if (channels != null) {
+            for (var channel : channels) {
+                if (channel.type != ObjectAnimationChannel.ChannelType.SCALE || channel.interpolator == null
+                        || channel.content.keyframeTimeS == null || channel.content.keyframeTimeS.length == 0) continue;
+                for (float scale : channel.getResult(0f)) if (Math.abs(scale) < 1.0e-5f) return 0;
+            }
+        }
+        var bone = model.getBone(part.name);
+        int count = bone == null || bone.getCubes() == null ? 0 : bone.getCubes().size();
+        for (BedrockPart child : part.children) count += itemCubes(model, child, hand, idle);
+        return count;
+    }
+
     private static boolean carriesWeapon(BedrockAnimatedModel model, BedrockPart branch, BedrockPart hand) {
         if (branch == null || branch == hand) return false;
         BranchGeometry geometry = new BranchGeometry();

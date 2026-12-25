@@ -784,4 +784,7 @@
     "enchantment.taczfixes.ember.desc": "Gun kills cause a non-destructive explosion that sets nearby entities on fire",
     "enchantment.taczfixes.poised.desc": "Take less damage while charging",
     "enchantment.taczfixes.seal_flare.desc": "Higher heat means higher damage; overheated shots ignite the target and slow fire rate"
+,
+  "config.taczfixes.entry.visual_effect.ssr_max_distance": "SSR maximum distance",
+  "config.taczfixes.entry.visual_effect.ssr_hit_thickness": "SSR hit thickness"
 }

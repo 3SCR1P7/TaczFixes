@@ -9,6 +9,9 @@ uniform sampler2D Sampler5;
 uniform sampler2D Sampler6;
 uniform sampler2D Sampler7;
 uniform sampler2D LaserScopeMask;
+uniform sampler2D GunOpacityMask;
+uniform int OpacityPass;
+uniform int PlainLighting;
 uniform int ClipLaserToScope;
 uniform vec4 ColorModulator;
 uniform float FogStart;
@@ -37,6 +40,8 @@ uniform float WetDetail;
 uniform float SSRStrength;
 // SSR 射线步数(CPU 传 pbr_ssr_steps, 0 = 本帧不跑 SSR)。循环上限用 uniform, 低配可调低。
 uniform int SSRSteps;
+uniform float SSRMaxDistance;
+uniform float SSRHitThickness;
 // 主渲染目标尺寸, 用于把 gl_FragCoord 换算成屏幕 UV, 避免每像素调用 textureSize。
 uniform vec2 ScreenSize;
 uniform float Time;
@@ -245,9 +250,12 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
     vec3 previousFrontPos = pos;
     bool hasPreviousFrontPos = false;
     float stepLen = max(length(viewPosition) * 0.015, 0.2);
+    float travelled = 0.05;
     for (int i = 0; i < steps; i++) {
         vec3 stepStartPos = pos;
         pos += direction * stepLen;
+        travelled += stepLen;
+        if (travelled > SSRMaxDistance) break;
         stepLen *= 1.24;
         vec4 clip = ProjMat * vec4(pos, 1.0);
         if (clip.w <= 0.0) break;
@@ -262,7 +270,7 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
             hasPreviousFrontPos = true;
             continue;
         }
-        if (thickness < 0.06) {
+        if (thickness < max(0.005, SSRHitThickness)) {
             vec3 lowPos = hasPreviousFrontPos ? previousFrontPos : stepStartPos;
             vec3 highPos = pos;
             vec2 hitUv = uv;
@@ -286,29 +294,35 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
                     lowPos = midPos;
                 }
             }
-            float confidence = screenEdgeFade(hitUv) * (1.0 - smoothstep(0.012, 0.050, hitThickness));
+            float confidence = screenEdgeFade(hitUv) * (1.0 - smoothstep(0.012, max(0.012, SSRHitThickness * 0.84), hitThickness));
             if (confidence > 0.001) {
                 vec3 hitColor = texture(Sampler6, hitUv).rgb;
-                if (roughness > 0.16) {
+                // Rough surfaces need a small neighborhood gather. Smooth metal keeps the
+                // single hit sample, avoiding four extra color and depth reads per fragment.
+                if (roughness > 0.28) {
                     float blurRadius = 0.55 * (0.75 + roughness * roughness * 8.0);
-                    vec2 texel = 1.0 / vec2(textureSize(Sampler6, 0));
+                    vec2 texel = 2.0 / max(ScreenSize, vec2(1.0));
                     float depthTolerance = mix(0.008, 0.060, roughness);
                     vec2 offsetX = vec2(texel.x * blurRadius, 0.0);
                     vec2 offsetY = vec2(0.0, texel.y * blurRadius);
                     vec2 sampleUv0 = clamp(hitUv + offsetX, vec2(0.001), vec2(0.999));
                     vec2 sampleUv1 = clamp(hitUv - offsetX, vec2(0.001), vec2(0.999));
-                    vec2 sampleUv2 = clamp(hitUv + offsetY, vec2(0.001), vec2(0.999));
-                    vec2 sampleUv3 = clamp(hitUv - offsetY, vec2(0.001), vec2(0.999));
                     float weight0 = exp(-abs(sampleSceneDepth(sampleUv0) - hitSceneDepth) / depthTolerance);
                     float weight1 = exp(-abs(sampleSceneDepth(sampleUv1) - hitSceneDepth) / depthTolerance);
-                    float weight2 = exp(-abs(sampleSceneDepth(sampleUv2) - hitSceneDepth) / depthTolerance);
-                    float weight3 = exp(-abs(sampleSceneDepth(sampleUv3) - hitSceneDepth) / depthTolerance);
-                    float totalWeight = 0.30 + 0.175 * (weight0 + weight1 + weight2 + weight3);
+                    float totalWeight = 0.30 + 0.175 * (weight0 + weight1);
                     hitColor = (hitColor * 0.30
                             + texture(Sampler6, sampleUv0).rgb * (0.175 * weight0)
-                            + texture(Sampler6, sampleUv1).rgb * (0.175 * weight1)
-                            + texture(Sampler6, sampleUv2).rgb * (0.175 * weight2)
-                            + texture(Sampler6, sampleUv3).rgb * (0.175 * weight3)) / totalWeight;
+                            + texture(Sampler6, sampleUv1).rgb * (0.175 * weight1)) / totalWeight;
+                    if (roughness > 0.58) {
+                        vec2 sampleUv2 = clamp(hitUv + offsetY, vec2(0.001), vec2(0.999));
+                        vec2 sampleUv3 = clamp(hitUv - offsetY, vec2(0.001), vec2(0.999));
+                        float weight2 = exp(-abs(sampleSceneDepth(sampleUv2) - hitSceneDepth) / depthTolerance);
+                        float weight3 = exp(-abs(sampleSceneDepth(sampleUv3) - hitSceneDepth) / depthTolerance);
+                        float expandedWeight = totalWeight + 0.175 * (weight2 + weight3);
+                        hitColor = (hitColor * totalWeight
+                                + texture(Sampler6, sampleUv2).rgb * (0.175 * weight2)
+                                + texture(Sampler6, sampleUv3).rgb * (0.175 * weight3)) / expandedWeight;
+                    }
                 }
                 return vec4(hitColor, confidence);
             }
@@ -378,7 +392,27 @@ void main() {
     }
     vec4 base = texture(Sampler0, texCoord0);
     float alpha = base.a * vertexColor.a * ColorModulator.a;
-    if (alpha < 0.1) discard;
+    if (OpacityPass == 0) {
+        if (alpha < 0.1) discard;
+    } else if (OpacityPass == 1) {
+        if (alpha < 0.999) discard;
+    } else {
+        if (alpha <= 0.0 || alpha >= 0.999) discard;
+        if (OpacityPass == 2) {
+            fragColor = vec4(alpha, 0.0, 0.0, 1.0);
+            return;
+        }
+        float maximum = texelFetch(GunOpacityMask, ivec2(gl_FragCoord.xy), 0).r;
+        // The R8 mask is rounded to the nearest byte. An empty texel cannot occlude this fragment.
+        if (alpha + 0.501 / 255.0 < maximum) discard;
+    }
+    if (PlainLighting != 0) {
+        vec4 lit = base * vertexColor * ColorModulator;
+        lit.rgb = mix(overlayColor.rgb, lit.rgb, overlayColor.a);
+        lit *= lightMapColor;
+        fragColor = linear_fog(lit, vertexDistance, FogStart, FogEnd, FogColor);
+        return;
+    }
     // 动态迷彩: 程序化颜色替换枪身色相, 明暗结构仍取原贴图亮度(蚀刻/凹槽/棱线保留);
     // 返回的 alpha 是混合权重, 定义里的 strength 作为上限。CamoEmissive>0 时亮带进 glow。
     vec3 camoGlow = vec3(0.0);

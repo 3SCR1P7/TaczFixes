@@ -27,6 +27,8 @@ public final class FireNoiseHandler {
         if (shooter instanceof LocalPlayer player) {
             if (DualWieldStackId.matches(event.getGunItemStack(), player.getMainHandItem())) {
                 NoiseState.onShot(player, InteractionHand.MAIN_HAND, event.getGunItemStack());
+            } else if (DualWieldStackId.matches(event.getGunItemStack(), player.getOffhandItem())) {
+                NoiseState.onShot(player, InteractionHand.OFF_HAND, event.getGunItemStack());
             }
         } else if (shooter != null) {
             NoiseState.onNearbyShot(shooter, event.getGunItemStack());

@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.data.TaczFixesDataManager;
 import com.ssscript.taczfixes.common.util.SpreadState;
+import com.ssscript.taczfixes.common.data.InaccuracyParams;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.item.IGun;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -19,7 +20,11 @@ public class SpreadRampHandler {
             if (id != null && TaczFixesDataManager.usesConfiguredSpreadRecovery(id)) {
                 boolean offhand = com.ssscript.taczfixes.common.util.OffhandShooterManager.isActiveOffhandStack(
                         event.getShooter(), stack);
-                SpreadState.recordLatestFire(event.getShooter(), offhand, id);
+                InaccuracyParams params = TaczFixesDataManager.resolveInaccuracyParams(
+                        id, com.tacz.guns.resource.pojo.data.gun.InaccuracyType.getInaccuracyType(event.getShooter()),
+                        stack, com.ssscript.taczfixes.common.util.CeaseFireTiming.delay(
+                                event.getShooter(), stack, gun, true));
+                SpreadState.onShot(event.getShooter(), offhand, id, params);
             }
         }
     }

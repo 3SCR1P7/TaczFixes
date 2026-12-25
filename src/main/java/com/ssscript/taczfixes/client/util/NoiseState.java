@@ -15,11 +15,21 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.world.item.ItemStack;
 
 public final class NoiseState {
     private static final double NEARBY_SHOT_RANGE_SQUARED = 16.0D * 16.0D;
     private static final double NEARBY_FULL_NOISE_RANGE_SQUARED = 4.0D * 4.0D;
+    private static final long OCCLUSION_CACHE_MS = 100L;
+    private static final Map<UUID, Occlusion> OCCLUSION_CACHE = new HashMap<>();
     private static final SoundEvent RING = SoundEvent.createVariableRangeEvent(
             ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "fire_noise_ring"));
     private static double value;
@@ -88,6 +98,7 @@ public final class NoiseState {
             return;
         }
         double attenuation = NEARBY_FULL_NOISE_RANGE_SQUARED / Math.max(NEARBY_FULL_NOISE_RANGE_SQUARED, distanceSquared);
+        attenuation *= occlusionAttenuation(player, shooter);
         double noise = TaczFixesDataManager.resolveFireNoise(stack) * attenuation;
         if (noise <= 0.0D) {
             return;
@@ -200,6 +211,7 @@ public final class NoiseState {
             ringing = null;
         }
         owner = null;
+        OCCLUSION_CACHE.clear();
         value = 0.0D;
         mainStopAt = offhandStopAt = nearbyStopAt = 0L;
         filterIntensity = soundProofingFilterIntensity = ringVolume = 0.0F;
@@ -227,11 +239,28 @@ public final class NoiseState {
     }
 
 
+    private record Occlusion(long time, int listenerPos, int shooterPos, double attenuation) {
+    }
+
+    private static double occlusionAttenuation(LocalPlayer listener, LivingEntity shooter) {
+        long now = GunTime.nowMillis();
+        int listenerPos = listener.blockPosition().asLong() > Integer.MAX_VALUE ? listener.blockPosition().hashCode() : listener.blockPosition().asLong() == (int) listener.blockPosition().asLong() ? (int) listener.blockPosition().asLong() : listener.blockPosition().hashCode();
+        int shooterPos = shooter.blockPosition().hashCode();
+        Occlusion cached = OCCLUSION_CACHE.get(shooter.getUUID());
+        if (cached != null && now - cached.time() < OCCLUSION_CACHE_MS && cached.listenerPos() == listenerPos && cached.shooterPos() == shooterPos) return cached.attenuation();
+        Vec3 from = listener.getEyePosition();
+        Vec3 to = shooter.getEyePosition();
+        BlockHitResult hit = listener.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, listener));
+        double attenuation = hit.getType() == HitResult.Type.MISS ? 1.0D : 0.35D;
+        OCCLUSION_CACHE.put(shooter.getUUID(), new Occlusion(now, listenerPos, shooterPos, attenuation));
+        return attenuation;
+    }
+
     private static void updateIntensity(int max) {
-        filterIntensity = Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()
-                * intensity(Config.FIRE_NOISE_FILTER_THRESHOLD.get(), max);
-        fireNoiseRingVolume = Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
-                * intensity(Config.FIRE_NOISE_TINNITUS_THRESHOLD.get(), max);
+        filterIntensity = clamp01(Config.FIRE_NOISE_FILTER_STRENGTH.get().floatValue()
+                * intensity(Config.FIRE_NOISE_FILTER_THRESHOLD.get(), max));
+        fireNoiseRingVolume = clamp01(Config.FIRE_NOISE_TINNITUS_STRENGTH.get().floatValue()
+                * intensity(Config.FIRE_NOISE_TINNITUS_THRESHOLD.get(), max));
         updateRingingVolume();
     }
 
@@ -275,6 +304,10 @@ public final class NoiseState {
             ringing = new RingingSound();
             soundManager.play(ringing);
         }
+    }
+
+    private static float clamp01(float value) {
+        return Math.max(0.0F, Math.min(1.0F, value));
     }
 
     private static float intensity(int threshold, int max) {

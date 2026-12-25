@@ -47,7 +47,7 @@ public abstract class MixinDualItemInHandLayer<T extends LivingEntity, M extends
 
     @Inject(method = {"renderArmWithItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"}, at = {@At("HEAD")}, cancellable = true)
     private void dualWield$renderPhysicalHands(LivingEntity entity, ItemStack stack, ItemDisplayContext displayContext, HumanoidArm arm, PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo callback) {
-        if (LrWeapons.supports(stack) && LrWeaponRender.renderTracked(entity, stack, arm, displayContext, poseStack, buffer, packedLight)) {
+        if (LrWeapons.canTrack(stack) && LrWeaponRender.renderTracked(entity, stack, arm, displayContext, poseStack, buffer, packedLight)) {
             callback.cancel();
             return;
         }

@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = {
+        "me.xjqsh.lrtactical.client.renderer.item.ConsumableItemRenderer",
         "me.xjqsh.lrtactical.client.renderer.item.MeleeItemRenderer",
         "me.xjqsh.lrtactical.client.renderer.item.ThrowableItemRendererWrapper",
         "me.xjqsh.lrtactical.client.renderer.item.FlashShieldItemRenderer"

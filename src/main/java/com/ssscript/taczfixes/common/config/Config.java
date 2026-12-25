@@ -34,6 +34,8 @@ public class Config {
     public static final ModConfigSpec.BooleanValue PBR_SSR;
     public static final ModConfigSpec.DoubleValue PBR_SSR_STRENGTH;
     public static final ModConfigSpec.IntValue PBR_SSR_STEPS;
+    public static final ModConfigSpec.DoubleValue PBR_SSR_MAX_DISTANCE;
+    public static final ModConfigSpec.DoubleValue PBR_SSR_HIT_THICKNESS;
     public static final ModConfigSpec.BooleanValue PBR_WET_DETAIL;
     public static final ModConfigSpec.BooleanValue PBR_BLOOM_WIDE;
     public static final ModConfigSpec.IntValue PBR_BLOOM_UPDATE_INTERVAL;
@@ -1669,6 +1671,12 @@ public class Config {
         PBR_SSR_STEPS = BUILDER
                 .comment("屏幕空间反射的射线步数。调低可降低反光开销，但会略少反射到远处物体。默认值：24")
                 .defineInRange("ssr_steps", 24, 4, 64);
+        PBR_SSR_MAX_DISTANCE = BUILDER
+                .comment("屏幕空间反射的最大射线距离。默认值：24")
+                .defineInRange("ssr_max_distance", 24.0, 4.0, 128.0);
+        PBR_SSR_HIT_THICKNESS = BUILDER
+                .comment("屏幕空间反射的深度命中厚度阈值。默认值：0.06")
+                .defineInRange("ssr_hit_thickness", 0.06, 0.005, 0.25);
         PBR_WET_DETAIL = BUILDER
                 .comment("是否启用雨水膜细节（波纹扰动、雨痕），需要枪械浸雨。默认值：true")
                 .define("wet_detail", true);

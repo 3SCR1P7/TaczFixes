@@ -135,7 +135,7 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
                                                    CallbackInfo ci) {
         this.taczfixes_entityPenetrationAttempted = false;
         this.taczfixes_canContinueAfterEntity = true;
-        if (!Config.ENTITY_PENETRATION_TAKEOVER.get()) {
+        if (!Config.BLOCK_PENETRATION_ENABLED.get() || !Config.ENTITY_PENETRATION_TAKEOVER.get()) {
             taczfixes$restorePierceForBlock();
             return;
         }
@@ -152,7 +152,6 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
         this.taczfixes_entityPenetrationAttempted = true;
         BlockPenetrationLogic.completeEntityHit(bullet, preparation);
         this.taczfixes_canContinueAfterEntity = preparation.canContinue();
-        this.taczfixes_penetrationDamageMultiplier = preparation.damageMultiplier();
         if (!preparation.canContinue()) {
             this.pierce = 1;
         }

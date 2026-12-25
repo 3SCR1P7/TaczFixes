@@ -1,0 +1,8 @@
+{
+    "vertex": "taczfixes:pbr_screen",
+    "fragment": "taczfixes:gun_opacity",
+    "attributes": ["Position", "UV0"],
+    "samplers": [{ "name": "Sampler0" }],
+    "uniforms": [],
+    "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha", "srcalpha": "one", "dstalpha": "1-srcalpha" }
+}

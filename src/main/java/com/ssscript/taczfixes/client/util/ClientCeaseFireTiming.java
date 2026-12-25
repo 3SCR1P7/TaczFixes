@@ -41,6 +41,10 @@ public final class ClientCeaseFireTiming {
                 || operator.getSynDrawCoolDown() > 0L || data.isBolting || operator.getSynIsBolting()) {
             return false;
         }
-        return data.hasPendingShoot() || data.clientShootTimestamp > stopAt;
+        // A scheduled future can survive a reload or a held input for several ticks.
+        // Only a recent real shoot timestamp may extend the cease-fire window.
+        long lastShot = data.clientShootTimestamp;
+        return lastShot >= 0L && lastShot > stopAt - PENDING_SHOT_GRACE_MS
+                && now - lastShot <= PENDING_SHOT_GRACE_MS;
     }
 }

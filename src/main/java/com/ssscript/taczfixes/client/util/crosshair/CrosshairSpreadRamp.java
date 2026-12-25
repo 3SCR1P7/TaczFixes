@@ -48,8 +48,9 @@ public final class CrosshairSpreadRamp {
         InaccuracyParams params = TaczFixesDataManager.resolveInaccuracyParams(dataId, state, stack, delay);
         if (params == null) return;
         ensureOwner(player);
-        // 双持主/副手各算各的扩散累积, 同型号两把枪不再共用一份 stack。
+        // 先结算冷却，再增加本次射击，避免长时间未绘制准星后累积旧层数。
         Entry entry = ENTRIES.computeIfAbsent(new Key(gunId, hand == InteractionHand.OFF_HAND), key -> new Entry());
+        decay(entry, System.currentTimeMillis());
         entry.stacks = Math.min(entry.stacks + 1, Math.max(0, params.maxStack));
         entry.lastShotTime = System.currentTimeMillis();
         entry.params = params;

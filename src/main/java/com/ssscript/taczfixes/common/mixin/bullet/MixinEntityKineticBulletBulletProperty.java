@@ -5,7 +5,7 @@ import com.ssscript.taczfixes.common.util.WindSensitiveBullet;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.resource.pojo.data.gun.BulletData;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -49,12 +49,12 @@ public class MixinEntityKineticBulletBulletProperty implements WindSensitiveBull
     }
 
     @Inject(method = "writeSpawnData", at = @At("TAIL"), remap = false)
-    private void taczfixes$writeWindSensitivity(FriendlyByteBuf buffer, CallbackInfo ci) {
+    private void taczfixes$writeWindSensitivity(RegistryFriendlyByteBuf buffer, CallbackInfo ci) {
         buffer.writeDouble(this.taczfixes$windSensitivity);
     }
 
     @Inject(method = "readSpawnData", at = @At("TAIL"), remap = false)
-    private void taczfixes$readWindSensitivity(FriendlyByteBuf buffer, CallbackInfo ci) {
+    private void taczfixes$readWindSensitivity(RegistryFriendlyByteBuf buffer, CallbackInfo ci) {
         this.taczfixes$windSensitivity = buffer.readDouble();
     }
 }

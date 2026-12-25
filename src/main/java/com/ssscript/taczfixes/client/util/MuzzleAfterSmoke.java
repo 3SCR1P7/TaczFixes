@@ -238,6 +238,7 @@ public final class MuzzleAfterSmoke {
         private long nextEmissionAt;
         private long emissionEndAt;
         private int emittedBatches;
+        private long lastClaimAt = Long.MIN_VALUE;
         private boolean active = true;
         private Vec3 worldPosition;
 
@@ -291,6 +292,12 @@ public final class MuzzleAfterSmoke {
             if (amount == SmokeAmount.NONE || now < nextEmissionAt || now >= emissionEndAt) {
                 return List.of();
             }
+            // Rendering can visit the same hand more than once in a frame. Do not emit
+            // duplicate batches when a model is drawn through multiple render paths.
+            if (lastClaimAt == now) {
+                return List.of();
+            }
+            lastClaimAt = now;
             IGun gun = IGun.getIGunOrNull(stack);
             if (gun == null) {
                 active = false;
