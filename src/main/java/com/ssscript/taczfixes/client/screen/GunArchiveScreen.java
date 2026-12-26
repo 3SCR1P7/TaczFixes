@@ -149,11 +149,15 @@ public final class GunArchiveScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderTransparentBackground(graphics);
+        graphics.fill(left, top, left + panelWidth, top + 218, 0xEA111820);
+        graphics.fill(left, top, left + panelWidth, top + 2, GOLD);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(left, top, left + panelWidth, top + 30, 0xEA111820);
-        graphics.fill(left, top + 52, left + panelWidth, top + 188, 0xEA111820);
-        graphics.fill(left, top, left + panelWidth, top + 2, GOLD);
         graphics.renderItem(gun, left + 11, top + 9);
         String name = font.plainSubstrByWidth(gun.getHoverName().getString(), panelWidth - 108);
         graphics.drawString(font, name, left + 34, top + 13, 0xFFFFFFFF);
