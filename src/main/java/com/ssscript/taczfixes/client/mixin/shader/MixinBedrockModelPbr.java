@@ -1,6 +1,8 @@
 package com.ssscript.taczfixes.client.mixin.shader;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.ssscript.taczfixes.client.render.ChallengeCamoVertices;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
 import com.ssscript.taczfixes.client.render.GunOpacity;
 import com.tacz.guns.client.model.BedrockAttachmentModel;
@@ -48,6 +50,15 @@ public abstract class MixinBedrockModelPbr {
             return GunOpacity.resolve(original);
         }
         return PbrRenderer.resolve(original);
+    }
+
+    @ModifyVariable(method = RENDER, at = @At("STORE"), ordinal = 0, remap = false)
+    private VertexConsumer taczfixes$projectFinish(VertexConsumer consumer, PoseStack pose,
+                                                     ItemDisplayContext context, RenderType type) {
+        if ((Object) this instanceof BedrockGunModel && PbrRenderer.usesChallengeCamo(type)) {
+            return new ChallengeCamoVertices(consumer);
+        }
+        return consumer;
     }
 
     @Inject(method = RENDER, at = @At("RETURN"), remap = false)

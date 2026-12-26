@@ -1,6 +1,9 @@
 package com.ssscript.taczfixes.common.mixin.entity;
 
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.util.ShotOrigin;
+import com.tacz.guns.entity.shooter.ShooterDataHolder;
+import net.minecraft.server.level.ServerPlayer;
 import com.ssscript.taczfixes.TaczFixesMod;
 import com.ssscript.taczfixes.common.util.AimingStaminaState;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +20,14 @@ public class MixinLivingEntityAim {
 
     @Shadow(remap = false)
     private LivingEntity shooter;
+
+    @Shadow(remap = false)
+    private ShooterDataHolder data;
+
+    @Inject(method = {"aim", "tickAimingProgress"}, at = @At("RETURN"), remap = false)
+    private void taczfixes$trackAim(CallbackInfo ci) {
+        if (shooter instanceof ServerPlayer player) ShotOrigin.trackAim(player, data);
+    }
 
     @Inject(method = "aim", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$blockLowStamina(boolean aiming, CallbackInfo ci) {

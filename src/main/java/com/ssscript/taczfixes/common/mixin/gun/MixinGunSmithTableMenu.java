@@ -1,6 +1,10 @@
 package com.ssscript.taczfixes.common.mixin.gun;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.ssscript.taczfixes.common.handler.GunSmithTableAutoCraftHandler;
+import com.ssscript.taczfixes.common.util.GunArchive;
+import net.minecraft.world.item.ItemStack;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.network.ServerMessageManualCraftPower;
 import com.ssscript.taczfixes.common.util.GunSmithTableEnergy;
@@ -24,6 +28,15 @@ public abstract class MixinGunSmithTableMenu implements GunSmithTablePosAccess {
     @Unique
     @Nullable
     private BlockPos taczfixes$tablePos;
+
+    // 仅标记实际交付的副本，避免将制造者写进共享配方结果。
+    @ModifyExpressionValue(method = "lambda$doCraft$4", remap = false,
+            at = @At(value = "INVOKE", remap = false,
+                    target = "Lnet/minecraft/world/item/ItemStack;split(I)Lnet/minecraft/world/item/ItemStack;"))
+    private ItemStack taczfixes$stampGun(ItemStack result, @Local(argsOnly = true) Player player) {
+        if (player instanceof ServerPlayer maker) GunArchive.manufacture(result, maker);
+        return result;
+    }
 
     @Override
     public void taczfixes$setTablePos(BlockPos pos) {

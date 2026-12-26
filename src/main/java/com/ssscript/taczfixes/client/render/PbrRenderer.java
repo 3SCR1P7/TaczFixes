@@ -71,7 +71,7 @@ public final class PbrRenderer {
     private static AbstractUniform uSceneSkyProjMat;
     private static AbstractUniform uViewRotX, uViewRotY, uViewRotZ;
     private static AbstractUniform uCameraPos;
-    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive;
+    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo;
     private static AbstractUniform uCosmeticId;
     private static AbstractUniform uBlurDirection, uCompositeStrength, uWideStrength, uHasScopeMask;
     private static AbstractUniform uHasSeparateBloomDepth;
@@ -267,8 +267,8 @@ public final class PbrRenderer {
         }
     }
 
-    private record CamoUniforms(int index, float strength, float emissive) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f);
+    private record CamoUniforms(int index, float strength, float emissive, boolean challenge) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, false);
     }
 
     private record Material(ResourceLocation specular, ResourceLocation normal, boolean emissive) {}
@@ -1148,7 +1148,7 @@ public final class PbrRenderer {
         uSceneSkyProjMat = null;
         uViewRotX = uViewRotY = uViewRotZ = null;
         uCameraPos = null;
-        uCamoIndex = uCamoStrength = uCamoEmissive = null;
+        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = null;
         uCosmeticId = null;
         uBlurDirection = uCompositeStrength = uWideStrength = uHasScopeMask = null;
         uHasSeparateBloomDepth = null;
@@ -1212,6 +1212,7 @@ public final class PbrRenderer {
         uCamoIndex = s.safeGetUniform("CamoIndex");
         uCamoStrength = s.safeGetUniform("CamoStrength");
         uCamoEmissive = s.safeGetUniform("CamoEmissive");
+        uChallengeCamo = s.safeGetUniform("ChallengeCamo");
         uCosmeticId = s.safeGetUniform("CosmeticId");
     }
 
@@ -1610,6 +1611,10 @@ public final class PbrRenderer {
         sceneDepthHeight = 0;
         sceneColorCaptured = false;
     }
+    public static boolean usesChallengeCamo(RenderType type) {
+        return type instanceof PbrType pbr && pbr.camo.challenge();
+    }
+
     public static boolean isPbrType(RenderType type) {
         return type instanceof PbrType;
     }
@@ -1627,7 +1632,8 @@ public final class PbrRenderer {
                 : GunCosmetics.get(com.ssscript.taczfixes.client.util.GunRecolorManager.currentGun());
         // 绝大多数几何提交是同一个 RenderType 连续解析: 命中上一次的结果就不用再查表/建 key。
         // 动态迷彩/材质兜底抑制会改变结果, 这两类情况不走快路径。
-        if (!cosmetics.visible() && camoShader == null && camoSuppression == 0 && materialFallbackSuppression == 0) {
+        CamoUniforms camo = camoSuppression > 0 ? CamoUniforms.NONE : camoForCurrentItem();
+        if (!cosmetics.visible() && camo.index() == 0 && camoSuppression == 0 && materialFallbackSuppression == 0) {
             if (lastResolveOriginal == original && lastResolveResult != null
                     && lastResolveHand == hand && lastResolveRain == rainExposed
                     && java.util.Objects.equals(lastResolveProfile, profile)) {
@@ -1643,7 +1649,6 @@ public final class PbrRenderer {
             lastResolveProfile = profile;
             return resolved;
         }
-        CamoUniforms camo = camoSuppression > 0 ? CamoUniforms.NONE : camoForCurrentItem();
         if (materialFallbackSuppression > 0) {
             return resolveType(original, composite, false, camo, cosmetics, hand, rainExposed, null);
         }
@@ -1728,13 +1733,15 @@ public final class PbrRenderer {
         if (entry == null) {
             return CamoUniforms.NONE;
         }
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive());
+        boolean challenge = entry.id().toString().startsWith(com.ssscript.taczfixes.common.util.GunArchive.REWARD_PREFIX);
+        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), challenge);
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
         setUniform(uCamoIndex, camo.index());
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
+        setUniform(uChallengeCamo, camo.challenge() ? 1 : 0);
     }
 
     private static RenderType resolveType(RenderType original, PbrCompositeAccessor composite,

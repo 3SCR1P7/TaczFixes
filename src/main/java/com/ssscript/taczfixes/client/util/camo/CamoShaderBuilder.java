@@ -65,7 +65,9 @@ public final class CamoShaderBuilder {
      * @return 成功时返回可用的 ShaderInstance 与已排好序的迷彩条目; 无迷彩/失败返回 null
      */
     public static Result build(ResourceProvider provider) {
-        List<CamoDefinition> definitions = DynamicCamo.staged();
+        List<CamoDefinition> definitions = new ArrayList<>(DynamicCamo.staged());
+        String rewards = readText(provider, resource("shaders/core/challenge_camo.glsl"));
+        if (rewards != null) ChallengeCamos.appendTo(definitions, rewards);
         if (definitions.isEmpty()) {
             return null;
         }

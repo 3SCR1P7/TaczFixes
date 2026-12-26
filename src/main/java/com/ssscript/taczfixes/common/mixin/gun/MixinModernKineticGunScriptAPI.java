@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.common.mixin.gun;
 
 import com.ssscript.taczfixes.common.network.PacketDistributor;
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.ItemNbt;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -111,12 +112,16 @@ public abstract class MixinModernKineticGunScriptAPI {
     @Unique
     public void setExp(int exp) {
         if (itemStack == null || itemStack.isEmpty()) return;
+        int oldLevel = GunArchive.level(itemStack);
         int experience = Math.max(0, exp);
         IGun gun = IGun.getIGunOrNull(itemStack);
         ItemNbt.mutate(itemStack, tag -> {
             tag.putInt("GunLevelExp", experience);
             if (gun != null) tag.putInt("GunLevel", gun.getLevel(experience));
         });
+        if (shooter instanceof ServerPlayer player) {
+            GunArchive.levelChanged(itemStack, player, oldLevel, GunArchive.level(itemStack));
+        }
     }
 
     /** lua: api:runCommand("cmd ...") 以开火者身份在服务端执行命令, 命令整体为一个字符串, 参数以空格拼接。

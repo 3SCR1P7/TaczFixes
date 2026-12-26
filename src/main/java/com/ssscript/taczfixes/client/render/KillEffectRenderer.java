@@ -1,0 +1,214 @@
+package com.ssscript.taczfixes.client.render;
+
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.common.util.GunArchive.KillEffect;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryStack;
+
+import java.io.IOException;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+
+/** Static models and particle quads are uploaded on first use and animated by the shader. */
+@EventBusSubscriber(modid = TaczFixesMod.MOD_ID, value = Dist.CLIENT)
+public final class KillEffectRenderer {
+    private static final int LIFETIME = 66;
+    private static final int MAX_ACTIVE = 12;
+    private static final int PARTICLES = 96;
+    private static final List<Burst> ACTIVE = new ArrayList<>();
+    private static WeakReference<ClientLevel> world = new WeakReference<>(null);
+    private static final EnumMap<KillEffect, VertexBuffer> MESHES = new EnumMap<>(KillEffect.class);
+    private static ShaderInstance shader;
+    private static TextureTarget scene;
+
+    private record Burst(KillEffect effect, Vec3 origin, float scale, long start, AABB bounds) {}
+
+    private KillEffectRenderer() {}
+
+    @SubscribeEvent
+    public static void registerShaders(RegisterShadersEvent event) throws IOException {
+        MESHES.values().forEach(VertexBuffer::close);
+        MESHES.clear();
+        releaseScene();
+        shader = null;
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "kill_effect"), DefaultVertexFormat.POSITION_TEX),
+                value -> shader = value);
+    }
+
+    public static void spawn(KillEffect effect, Vec3 origin, float scale) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || effect == KillEffect.NONE) return;
+        if (world.get() != level) {
+            ACTIVE.clear();
+            world = new WeakReference<>(level);
+        }
+        if (ACTIVE.size() >= MAX_ACTIVE) ACTIVE.remove(0);
+        float radius = effect == KillEffect.BLACK_HOLE ? 4.5f : 3f;
+        AABB bounds = new AABB(origin, origin.add(0, 3 * scale, 0)).inflate(radius * scale);
+        ACTIVE.add(new Burst(effect, origin, scale, level.getGameTime(), bounds));
+    }
+
+    public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || ACTIVE.isEmpty()) return;
+        var level = Minecraft.getInstance().level;
+        if (level == null || world.get() != level) ACTIVE.clear();
+        else ACTIVE.removeIf(burst -> level.getGameTime() - burst.start >= LIFETIME);
+        if (ACTIVE.isEmpty()) {
+            releaseScene();
+            return;
+        }
+        if (shader == null || ACTIVE.stream().noneMatch(burst -> event.getFrustum().isVisible(burst.bounds))) return;
+        Vec3 eye = event.getCamera().getPosition();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int src = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+        int dst = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+        int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            boolean captured = false;
+            for (Burst burst : ACTIVE) {
+                if (burst.effect == KillEffect.BLACK_HOLE && event.getFrustum().isVisible(burst.bounds)) {
+                    captureScene();
+                    captured = true;
+                    break;
+                }
+            }
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            shader.setSampler("Sampler0", captured ? scene.getColorTextureId() : 0);
+            shader.safeGetUniform("View").set(event.getModelViewMatrix());
+            shader.safeGetUniform("Projection").set(event.getProjectionMatrix());
+            for (Burst burst : ACTIVE) {
+                if (!event.getFrustum().isVisible(burst.bounds)) continue;
+                Vec3 relative = burst.origin.subtract(eye);
+                float age = (level.getGameTime() - burst.start + partial) / LIFETIME;
+                shader.safeGetUniform("Origin").set((float) relative.x, (float) relative.y, (float) relative.z);
+                shader.safeGetUniform("Effect").set(burst.effect.ordinal());
+                shader.safeGetUniform("Age").set(age);
+                shader.safeGetUniform("Scale").set(burst.scale);
+                shader.apply();
+                try {
+                    if (burst.effect != KillEffect.BLACK_HOLE) {
+                        // Solid parts self-occlude and hide sparks passing behind them.
+                        RenderSystem.depthMask(true);
+                        RenderSystem.disableBlend();
+                        drawMesh(burst.effect);
+                        RenderSystem.depthMask(false);
+                    }
+                    RenderSystem.enableBlend();
+                    RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                    drawMesh(KillEffect.NONE);
+                } finally {
+                    shader.clear();
+                }
+            }
+        } finally {
+            VertexBuffer.unbind();
+            RenderSystem.bindTexture(texture);
+            RenderSystem.depthFunc(depthFunc);
+            RenderSystem.depthMask(depthMask);
+            if (!depth) RenderSystem.disableDepthTest();
+            if (cull) RenderSystem.enableCull();
+            if (blend) RenderSystem.enableBlend();
+            else RenderSystem.disableBlend();
+            RenderSystem.blendFuncSeparate(src, dst, srcAlpha, dstAlpha);
+        }
+    }
+
+    private static void drawMesh(KillEffect effect) {
+        VertexBuffer mesh = MESHES.get(effect);
+        if (mesh == null) {
+            BufferBuilder b = com.mojang.blaze3d.vertex.Tesselator.getInstance()
+                    .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+            KillEffectGeometry model = new KillEffectGeometry((x, y, z, layer, detail) ->
+                    b.addVertex(x, y, z).setUv(layer, detail));
+            switch (effect) {
+                case NONE -> model.atmosphere(PARTICLES);
+                case INFERNO -> model.inferno();
+                case SCULK -> model.sculk();
+                case OCEAN -> model.ocean();
+                case CHAMPION -> model.champion();
+                case BLACK_HOLE -> throw new IllegalArgumentException("Black holes use only the atmosphere pass");
+            }
+            mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            mesh.bind();
+            mesh.upload(b.buildOrThrow());
+            MESHES.put(effect, mesh);
+        } else {
+            mesh.bind();
+        }
+        mesh.draw();
+    }
+
+    // Never sample the active color attachment. All visible lenses share one half-resolution copy.
+    private static void captureScene() {
+        var main = Minecraft.getInstance().getMainRenderTarget();
+        int width = Math.max(1, main.width / 2);
+        int height = Math.max(1, main.height / 2);
+        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        try {
+            if (scene == null || scene.width != width || scene.height != height) {
+                releaseScene();
+                try (MemoryStack memory = MemoryStack.stackPush()) {
+                    var viewport = memory.mallocInt(4);
+                    GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+                    scene = new TextureTarget(width, height, false, Minecraft.ON_OSX);
+                    scene.setFilterMode(GL11.GL_LINEAR);
+                    RenderSystem.viewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
+                }
+            }
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, draw);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
+            GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, width, height,
+                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+        } finally {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+        }
+    }
+
+    private static void releaseScene() {
+        if (scene == null) return;
+        // RenderTarget.destroyBuffers unbinds both framebuffers, even on the last frame of a burst.
+        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        if (texture == scene.getColorTextureId()) texture = 0;
+        scene.destroyBuffers();
+        scene = null;
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+        RenderSystem.bindTexture(texture);
+    }
+}

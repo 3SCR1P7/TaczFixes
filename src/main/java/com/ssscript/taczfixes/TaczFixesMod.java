@@ -5,6 +5,7 @@ import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
 import com.ssscript.taczfixes.common.util.GunEnchantments;
 import com.ssscript.taczfixes.common.handler.GunAnvilHandler;
+import com.ssscript.taczfixes.common.handler.GunArchiveHandler;
 import com.ssscript.taczfixes.common.handler.GunLevelHandler;
 import com.ssscript.taczfixes.common.handler.JumpInaccuracyHandler;
 import com.ssscript.taczfixes.common.handler.LimbDamageHandler;
@@ -115,6 +116,7 @@ public class TaczFixesMod {
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDataOverrideReloadHandler());
         NeoForge.EVENT_BUS.register(new TaczFixesDataHandler());
         NeoForge.EVENT_BUS.register(new GunLevelHandler());
+        NeoForge.EVENT_BUS.register(new GunArchiveHandler());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.PlayerStateCleanupHandler());
         NeoForge.EVENT_BUS.register(new GunAnvilHandler());
         NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDurabilityHandler());

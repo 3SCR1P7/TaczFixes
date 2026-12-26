@@ -12,6 +12,7 @@ import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import com.tacz.guns.client.renderer.item.StaticGunRenderResult;
 import com.tacz.guns.client.resource.GunDisplayInstance;
+import com.ssscript.taczfixes.client.render.ChallengeCamoVertices;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.ssscript.taczfixes.client.util.dual.DualMuzzleFlashState;
@@ -172,6 +173,8 @@ public abstract class MixinGunItemRendererWrapper {
     private static StaticGunRenderResult taczfixes$renderTrackedGunModel(ItemStack stack, ItemDisplayContext context,
             boolean outsideHighPolyDistance, PoseStack pose, MultiBufferSource buffer, int light, int overlay,
             Operation<StaticGunRenderResult> original) {
+        // The static mesh does not carry the per-part rest-pose coordinates.
+        if (ChallengeCamoVertices.needsProjection(context, stack)) return StaticGunRenderResult.UNSUPPORTED;
         if (!outsideHighPolyDistance
                 && ThirdPersonAnimationTracker.tracksRenderedGun(taczfixes$thirdPersonHolder(context), stack)) {
             return StaticGunRenderResult.UNSUPPORTED;
@@ -216,7 +219,11 @@ public abstract class MixinGunItemRendererWrapper {
             additionalMagazine.visible = false;
         }
         try {
-            original.call(new Object[]{model, poseStack, stack, transformType, renderType, Integer.valueOf(light), Integer.valueOf(overlay), Float.valueOf(f1), Float.valueOf(f2), Float.valueOf(f3), Float.valueOf(f4), bufferSource});
+            MultiBufferSource.BufferSource projected = ChallengeCamoVertices.needsProjection(transformType, stack)
+                    ? ChallengeCamoVertices.thirdPersonBuffers() : null;
+            original.call(model, poseStack, stack, transformType, renderType, light, overlay, f1, f2, f3, f4,
+                    projected == null ? bufferSource : projected);
+            if (projected != null) projected.endBatch();
         } finally {
             if (hideReloadMagazine) {
                 additionalMagazine.visible = additionalMagazineWasVisible;

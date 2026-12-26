@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.ItemNbt;
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.entity.EntityKineticBullet;
@@ -58,6 +59,7 @@ public class GunLevelHandler {
             serverPlayer.getInventory().setChanged();
             serverPlayer.inventoryMenu.broadcastChanges();
             if (newLevel > oldLevel) {
+                GunArchive.levelChanged(gunStack, serverPlayer, oldLevel, newLevel);
                 NetworkHandler.sendToClientPlayer(new ServerMessageLevelUp(gunStack, newLevel), serverPlayer);
             }
         }

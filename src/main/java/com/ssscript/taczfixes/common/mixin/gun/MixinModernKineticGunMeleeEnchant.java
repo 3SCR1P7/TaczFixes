@@ -1,6 +1,10 @@
 package com.ssscript.taczfixes.common.mixin.gun;
 
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.util.GunArchive;
+import net.minecraft.server.level.ServerPlayer;
 import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -71,9 +75,20 @@ public class MixinModernKineticGunMeleeEnchant {
         return damage;
     }
 
+    @Inject(method = "doPerLivingHurt", at = @At("HEAD"), remap = false)
+    private static void taczfixes$beforeMelee(LivingEntity user, LivingEntity target, float knockback,
+                                                float damage, List<?> effects, CallbackInfo ci,
+                                                @Share("livingTarget") LocalBooleanRef livingTarget) {
+        livingTarget.set(user != target && target.isAlive() && !GunArchive.defeated(target));
+    }
+
     @Inject(method = "doPerLivingHurt", at = @At("RETURN"), remap = false)
     private static void taczfixes$applyFireAspect(LivingEntity user, LivingEntity target,
-                                                  float knockback, float damage, List<?> effects, CallbackInfo ci) {
+                                                  float knockback, float damage, List<?> effects, CallbackInfo ci,
+                                                  @Share("livingTarget") LocalBooleanRef livingTarget) {
+        if (livingTarget.get() && GunArchive.defeated(target) && user instanceof ServerPlayer player) {
+            GunArchive.meleeKill(GunEnchantmentHelper.getGunStack(player), player, target);
+        }
         if (user == null || target == null || target.isDeadOrDying()) {
             return;
         }

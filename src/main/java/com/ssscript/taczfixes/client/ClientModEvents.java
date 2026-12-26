@@ -50,6 +50,8 @@ public final class ClientModEvents {
         modBus.addListener(com.ssscript.taczfixes.client.particle.MetalSparkParticle::registerProviders);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 com.ssscript.taczfixes.client.render.PbrRenderer::onRenderLevelStage);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                com.ssscript.taczfixes.client.render.KillEffectRenderer::onRenderLevelStage);
     }
 
     private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
@@ -78,6 +80,7 @@ public final class ClientModEvents {
         event.register(EditDataKeyHandler.EDIT_DATA_KEY);
         event.register(HoldBreathKeyHandler.HOLD_BREATH_KEY);
         event.register(GunPackKeyHandler.GUN_PACK_KEY);
+        event.register(com.ssscript.taczfixes.client.handler.GunArchiveInput.OPEN);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {
@@ -103,6 +106,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(new CrawlHitboxDebugHandler());
             NeoForge.EVENT_BUS.register(new DynamicCrosshairHandler());
             NeoForge.EVENT_BUS.register(new GunDurabilityTooltipHandler());
+            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunArchiveInput());
             NeoForge.EVENT_BUS.register(new GunEnchantmentTooltipHandler());
             NeoForge.EVENT_BUS.register(new GunPackKeyHandler());
             NeoForge.EVENT_BUS.register(new GunPackMenuButtonHandler());

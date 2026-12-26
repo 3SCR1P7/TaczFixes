@@ -89,6 +89,8 @@ in vec4 rawVertexColor;
 in vec4 lightMapColor;
 in vec4 overlayColor;
 in vec2 texCoord0;
+uniform int ChallengeCamo;
+in vec3 finishPosition;
 in float skyExposure;
 in vec3 viewPosition;
 in vec3 viewNormal;
@@ -110,6 +112,14 @@ float surfaceWetness() { return clamp(Wetness, 0.0, 1.0) * surfaceRainGate(); }
 float surfaceWetDetail() { return clamp(WetDetail, 0.0, 1.0) * surfaceRainGate(); }
 
 vec3 safeNormalize(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-8)); }
+
+// Approximate the angular radius of a local emitter at the shaded surface.
+float localLightExtent(vec3 offset) {
+    const float radius = 0.35;
+    float distanceSq = dot(offset, offset);
+    float apparentSize = radius * inversesqrt(distanceSq + radius * radius);
+    return min(apparentSize, 0.65) * (1.0 - smoothstep(4.0, 36.0, distanceSq));
+}
 
 // The depth attachment is always unblended. Its alpha identifies the complete gun silhouette.
 vec4 taczfixesPackDepth(float depth) {
@@ -413,10 +423,23 @@ void main() {
         fragColor = linear_fog(lit, vertexDistance, FogStart, FogEnd, FogColor);
         return;
     }
-    // 动态迷彩: 程序化颜色替换枪身色相, 明暗结构仍取原贴图亮度(蚀刻/凹槽/棱线保留);
-    // 返回的 alpha 是混合权重, 定义里的 strength 作为上限。CamoEmissive>0 时亮带进 glow。
     vec3 camoGlow = vec3(0.0);
-    if (CamoIndex > 0) {
+    float finishPolish = 0.0;
+    if (ChallengeCamo != 0) {
+        // Reward shaders return paint RGB and a separate, narrow luminous detail mask.
+        bool projected = finishPosition.z > 0.5;
+        vec4 paint = taczfixesCamoDispatch(projected ? finishPosition.xy : vec2(-1024.0), Time);
+        float lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+        float coverage = smoothstep(0.018, 0.13, lum) * (1.0 - smoothstep(0.55, 0.86, lum));
+        coverage *= 1.0 - 0.82 * smoothstep(0.16, 0.48, chroma);
+        coverage *= CamoStrength * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
+        if (!projected) coverage *= 0.46;
+        vec3 finish = paint.rgb * (0.51 + 1.12 * lum) + (base.rgb - vec3(lum)) * 0.18;
+        base.rgb = mix(base.rgb, clamp(finish, 0.0, 1.0), coverage);
+        finishPolish = coverage * paint.a;
+        camoGlow = paint.rgb * finishPolish * CamoEmissive;
+    } else if (CamoIndex > 0) {
         float camoLum = clamp(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
         // 贴图明暗同时推动迷彩相位: 凹槽/棱线处的图案被挤到一边, 像刻在金属上而不是盖在表面
         vec2 camoUV = texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
@@ -495,6 +518,7 @@ void main() {
         metallic = 0.0;
         f0 = vec3(0.04);
     }
+    roughness = mix(roughness, min(roughness, 0.24), finishPolish);
     roughness = mix(roughness, max(roughness * 0.25, 0.05), wet);
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);
@@ -569,25 +593,34 @@ void main() {
     vec3 localDirect = vec3(0.0);
     vec3 localWide = vec3(0.0);
     float localRough = mix(roughness, 0.22, 0.55);
+    vec4 extent = vec4(0.0);
     if (s1 > 0.0) {
-        localDirect += specGGX(n, v, t, b, l1v, LocalLightColor1, s1 * 0.30, f0, localRough, aniso, 0.0);
+        extent.x = localLightExtent(LocalLightPos1 - wp);
+        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.x);
+        localDirect += specGGX(n, v, t, b, l1v, LocalLightColor1, s1 * 0.30, f0, sourceRough, aniso, 0.0);
         localWide += LocalLightColor1 * s1 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l1v)), 0.0), mix(48.0, 4.0, areaT));
+                * pow(max(dot(n, safeNormalize(v + l1v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.x));
     }
     if (s2 > 0.0) {
-        localDirect += specGGX(n, v, t, b, l2v, LocalLightColor2, s2 * 0.30, f0, localRough, aniso, 0.0);
+        extent.y = localLightExtent(LocalLightPos2 - wp);
+        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.y);
+        localDirect += specGGX(n, v, t, b, l2v, LocalLightColor2, s2 * 0.30, f0, sourceRough, aniso, 0.0);
         localWide += LocalLightColor2 * s2 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l2v)), 0.0), mix(48.0, 4.0, areaT));
+                * pow(max(dot(n, safeNormalize(v + l2v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.y));
     }
     if (s3 > 0.0) {
-        localDirect += specGGX(n, v, t, b, l3v, LocalLightColor3, s3 * 0.30, f0, localRough, aniso, 0.0);
+        extent.z = localLightExtent(LocalLightPos3 - wp);
+        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.z);
+        localDirect += specGGX(n, v, t, b, l3v, LocalLightColor3, s3 * 0.30, f0, sourceRough, aniso, 0.0);
         localWide += LocalLightColor3 * s3 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l3v)), 0.0), mix(48.0, 4.0, areaT));
+                * pow(max(dot(n, safeNormalize(v + l3v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.z));
     }
     if (s4 > 0.0) {
-        localDirect += specGGX(n, v, t, b, l4v, LocalLightColor4, s4 * 0.30, f0, localRough, aniso, 0.0);
+        extent.w = localLightExtent(LocalLightPos4 - wp);
+        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.w);
+        localDirect += specGGX(n, v, t, b, l4v, LocalLightColor4, s4 * 0.30, f0, sourceRough, aniso, 0.0);
         localWide += LocalLightColor4 * s4 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l4v)), 0.0), mix(48.0, 4.0, areaT));
+                * pow(max(dot(n, safeNormalize(v + l4v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.w));
     }
     localWide *= areaT;
 
@@ -684,20 +717,24 @@ void main() {
     float diskL = 0.0;
     float haloL = 0.0;
     if (s1 > 0.0) {
-        diskL += smoothstep(cos(spread), cos(spread * 0.35), dot(reflectedWorld, Lw1)) * s1;
-        haloL += pow(max(dot(reflectedWorld, Lw1), 0.0), haloExp * 1.15) * s1;
+        float width = sqrt(spread * spread + extent.x * extent.x);
+        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw1)) * s1;
+        haloL += pow(max(dot(reflectedWorld, Lw1), 0.0), haloExp * (1.15 - extent.x)) * s1;
     }
     if (s2 > 0.0) {
-        diskL += smoothstep(cos(spread), cos(spread * 0.35), dot(reflectedWorld, Lw2)) * s2;
-        haloL += pow(max(dot(reflectedWorld, Lw2), 0.0), haloExp * 1.15) * s2;
+        float width = sqrt(spread * spread + extent.y * extent.y);
+        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw2)) * s2;
+        haloL += pow(max(dot(reflectedWorld, Lw2), 0.0), haloExp * (1.15 - extent.y)) * s2;
     }
     if (s3 > 0.0) {
-        diskL += smoothstep(cos(spread), cos(spread * 0.35), dot(reflectedWorld, Lw3)) * s3;
-        haloL += pow(max(dot(reflectedWorld, Lw3), 0.0), haloExp * 1.15) * s3;
+        float width = sqrt(spread * spread + extent.z * extent.z);
+        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw3)) * s3;
+        haloL += pow(max(dot(reflectedWorld, Lw3), 0.0), haloExp * (1.15 - extent.z)) * s3;
     }
     if (s4 > 0.0) {
-        diskL += smoothstep(cos(spread), cos(spread * 0.35), dot(reflectedWorld, Lw4)) * s4;
-        haloL += pow(max(dot(reflectedWorld, Lw4), 0.0), haloExp * 1.15) * s4;
+        float width = sqrt(spread * spread + extent.w * extent.w);
+        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw4)) * s4;
+        haloL += pow(max(dot(reflectedWorld, Lw4), 0.0), haloExp * (1.15 - extent.w)) * s4;
     }
     vec3 diskTerm = (CelestialColor * diskC * 0.75 + lightTint * diskL * 0.16)
             * specAmt * kRefl * (0.5 + 0.5 * fres);
