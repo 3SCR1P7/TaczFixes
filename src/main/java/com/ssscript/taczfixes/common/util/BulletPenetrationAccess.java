@@ -29,6 +29,10 @@ public interface BulletPenetrationAccess {
 
     boolean taczfixes$wasLastBlockPenetrated();
 
+    boolean taczfixes$hasPenetratedBlock();
+
+    boolean taczfixes$hasRicocheted();
+
     boolean taczfixes$wasEntityPenetrationAttempted();
 
     boolean taczfixes$canContinueAfterEntity();

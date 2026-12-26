@@ -1,5 +1,8 @@
 package com.ssscript.taczfixes.client.mixin.shader;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.ssscript.taczfixes.client.render.ChallengeCamoVertices;
 import com.ssscript.taczfixes.client.render.PbrRenderer;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
@@ -21,7 +24,10 @@ public abstract class MixinBedrockPartPbr {
      * {@link MixinUnshadedVertexConsumerPbr} 写进网格几何的哨兵法线。</p>
      */
     @ModifyVariable(method = COMPILE, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
-    private int taczfixes$pbrMarkIlluminated(int packedLight) {
+    private int taczfixes$pbrMarkIlluminated(int packedLight, PoseStack.Pose pose, VertexConsumer consumer) {
+        if (consumer instanceof ChallengeCamoVertices finish) {
+            finish.prepare((BedrockPart) (Object) this, pose);
+        }
         if (!PbrRenderer.enabled()) return packedLight;
         packedLight = GunBarrelHeat.packedLight((BedrockPart) (Object) this, packedLight);
         for (BedrockPart part = (BedrockPart) (Object) this; part != null; part = part.getParent()) {

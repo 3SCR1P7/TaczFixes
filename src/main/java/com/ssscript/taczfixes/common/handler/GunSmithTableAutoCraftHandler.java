@@ -279,7 +279,7 @@ public final class GunSmithTableAutoCraftHandler {
                         task.craftElapsedMillis += CRAFT_TICK_MILLIS;
                         if (task.craftElapsedMillis >= task.craftDurationMillis) {
                             if (!craftedThisTick.contains(positionKey)) {
-                                boolean crafted = craftOnce(level, key.tablePos(), recipe, plan);
+                                boolean crafted = craftOnce(level, key.tablePos(), recipe, plan, player);
                                 if (crafted) {
                                     craftedThisTick.add(positionKey);
                                 }
@@ -389,8 +389,9 @@ public final class GunSmithTableAutoCraftHandler {
         return recipe instanceof GunSmithTableRecipe tableRecipe ? tableRecipe : null;
     }
 
-    private static boolean craftOnce(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe, Plan plan) {
+    private static boolean craftOnce(ServerLevel level, BlockPos tablePos, GunSmithTableRecipe recipe, Plan plan, ServerPlayer player) {
         ItemStack result = recipe.getResultItem(level.registryAccess()).copy();
+        com.ssscript.taczfixes.common.util.GunArchive.manufacture(result, player);
         if (result.isEmpty()) {
             return false;
         }

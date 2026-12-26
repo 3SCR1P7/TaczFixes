@@ -12,6 +12,7 @@ public final class CompatCommand {
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("taczfixes")
+                .then(ChallengeCommand.command())
                 .then(Commands.literal("compat")
                         .requires(source -> source.hasPermission(0))
                         .executes(context -> {

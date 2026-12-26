@@ -90,6 +90,8 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
     private boolean taczfixes_nativePierceOverridden;
     private boolean taczfixes_blockPenetrationAttempted;
     private boolean taczfixes_lastBlockPenetrated;
+    private boolean taczfixes_hasPenetratedBlock;
+    private boolean taczfixes_hasRicocheted;
     private boolean taczfixes_entityPenetrationAttempted;
     private boolean taczfixes_canContinueAfterEntity = true;
 
@@ -258,6 +260,17 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
     public void taczfixes$setBlockPenetrationOutcome(boolean attempted, boolean penetrated) {
         this.taczfixes_blockPenetrationAttempted = attempted;
         this.taczfixes_lastBlockPenetrated = penetrated;
+        this.taczfixes_hasPenetratedBlock |= penetrated;
+    }
+
+    @Override
+    public boolean taczfixes$hasPenetratedBlock() {
+        return taczfixes_hasPenetratedBlock;
+    }
+
+    @Override
+    public boolean taczfixes$hasRicocheted() {
+        return taczfixes_hasRicocheted;
     }
 
     @Override
@@ -370,6 +383,7 @@ public class MixinEntityKineticBulletRicochet implements RicochetAccess, BulletP
         bullet.setDeltaMovement(Vec3.ZERO);
 
         this.taczfixes_ricocheted = true;
+        this.taczfixes_hasRicocheted = true;
         this.taczfixes_rx = reflected.x;
         this.taczfixes_ry = reflected.y;
         this.taczfixes_rz = reflected.z;

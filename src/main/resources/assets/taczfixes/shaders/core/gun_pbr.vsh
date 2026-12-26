@@ -22,6 +22,8 @@ out vec4 rawVertexColor;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+uniform int ChallengeCamo;
+out vec3 finishPosition;
 out vec3 viewPosition;
 out vec3 viewNormal;
 out float skyExposure;
@@ -45,6 +47,17 @@ void main() {
     int heat = ((UV2.y & 15) << 3) | ((UV2.x >> 1) & 7);
     barrelHeat = float(heat) / 127.0;
     lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
-    overlayColor = texelFetch(Sampler1, UV1, 0);
+    // Only the low four bits address the 16 x 16 vanilla overlay texture.
+    ivec2 overlay = UV1 & 15;
+    finishPosition = vec3(0.0);
+    if (ChallengeCamo != 0) {
+        ivec2 packedUV = (UV1 >> 4) & 4095;
+        if (all(greaterThan(packedUV, ivec2(0)))) {
+            finishPosition = vec3((vec2(packedUV) - 2048.0) / 24.0, 1.0);
+        }
+    }
+    // NO_OVERLAY is neutral even if the entity pass did not bind Sampler1.
+    overlayColor = all(equal(overlay, ivec2(0, 10))) ? vec4(0.0, 0.0, 0.0, 1.0)
+                                                     : texelFetch(Sampler1, overlay, 0);
     texCoord0 = UV0;
 }

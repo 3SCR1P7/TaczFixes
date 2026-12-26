@@ -31,10 +31,6 @@ public final class DynamicCamo {
     /** 资源重载 prepare 阶段调用(后台线程)。 */
     public static void stage(List<CamoDefinition> definitions) {
         staged = definitions == null ? List.of() : List.copyOf(definitions);
-        if (staged.isEmpty()) {
-            entries = List.of();
-            shaderActive = false;
-        }
     }
 
     public static List<CamoDefinition> staged() {
@@ -51,6 +47,7 @@ public final class DynamicCamo {
 
     /** 着色器重载完成后调用(主线程)。 */
     public static void publish(CamoShaderBuilder.Result result) {
+        invalidate();
         if (result == null) {
             entries = List.of();
             shaderActive = false;
@@ -61,6 +58,7 @@ public final class DynamicCamo {
     }
 
     public static void clear() {
+        invalidate();
         entries = List.of();
         shaderActive = false;
     }

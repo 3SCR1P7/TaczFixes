@@ -259,5 +259,11 @@ public class NetworkHandler {
         CHANNEL.registerMessage(48, ServerMessageWeaponPose.class,
                 ServerMessageWeaponPose::encode, ServerMessageWeaponPose::decode, ServerMessageWeaponPose::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(49, ClientMessageKillEffect.class,
+                ClientMessageKillEffect::encode, ClientMessageKillEffect::decode, ClientMessageKillEffect::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(50, ServerMessageKillEffect.class,
+                ServerMessageKillEffect::encode, ServerMessageKillEffect::decode, ServerMessageKillEffect::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

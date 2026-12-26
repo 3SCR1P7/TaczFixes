@@ -9,6 +9,7 @@ import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.ssscript.taczfixes.common.util.DualReloadTimeController;
 import com.ssscript.taczfixes.common.util.OffhandGunPropertyResolver;
 import com.ssscript.taczfixes.common.util.OffhandShooterManager;
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.item.IGun;
@@ -110,12 +111,16 @@ public abstract class MixinModernKineticGunScriptAPI {
     @Unique
     public void setExp(int exp) {
         if (itemStack == null || itemStack.isEmpty()) return;
+        int oldLevel = GunArchive.level(itemStack);
         if (exp < 0) exp = 0;
         CompoundTag tag = itemStack.getOrCreateTag();
         tag.putInt("GunLevelExp", exp);
         IGun gun = IGun.getIGunOrNull(itemStack);
         if (gun != null) {
             tag.putInt("GunLevel", gun.getLevel(exp));
+        }
+        if (shooter instanceof ServerPlayer player) {
+            GunArchive.levelChanged(itemStack, player, oldLevel, GunArchive.level(itemStack));
         }
     }
 

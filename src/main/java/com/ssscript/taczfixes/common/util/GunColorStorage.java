@@ -61,6 +61,7 @@ public final class GunColorStorage {
     /** 设置/清除动态迷彩, 保留调色板。 */
     public static void setCamo(ItemStack stack, String camoId) {
         if (stack == null || stack.isEmpty()) return;
+        if (!GunArchive.canUseCamo(stack, camoId)) return;
         String safe = camoId == null ? "" : camoId;
         if (safe.length() > MAX_CAMO_LENGTH) {
             safe = safe.substring(0, MAX_CAMO_LENGTH);

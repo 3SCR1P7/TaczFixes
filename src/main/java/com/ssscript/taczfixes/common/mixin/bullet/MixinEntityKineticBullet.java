@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.common.mixin.bullet;
 
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.LimbDamageHelper;
 import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.ssscript.taczfixes.common.util.OffhandBulletSource;
@@ -13,6 +14,8 @@ import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.tacz.guns.util.TacHitResult;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -21,6 +24,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.tuple.Pair;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -32,9 +36,38 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = {EntityKineticBullet.class}, remap = false)
 public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
 
+    @Unique private int taczfixes$legTarget;
+    @Unique private float taczfixes$healthBeforeLegHit;
+
     @Inject(method = "onHitEntity", at = @At("HEAD"), remap = false)
     private void storeHitLocation(TacHitResult result, Vec3 startVec, Vec3 endVec, CallbackInfo ci) {
+        taczfixes$legTarget = -1;
         LimbDamageHelper.storeHitPosition(((EntityKineticBullet) (Object) this).getId(), result.getLocation());
+    }
+
+    @Override
+    public void taczfixes$markLegHit(LivingEntity target) {
+        taczfixes$legTarget = target.getId();
+    }
+
+    // Pre-event modifiers (e.g. Equalizer) may already have changed the target's health.
+    @Inject(method = "tacAttackEntity", at = @At("HEAD"), remap = false)
+    private void taczfixes$beforeLegDamage(EntityKineticBullet.MaybeMultipartEntity parts, float damage,
+                                          Pair<DamageSource, DamageSource> sources, CallbackInfo ci) {
+        taczfixes$healthBeforeLegHit = parts.core() instanceof LivingEntity target && target.getId() == taczfixes$legTarget
+                ? target.getHealth() : 0;
+    }
+
+    // Both direct damage components have resolved here. The explosion, if any, is still pending.
+    @Inject(method = "tacAttackEntity", at = @At("RETURN"), remap = false)
+    private void taczfixes$recordLegDamage(EntityKineticBullet.MaybeMultipartEntity parts, float damage,
+                                          Pair<DamageSource, DamageSource> sources, CallbackInfo ci) {
+        float before = taczfixes$healthBeforeLegHit;
+        taczfixes$healthBeforeLegHit = 0;
+        if (before <= 0 || taczfixes$shot == null || !(parts.core() instanceof LivingEntity target)) return;
+        if (((EntityKineticBullet) (Object) this).getOwner() instanceof ServerPlayer player) {
+            GunArchive.legDamage(taczfixes$shot.archiveGun(player), player, before - target.getHealth());
+        }
     }
 
     @Shadow(remap = false)
@@ -60,6 +93,11 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
 
     @Unique
     private ShotOrigin taczfixes$shot;
+
+    @Override
+    public Vec3 taczfixes$shotStart() {
+        return startPos;
+    }
 
     @Override
     public ShotOrigin taczfixes$shotOrigin() {

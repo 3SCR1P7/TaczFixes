@@ -689,6 +689,19 @@ public class GunEnchantmentHandler {
         return shooter.getDeltaMovement().length() * 20.0;
     }
 
+    /** Server players report positions. Average two complete ticks to smooth packet timing. */
+    public static double downwardSpeed(ServerPlayer player) {
+        PlayerSpeedTracker tracker = CHARGE_PLAYER_SPEED.get(player.getUUID());
+        if (tracker == null) return -player.getDeltaMovement().y;
+        int last = Math.floorMod(tracker.cursor - 1, CHARGE_SPEED_SAMPLE_WINDOW);
+        int prior = Math.floorMod(last - 2, CHARGE_SPEED_SAMPLE_WINDOW);
+        if (tracker.positions[prior] == null || tracker.ticks[last] - tracker.ticks[prior] != 2
+                || player.level().getGameTime() - tracker.ticks[last] > 1) {
+            return -player.getDeltaMovement().y;
+        }
+        return (tracker.positions[prior].y - tracker.positions[last].y) * 0.5;
+    }
+
     private static class PlayerSpeedTracker {
         private final Vec3[] positions = new Vec3[CHARGE_SPEED_SAMPLE_WINDOW];
         private final long[] ticks = new long[CHARGE_SPEED_SAMPLE_WINDOW];

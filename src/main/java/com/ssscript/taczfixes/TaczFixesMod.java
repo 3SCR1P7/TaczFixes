@@ -6,6 +6,7 @@ import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
 import com.ssscript.taczfixes.common.util.BarterPickFunction;
 import com.ssscript.taczfixes.common.util.GunEnchantments;
 import com.ssscript.taczfixes.common.handler.GunAnvilHandler;
+import com.ssscript.taczfixes.common.handler.GunArchiveHandler;
 import com.ssscript.taczfixes.common.handler.GunLevelHandler;
 import com.ssscript.taczfixes.common.handler.JumpInaccuracyHandler;
 import com.ssscript.taczfixes.common.handler.LimbDamageHandler;
@@ -151,6 +152,7 @@ public class TaczFixesMod {
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDataOverrideReloadHandler());
         MinecraftForge.EVENT_BUS.register(new TaczFixesDataHandler());
         MinecraftForge.EVENT_BUS.register(new GunLevelHandler());
+        MinecraftForge.EVENT_BUS.register(new GunArchiveHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.PlayerStateCleanupHandler());
         MinecraftForge.EVENT_BUS.register(new GunAnvilHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDurabilityHandler());
@@ -247,6 +249,7 @@ public class TaczFixesMod {
         event.register(com.ssscript.taczfixes.client.handler.EditDataKeyHandler.EDIT_DATA_KEY);
         event.register(com.ssscript.taczfixes.client.handler.HoldBreathKeyHandler.HOLD_BREATH_KEY);
         event.register(com.ssscript.taczfixes.client.handler.GunPackKeyHandler.GUN_PACK_KEY);
+        event.register(com.ssscript.taczfixes.client.handler.GunArchiveInput.OPEN);
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
@@ -256,6 +259,8 @@ public class TaczFixesMod {
             // 世界渲染结束(AFTER_LEVEL, 手部渲染之前)复制场景颜色/深度, 供 PBR 屏幕空间反射采样。
             MinecraftForge.EVENT_BUS.addListener(
                     com.ssscript.taczfixes.client.render.PbrRenderer::onRenderLevelStage);
+            MinecraftForge.EVENT_BUS.addListener(
+                    com.ssscript.taczfixes.client.render.KillEffectRenderer::onRenderLevelStage);
             // 迷彩切换后让渲染侧按物品实例的缓存失效, 改装界面里立即看到效果
             com.ssscript.taczfixes.common.util.GunColorStorage.setCamoChangeListener(com.ssscript.taczfixes.client.util.camo.DynamicCamo::invalidate);
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationCameraHandler());
@@ -277,6 +282,7 @@ public class TaczFixesMod {
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.CrawlHitboxDebugHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.DynamicCrosshairHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunDurabilityTooltipHandler());
+            MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunArchiveInput());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunEnchantmentTooltipHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackKeyHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackMenuButtonHandler());
