@@ -245,6 +245,7 @@
         "MixinRangefinderProjection",
         "MixinReloadKey",
         "MixinRenderHelperFirstPersonArmGlint",
+        "renderer.MixinBlindFireVanillaCrosshair",
         "MixinRenderCrosshairEventCustomHud",
         "MixinRightHandRender",
         "MixinShootKey",

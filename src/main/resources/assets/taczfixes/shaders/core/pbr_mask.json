@@ -17,6 +17,7 @@
     },
     { "name": "ScopeMask" },
     { "name": "ParticleLayer" },
+    { "name": "ParticleState" },
     { "name": "CosmeticPalette" }
   ],
   "uniforms": [

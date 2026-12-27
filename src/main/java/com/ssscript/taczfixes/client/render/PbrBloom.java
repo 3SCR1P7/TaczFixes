@@ -46,7 +46,13 @@ public final class PbrBloom {
     private static RenderTarget emission, emissionDepth, masked, narrowA, narrowB, wideA, wideB, scopeMask;
     private static RenderTarget smoothNarrow, smoothWide;
     private static RenderTarget reticleEmission;
-    private static RenderTarget particleLayer;
+    private static RenderTarget particleLayer, particleState, nextParticleState;
+    private static long lastParticleMillis = -1;
+    private static long lastParticleFrame;
+    private static final int[] particleBounds = new int[4];
+    private static final int[] previousParticleBounds = new int[4];
+    private static long boundsSecond;
+    private static boolean useParticleBounds;
     private static boolean capturingReticle, reticleDirty;
     private static int reticleStencil;
     private static VertexBuffer quad, maskQuad;
@@ -87,7 +93,9 @@ public final class PbrBloom {
         scopeMaskValid = false;
         reticleDirty = false;
         boolean worldView = !Minecraft.getInstance().options.getCameraType().isFirstPerson();
+        useParticleBounds = false;
         if (thirdPerson != worldView) {
+            lastParticleMillis = -1;
             chainValid = false;
             smoothValid = false;
         }
@@ -412,6 +420,18 @@ public final class PbrBloom {
 
     private static boolean findPassScissor(RenderTarget target) {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        if (useParticleBounds) {
+            int left = Math.min(particleBounds[0], previousParticleBounds[0]);
+            int bottom = Math.min(particleBounds[1], previousParticleBounds[1]);
+            int right = Math.max(particleBounds[2], previousParticleBounds[2]);
+            int top = Math.max(particleBounds[3], previousParticleBounds[3]);
+            if (left == 0 && bottom == 0 && right == main.width && top == main.height) return false;
+            SCISSOR_RECT[0] = left * target.width / main.width;
+            SCISSOR_RECT[1] = bottom * target.height / main.height;
+            SCISSOR_RECT[2] = (right * target.width + main.width - 1) / main.width - SCISSOR_RECT[0];
+            SCISSOR_RECT[3] = (top * target.height + main.height - 1) / main.height - SCISSOR_RECT[1];
+            return true;
+        }
         return main != null && PbrRenderer.emissionScissorRect(target.width, target.height,
                 main.width, main.height, scissorMarginPixels, SCISSOR_RECT);
     }
@@ -431,6 +451,7 @@ public final class PbrBloom {
         if (scopeTexture != 0) smoothValid = false;
         boolean drawReticle = scopeTexture != 0 && reticleDirty;
         if (GunEffectPalette.prepare()) {
+            lastParticleMillis = -1;
             chainValid = smoothValid = false;
         }
         boolean build = (buildThisFrame || !chainValid || scopeTexture != 0) && (dirty || shaderPackEffects);
@@ -486,7 +507,7 @@ public final class PbrBloom {
             float radius = Config.PBR_BLOOM_RADIUS.get().floatValue();
             // Include the widest Gaussian support plus padding for round-up and linear filtering.
             scissorMarginPixels = radius * (float) WIDE_SIGMA_FACTOR * 2.0F + 96.0F;
-            // Sharp particles follow the gun every frame, even when reusing the previous blur.
+            // Advance particle lifetimes even when reusing the previous blur.
             int particleTexture = drawScene && dirty && GunEffectPalette.hasParticles()
                     ? drawParticles(main, scopeTexture) : 0;
             float strength = Config.PBR_BLOOM_STRENGTH.get().floatValue();
@@ -501,6 +522,7 @@ public final class PbrBloom {
                 PbrRenderer.maskShader.safeGetUniform("HasScopeMask").set(scopeTexture != 0 ? 1 : 0);
                 PbrRenderer.maskShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
                 GunEffectPalette.bind(PbrRenderer.maskShader, true, particleTexture);
+                PbrRenderer.maskShader.setSampler("ParticleState", particleTexture == 0 ? 0 : particleState.getColorTextureId());
                 PbrRenderer.blurShader.safeGetUniform("StrictDepth").set(thirdPerson ? 1 : 0);
                 draw(emission, masked, PbrRenderer.maskShader);
                 RenderSystem.setShaderTexture(1, 0);
@@ -615,6 +637,7 @@ public final class PbrBloom {
         shader.setSampler("NarrowDepth", separateDepth ? narrowDepthTexture : 0);
         shader.setSampler("WideDepth", separateDepth ? wideDepthTexture : 0);
         GunEffectPalette.bind(shader, !reticleOnly && dirty, particleTexture);
+        shader.setSampler("ParticleState", particleTexture == 0 ? 0 : particleState.getColorTextureId());
         shader.setSampler("OutlineDepth", emissionDepth == null ? 0 : emissionDepth.getColorTextureId());
         boolean heat = shaderPackEffects && !reticleOnly && ShaderPackGunEffects.hasHeat();
         shader.setSampler("HeatMask", heat ? emission.getColorTextureId() : 0);
@@ -647,31 +670,104 @@ public final class PbrBloom {
         }
     }
 
-    private static int drawParticles(RenderTarget main, int scopeTexture) {
-        ShaderInstance shader = PbrRenderer.particleShader;
-        if (shader == null) return 0;
-        if (particleLayer == null) {
-            particleLayer = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
-            particleLayer.setFilterMode(GL11.GL_NEAREST);
+    // Keep the current and preceding second of emission bounds. A particle can
+    // still be visible for one second after its source leaves the current crop.
+    private static void trackParticleBounds(RenderTarget main, long now, boolean reset) {
+        long second = now / 1000L;
+        if (reset || second != boundsSecond) {
+            if (reset) {
+                previousParticleBounds[0] = main.width;
+                previousParticleBounds[1] = main.height;
+                previousParticleBounds[2] = previousParticleBounds[3] = 0;
+            } else {
+                System.arraycopy(particleBounds, 0, previousParticleBounds, 0, 4);
+            }
+            particleBounds[0] = main.width;
+            particleBounds[1] = main.height;
+            particleBounds[2] = particleBounds[3] = 0;
+            boundsSecond = second;
         }
-        particleLayer.bindWrite(true);
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        GL30.glClearBufferfv(GL11.GL_COLOR, 0, CLEAR_COLOR);
+        if (PbrRenderer.emissionScissorRect(main.width, main.height, main.width, main.height,
+                scissorMarginPixels, SCISSOR_RECT)) {
+            particleBounds[0] = Math.min(particleBounds[0], SCISSOR_RECT[0]);
+            particleBounds[1] = Math.min(particleBounds[1], SCISSOR_RECT[1]);
+            particleBounds[2] = Math.max(particleBounds[2], SCISSOR_RECT[0] + SCISSOR_RECT[2]);
+            particleBounds[3] = Math.max(particleBounds[3], SCISSOR_RECT[1] + SCISSOR_RECT[3]);
+        } else {
+            particleBounds[0] = particleBounds[1] = 0;
+            particleBounds[2] = main.width;
+            particleBounds[3] = main.height;
+        }
+        useParticleBounds = true;
+    }
+
+    private static RenderTarget createParticleState(int columns, int rows) {
+        RenderTarget target = new TextureTarget(columns, rows * 2, false, Minecraft.ON_OSX);
+        target.setFilterMode(GL11.GL_NEAREST);
+        GlStateManager._bindTexture(target.getColorTextureId());
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, target.width, target.height, 0,
+                GL11.GL_RGBA, GL11.GL_FLOAT, (java.nio.ByteBuffer) null);
+        GlStateManager._bindTexture(0);
+        return target;
+    }
+
+    private static void bindParticleInputs(ShaderInstance shader, RenderTarget main, int scopeTexture) {
+        shader.setSampler("ParticleState", particleState.getColorTextureId());
         shader.setSampler("OutlineDepth", emissionDepth.getColorTextureId());
         shader.setSampler("SceneDepth", main.getDepthTextureId());
         shader.setSampler("ScopeMask", scopeTexture);
         shader.safeGetUniform("HasScopeMask").set(scopeTexture != 0 ? 1 : 0);
-        GunEffectPalette.bindParticles(shader);
-        quad.bind();
-        shader.apply();
-        try {
-            // Two edge probes per 32x32 cell. Each instance reuses the four screen-quad vertices.
-            RenderSystem.disableBlend();
+    }
+
+    private static int drawParticles(RenderTarget main, int scopeTexture) {
+        ShaderInstance update = PbrRenderer.particleUpdateShader;
+        ShaderInstance shader = PbrRenderer.particleShader;
+        if (shader == null || update == null) return 0;
+        if (particleLayer == null) {
             int columns = (main.width + 31) / 32;
             int rows = (main.height + 31) / 32;
-            GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_FAN, 0, 4, 2 * columns * rows);
+            particleLayer = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+            particleLayer.setFilterMode(GL11.GL_NEAREST);
+            particleState = createParticleState(columns, rows);
+            nextParticleState = createParticleState(columns, rows);
+        }
+        long now = GunEffectPalette.frameMillis();
+        boolean reset = lastParticleMillis < 0 || now - lastParticleMillis >= 1000L
+                || bloomFrameCounter > lastParticleFrame + 1;
+        trackParticleBounds(main, now, reset);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        quad.bind();
+        try {
+            // One texel per probe, never read the attachment currently being written.
+            nextParticleState.bindWrite(true);
+            bindParticleInputs(update, main, scopeTexture);
+            GunEffectPalette.bindParticleUpdate(update);
+            update.safeGetUniform("PreviousTime").set(reset ? -1f : (lastParticleMillis % 300000L) / 1000f);
+            update.apply();
+            try {
+                RenderSystem.disableBlend();
+                quad.draw();
+            } finally {
+                update.clear();
+            }
+            RenderTarget old = particleState;
+            particleState = nextParticleState;
+            nextParticleState = old;
+            lastParticleMillis = now;
+            lastParticleFrame = bloomFrameCounter;
+
+            particleLayer.bindWrite(true);
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, CLEAR_COLOR);
+            bindParticleInputs(shader, main, scopeTexture);
+            GunEffectPalette.bindParticles(shader);
+            shader.apply();
+            try {
+                RenderSystem.disableBlend();
+                GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_FAN, 0, 4, particleState.width * particleState.height);
+            } finally {
+                shader.clear();
+            }
         } finally {
-            shader.clear();
             if (scissorWasEnabled) GL11.glEnable(GL11.GL_SCISSOR_TEST);
         }
         return particleLayer.getColorTextureId();
@@ -738,6 +834,11 @@ public final class PbrBloom {
         if (emissionDepth != null) emissionDepth.destroyBuffers();
         if (masked != null) masked.destroyBuffers();
         if (particleLayer != null) {
+            particleState.destroyBuffers();
+            nextParticleState.destroyBuffers();
+            particleState = nextParticleState = null;
+            lastParticleMillis = -1;
+            useParticleBounds = false;
             particleLayer.destroyBuffers();
             particleLayer = null;
         }

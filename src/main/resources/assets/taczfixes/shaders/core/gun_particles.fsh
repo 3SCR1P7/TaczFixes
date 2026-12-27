@@ -4,11 +4,10 @@ uniform sampler2D OutlineDepth;
 uniform sampler2D SceneDepth;
 uniform sampler2D ScopeMask;
 uniform int HasScopeMask;
-flat in ivec2 sourcePixel;
+flat in int particleIndex;
 flat in float sourceDepth;
 flat in vec2 center;
 flat in vec2 rotation;
-flat in int styleId;
 flat in int shape;
 flat in float glyphSeed;
 flat in float fade;
@@ -39,5 +38,6 @@ void main() {
     if (any(greaterThanEqual(abs(d), vec2(8.0)))) discard;
     float alpha = particleShape(d, shape, glyphSeed) * fade;
     if (alpha < 0.5 / 255.0) discard;
-    fragColor = vec4(vec2(sourcePixel - pixel + 128), float(styleId), alpha * 255.0) / 255.0;
+    ivec3 bytes = ivec3(particleIndex, particleIndex >> 8, particleIndex >> 16) & 255;
+    fragColor = vec4(vec3(bytes) / 255.0, alpha);
 }

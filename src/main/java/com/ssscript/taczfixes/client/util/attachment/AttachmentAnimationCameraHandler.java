@@ -1,5 +1,7 @@
 package com.ssscript.taczfixes.client.util.attachment;
 
+import com.ssscript.taczfixes.client.util.BlindFireAnimation;
+import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.tacz.guns.api.client.event.BeforeRenderHandEvent;
 import com.tacz.guns.api.client.other.KeepingItemRenderer;
 import net.minecraft.client.Minecraft;
@@ -79,7 +81,14 @@ public final class AttachmentAnimationCameraHandler {
         if (stack == null || stack.isEmpty()) {
             return null;
         }
-        return AttachmentAnimationManager.cameraRotation(stack);
+        Quaternionf rotation = AttachmentAnimationManager.cameraRotation(stack);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || !mc.options.bobView().get() || !mc.options.getCameraType().isFirstPerson()) {
+            return rotation;
+        }
+        BlindFireAnimation pose = BlindFireAnimation.sample(mc.player);
+        if (pose == null || !DualWieldStackId.matches(stack, mc.player.getMainHandItem())) return rotation;
+        return rotation == null ? pose.cameraRotation() : new Quaternionf(rotation).mul(pose.cameraRotation());
     }
 
     private static double clamp(double value) {

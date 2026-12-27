@@ -1,5 +1,6 @@
 uniform sampler2D CosmeticPalette;
 uniform sampler2D ParticleLayer;
+uniform sampler2D ParticleState;
 uniform sampler2D ScopeMask;
 uniform int HasScopeMask;
 uniform int HasCosmetics;
@@ -84,13 +85,18 @@ vec4 gunOutline(sampler2D depthMap, ivec2 pixel, vec4 data) {
     return vec4(color.rgb * brightness, min(brightness, 1.0));
 }
 
-// RG encodes the source offset in pixels. Even at maximum speed it fits in signed bytes.
-// B is the style id and A is the faded shape coverage. Zero coverage means empty.
-vec4 readParticle(ivec2 pixel, ivec2 size, out ivec2 origin) {
+// The sprite layer stores a 24-bit slot index and coverage. Both passes use
+// the original depth and gradient position, even after the gun has moved away.
+vec4 readParticle(ivec2 pixel, ivec2 size, out float depth) {
     vec4 layer = texelFetch(ParticleLayer, pixel, 0);
-    origin = pixel + ivec2(round(layer.rg * 255.0)) - 128;
+    depth = 0.0;
     if (layer.a == 0.0) return vec4(0.0);
-    int id = int(round(layer.b * 255.0));
-    vec3 color = gunColor(id, gunSettings(id).y, gunMotion(id), vec2(origin) + 0.5, vec2(size)).rgb;
+    ivec3 bytes = ivec3(round(layer.rgb * 255.0));
+    int index = bytes.x + (bytes.y << 8) + (bytes.z << 16);
+    int width = textureSize(ParticleState, 0).x;
+    vec4 state = texelFetch(ParticleState, ivec2(index % width, index / width), 0);
+    depth = state.z;
+    int id = int(abs(state.w));
+    vec3 color = gunColor(id, gunSettings(id).y, gunMotion(id), state.xy + 0.5, vec2(size)).rgb;
     return vec4(color * 1.3 * layer.a, layer.a);
 }

@@ -15,6 +15,7 @@ final class GunEffectPalette {
     private static int count, uploadedCount;
     private static boolean changed, particles, letters;
     private static float time;
+    private static long frameMillis;
 
     private GunEffectPalette() {}
 
@@ -23,7 +24,12 @@ final class GunEffectPalette {
         particles = false;
         letters = false;
         // A 300 s period covers integral cycles for every whole-percent scroll speed.
-        time = (Util.getMillis() % 300000L) / 1000f;
+        frameMillis = Util.getMillis();
+        time = (frameMillis % 300000L) / 1000f;
+    }
+
+    static long frameMillis() {
+        return frameMillis;
     }
 
     static int idFor(GunCosmetics style) {
@@ -73,6 +79,11 @@ final class GunEffectPalette {
 
     static boolean hasParticles() {
         return particles && texture != null;
+    }
+
+    static void bindParticleUpdate(ShaderInstance shader) {
+        shader.setSampler("CosmeticPalette", texture.getId());
+        shader.safeGetUniform("CosmeticTime").set(time);
     }
 
     static void bindParticles(ShaderInstance shader) {

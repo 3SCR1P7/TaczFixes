@@ -22,13 +22,13 @@ vec4 bloomSource(vec3 color, float depth) {
 vec4 visibleEmission(ivec2 pixel) {
     vec4 data = texelFetch(Sampler1, pixel, 0);
     // Filter the visible particle samples together with the other sources. The
-    // source offset and style id are discrete and cannot be bilinearly sampled.
+    // particle slot index is discrete and cannot be bilinearly sampled.
     vec4 glow = vec4(0.0);
     if (CosmeticParticles != 0 && gunStyle(data) == 0) {
-        ivec2 source;
-        vec4 particle = readParticle(pixel, textureSize(Sampler1, 0), source);
+        float particleDepth;
+        vec4 particle = readParticle(pixel, textureSize(Sampler1, 0), particleDepth);
         if (particle.a > 0.0) {
-            glow = bloomSource(particle.rgb * 0.65, unpackDepth(texelFetch(Sampler1, source, 0)));
+            glow = bloomSource(particle.rgb * 0.65, particleDepth);
         }
     }
     float depth = unpackDepth(data);

@@ -85,8 +85,8 @@ void main() {
         vec4 data = texelFetch(OutlineDepth, pixel, 0);
         float depth = unpackDepth(data);
         if (CosmeticParticles != 0 && gunStyle(data) == 0) {
-            ivec2 source;
-            vec4 particle = readParticle(pixel, textureSize(OutlineDepth, 0), source);
+            float particleDepth;
+            vec4 particle = readParticle(pixel, textureSize(OutlineDepth, 0), particleDepth);
             if (particle.a > 0.0) {
                 fragColor = vec4(particle.rgb + color, particle.a);
                 return;

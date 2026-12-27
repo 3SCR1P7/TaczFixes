@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.ssscript.taczfixes.client.util.BlindFireAnimation;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.handler.FirstPersonRenderHandler;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.common.config.Config;
@@ -490,6 +491,8 @@ public final class ThirdPersonAnimationTracker {
     static void captureRemote(AbstractClientPlayer player, InteractionHand hand, ItemStack stack,
                               BedrockAnimatedModel model, GunDisplayInstance display, ShellReloadPose reload,
                               float run, float mounted, WeaponGaze.Action action) {
+        com.ssscript.taczfixes.client.util.camo.ReactiveFinish.action(player, hand, stack,
+                action == WeaponGaze.Action.RELOAD, action == WeaponGaze.Action.INSPECT, true);
         if (display != null && model instanceof BedrockGunModel gun) {
             captureGun(player, hand, stack, gun, display, reload, mounted, action);
         } else if (LrWeapons.canTrack(stack)) {
@@ -1210,6 +1213,85 @@ public final class ThirdPersonAnimationTracker {
         }
         return new Vector3f((float) Math.atan2(matrix.m12(), matrix.m22()), y,
                 (float) Math.atan2(matrix.m01(), matrix.m00()));
+    }
+
+    public static boolean applyBlindFirePose(LivingEntity entity, HumanoidModel<?> model, boolean slim) {
+        if (!(entity instanceof net.minecraft.world.entity.player.Player player)) return false;
+        if (player == Minecraft.getInstance().player && !isThirdPersonView(Minecraft.getInstance())) return false;
+        BlindFireAnimation pose = BlindFireAnimation.sample(player);
+        if (pose == null || pose.thirdPersonOffset().lengthSquared() < 1.0e-8f) return false;
+
+        HumanoidArm side = player.getMainArm();
+        ModelPart holding = side == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
+        ModelPart support = side == HumanoidArm.RIGHT ? model.leftArm : model.rightArm;
+        Matrix4f bend = playerAnimation(entity, side).bendMatrix();
+        Quaternionf base = new Quaternionf().rotationZYX(holding.zRot, holding.yRot, holding.xRot);
+        Vector3f wrist = base.transform(wristOffset(holding, side, slim, bend));
+        if (wrist.lengthSquared() < 1.0e-6f || !finite(wrist)) return false;
+        // Fit the arm to the animated gun position with the same wrist geometry used for weapon tracking.
+        Vector3f offset = new Vector3f(pose.thirdPersonOffset());
+        if (side == HumanoidArm.LEFT) offset.x = -offset.x;
+        offset.rotateY(model.head.yRot);
+        Vector3f targetWrist = new Vector3f(wrist).add(offset);
+        if (targetWrist.lengthSquared() < 1.0e-6f) return false;
+        Vector3f direction = targetWrist.normalize();
+        Quaternionf raised = new Quaternionf().rotationTo(new Vector3f(wrist).normalize(), direction).mul(base);
+
+        // Roll about the actual held gun axis, before the arm is raised. The item layer
+        // maps the gun's forward direction onto the original arm's local +Y.
+        ArmPose held = HELD_ITEM_BASELINES.get(holding);
+        Vector3f angles = held == null ? armAngles(holding) : held.base();
+        Quaternionf anchor = new Quaternionf().rotationZYX(angles.z, angles.y, angles.x);
+        if (held != null && held.itemRotation() != null) anchor.premul(held.itemRotation());
+        Vector3f axis = anchor.transform(new Vector3f(0f, -1f, 0f));
+        float roll = side == HumanoidArm.LEFT ? -pose.barrelRoll() : pose.barrelRoll();
+        Quaternionf cant = new Quaternionf().rotationAxis(roll, axis);
+
+        // Raise the shoulders and let the grip settle near the end of the hand.
+        // Work before the common shoulder lift so both wrists use the same frame.
+        float weight = pose.armWeight();
+        float lift = -1.75f / 16f * weight;
+        Vector3f pivot = shoulderPosition(holding).add(wrist);
+        Vector3f grip = shoulderPosition(holding).fma(wrist.length() + 1.25f / 16f * weight, direction);
+        Vector3f shift = held == null || held.itemShift() == null ? new Vector3f() : new Vector3f(held.itemShift());
+        shift.sub(pivot).rotate(cant).add(grip);
+        Quaternionf itemRotation = new Quaternionf(cant);
+        if (held != null && held.itemRotation() != null) itemRotation.mul(held.itemRotation());
+        // translateToHand applies the item rotation before translating to the shoulder.
+        shift.y += lift;
+        shift.sub(itemRotation.transform(new Vector3f(0f, lift, 0f)));
+        applyBlindFireArm(holding, raised, lift, shift, itemRotation);
+
+        if (player.getOffhandItem().isEmpty()) {
+            HumanoidArm supportSide = side.getOpposite();
+            Quaternionf supportRotation = new Quaternionf().rotationZYX(support.zRot, support.yRot, support.xRot);
+            Matrix4f supportBend = playerAnimation(entity, supportSide).bendMatrix();
+            Vector3f supportWrist = supportRotation.transform(wristOffset(support, supportSide, slim, supportBend));
+            Vector3f shoulder = shoulderPosition(support);
+            Vector3f target = new Vector3f(supportWrist).add(shoulder).sub(pivot).rotate(cant).add(grip).sub(shoulder);
+            if (finite(target) && target.lengthSquared() > 1.0e-6f && supportWrist.lengthSquared() > 1.0e-6f) {
+                Quaternionf adjusted = new Quaternionf().rotationTo(supportWrist.normalize(), target.normalize())
+                        .mul(supportRotation);
+                applyBlindFireArm(support, adjusted, lift, null, null);
+            }
+        }
+        return true;
+    }
+
+    private static void applyBlindFireArm(ModelPart arm, Quaternionf rotation, float lift,
+                                          Vector3f shift, Quaternionf itemRotation) {
+        Vector3f shoulder = shoulderPosition(arm).add(0f, lift, 0f);
+        ArmPose pose = HELD_ITEM_BASELINES.get(arm);
+        if (pose == null) {
+            setTrackedArm(arm, rotation, shift, shoulder, itemRotation);
+            return;
+        }
+        Vector3f angles = modelPartAngles(rotation);
+        if (!finite(angles)) return;
+        Vector3f original = pose.originalPivot() == null ? new Vector3f(arm.x, arm.y, arm.z) : pose.originalPivot();
+        arm.setPos(shoulder.x * 16f, shoulder.y * 16f, shoulder.z * 16f);
+        HELD_ITEM_BASELINES.put(arm, new ArmPose(pose.base(), angles, shift, itemRotation, original, shoulder));
+        setArmAngles(arm, angles);
     }
 
     public static void withHeldItemAnchor(ModelPart arm, PoseStack stack, Runnable transform) {

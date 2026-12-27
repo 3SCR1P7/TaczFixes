@@ -63,6 +63,8 @@ public final class CamoShaderBuilder {
     public static Result build(ResourceProvider provider) {
         List<CamoDefinition> definitions = new ArrayList<>(DynamicCamo.staged());
         String rewards = readText(provider, resource("shaders/core/challenge_camo.glsl"));
+        String reactive = readText(provider, resource("shaders/core/reactive_camo.glsl"));
+        if (reactive != null) ReactiveFinish.appendTo(definitions, reactive);
         if (rewards != null) ChallengeCamos.appendTo(definitions, rewards);
         if (definitions.isEmpty()) {
             return null;

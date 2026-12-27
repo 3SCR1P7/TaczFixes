@@ -1,9 +1,11 @@
 package com.ssscript.taczfixes.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.ssscript.taczfixes.client.util.BlindFireAnimation;
 import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.util.DualWieldStackId;
 
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.tacz.guns.api.event.common.GunFireEvent;
@@ -23,6 +25,15 @@ public class MixinFirstPersonRenderGunEvent {
     @Inject(method = "applyFirstPersonPositioningTransform", at = @At("HEAD"), remap = false)
     private static void taczfixes$captureAimProgress(PoseStack poseStack, BedrockGunModel model, ItemStack stack, float aimingProgress, float refitScreenOpeningProgress, com.tacz.guns.client.resource.pojo.display.gun.AdsPath adsPath, CallbackInfo ci) {
         ScopeSwitchState.aimingProgressValue = aimingProgress;
+    }
+
+    @Inject(method = "applyFirstPersonGunTransform", at = @At("RETURN"), remap = false)
+    private static void taczfixes$applyBlindFireAnimation(LocalPlayer player, ItemStack stack, PoseStack poseStack,
+                                                           BedrockGunModel model, float partialTick, CallbackInfo ci) {
+        if (model == null || !DualWieldStackId.matches(stack, player.getMainHandItem())) return;
+        BlindFireAnimation pose = BlindFireAnimation.sample(player);
+        if (pose == null) return;
+        pose.applyFirstPerson(model, poseStack);
     }
 
     /** 双持主手的前后偏移: 整枪定位完成后再平移, 使枪口粒子/模型/枪口位置缓存一致。

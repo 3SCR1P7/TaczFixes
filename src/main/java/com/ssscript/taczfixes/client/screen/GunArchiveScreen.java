@@ -202,7 +202,7 @@ public final class GunArchiveScreen extends Screen {
             Component reward = Component.translatable(KEY + "reward", challenge.reward());
             int available = Math.max(0, x + barWidth - font.width(status) - rewardX - 6);
             graphics.drawString(font, font.plainSubstrByWidth(reward.getString(), available), rewardX, y + 3, MUTED);
-            Component objective = challenge.description();
+            Component objective = challenge.objective(data);
             graphics.drawString(font, font.plainSubstrByWidth(objective.getString(), barWidth), x, y + 14, MUTED);
             if (mouseX >= x && mouseX < x + barWidth && mouseY >= listTop && mouseY < listTop + LIST_HEIGHT
                     && mouseY >= y && mouseY < y + ROW_HEIGHT) {

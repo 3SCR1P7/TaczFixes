@@ -19,6 +19,7 @@
     {
       "name": "WideDepth"
     },
+    { "name": "ParticleState" },
     { "name": "CosmeticPalette" },
     { "name": "ParticleLayer" },
     { "name": "OutlineDepth" },

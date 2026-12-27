@@ -41,6 +41,8 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
+import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
+import net.minecraft.world.item.ItemDisplayContext;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -50,7 +52,7 @@ import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = TaczFixesMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PbrRenderer {
-    static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader, particleShader;
+    static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader, particleShader, particleUpdateShader;
     static ShaderInstance effectMaskShader;
     private static boolean shaderPackActive;
     private static AbstractUniform uHasSpecular, uHasNormal, uEmissionPass;
@@ -75,7 +77,8 @@ public final class PbrRenderer {
     private static AbstractUniform uHasSeparateBloomDepth;
     private static AbstractUniform uCompositeScissorRect, uCompositeScissorFade, uCompositeHasScissor;
     private static AbstractUniform uSmoothAlpha;
-    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo;
+    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions;
+    static double finishTick;
     private static AbstractUniform uCosmeticId;
     private static VertexBuffer mesh;
     private static int emissionBlendOverride;
@@ -109,8 +112,8 @@ public final class PbrRenderer {
         }
     }
 
-    private record CamoUniforms(int index, float strength, float emissive, boolean challenge) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, false);
+    private record CamoUniforms(int index, float strength, float emissive, boolean challenge, ReactiveFinish.Motion motion) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, false, null);
     }
 
     /** 镜片/分划之类"镜内可见"的部件: 渲染期间禁用动态迷彩(瞄具内部阶段)。 */
@@ -507,6 +510,7 @@ public final class PbrRenderer {
     }
 
     public static void updateCelestialLight(float partialTick) {
+        FinishOrnaments.beginFrame();
         // 光影启用时 PBR 已被强制关闭, 不再更新 PBR uniform
         afterSceneStage = false;
         sceneColorCaptured = false;
@@ -535,7 +539,8 @@ public final class PbrRenderer {
             decayLocalLights(dt);
         }
         applyLocalLightUniforms();
-        setUniform(uTime, (level.getGameTime() + partialTick) / 20f);
+        finishTick = level.getGameTime() + (double) partialTick;
+        setUniform(uTime, (float) (finishTick / 20.0));
         setUniform(uEnvStrength, Config.PBR_ENV_STRENGTH.get().floatValue());
         setUniform(uAnisotropy, Config.PBR_ANISOTROPY.get().floatValue());
         setUniform(uMetalnessBoost, Config.PBR_METALNESS_BOOST.get().floatValue());
@@ -1062,7 +1067,7 @@ public final class PbrRenderer {
         PbrBloom.release();
         if (mesh != null) { mesh.close(); mesh = null; }
         releaseSceneColor();
-        shader = blurShader = compositeShader = maskShader = smoothShader = particleShader = effectMaskShader = null;
+        shader = blurShader = compositeShader = maskShader = smoothShader = particleShader = particleUpdateShader = effectMaskShader = null;
         sceneCaptureShader = null;
         clearUniformCache();
         enabledFrameValid = false;
@@ -1100,6 +1105,8 @@ public final class PbrRenderer {
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_effect_mask"), DefaultVertexFormat.NEW_ENTITY), s -> effectMaskShader = s);
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_mask"), DefaultVertexFormat.POSITION_TEX), s -> maskShader = s);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particle_update"), DefaultVertexFormat.POSITION_TEX), s -> particleUpdateShader = s);
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particles"), DefaultVertexFormat.POSITION_TEX), s -> particleShader = s);
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
@@ -1147,7 +1154,7 @@ public final class PbrRenderer {
         uHasSeparateBloomDepth = null;
         uCompositeScissorRect = uCompositeScissorFade = uCompositeHasScissor = null;
         uSmoothAlpha = null;
-        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = null;
+        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = null;
         uCosmeticId = null;
         for (int i = 0; i < LOCAL_LIGHT_SLOTS; i++) {
             uLocalLightPos[i] = null;
@@ -1208,6 +1215,7 @@ public final class PbrRenderer {
         uCamoStrength = s.safeGetUniform("CamoStrength");
         uCamoEmissive = s.safeGetUniform("CamoEmissive");
         uChallengeCamo = s.safeGetUniform("ChallengeCamo");
+        uFinishActions = s.safeGetUniform("FinishActions");
         uCosmeticId = s.safeGetUniform("CosmeticId");
     }
 
@@ -1602,6 +1610,10 @@ public final class PbrRenderer {
         sceneDepthHeight = 0;
         sceneColorCaptured = false;
     }
+    static ReactiveFinish.Motion finishMotion(RenderType type) {
+        return type instanceof PbrType pbr ? pbr.camo.motion() : null;
+    }
+
     public static boolean usesChallengeCamo(RenderType type) {
         return type instanceof PbrType pbr && pbr.camo.challenge();
     }
@@ -1724,8 +1736,14 @@ public final class PbrRenderer {
         if (entry == null) {
             return CamoUniforms.NONE;
         }
-        boolean challenge = entry.id().toString().startsWith(com.ssscript.taczfixes.common.util.GunArchive.REWARD_PREFIX);
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), challenge);
+        ReactiveFinish finish = ReactiveFinish.find(entry.id());
+        ReactiveFinish.Motion motion = null;
+        if (finish != null) {
+            var holder = GunBarrelHeat.findRenderHolder(handGeometry ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                    : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+            motion = finish.motion(camoOwner, holder);
+        }
+        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projected(), motion);
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
@@ -1733,6 +1751,10 @@ public final class PbrRenderer {
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
         setUniform(uChallengeCamo, camo.challenge() ? 1 : 0);
+        ReactiveFinish.Motion motion = camo.motion();
+        if (motion != null) {
+            setUniform(uFinishActions, motion.killPhase(finishTick), motion.reloadPhase(finishTick), motion.inspectPhase(finishTick));
+        }
     }
 
     private static RenderType resolveType(RenderType original, PbrCompositeAccessor composite,

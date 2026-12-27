@@ -200,7 +200,7 @@ public final class GripHandLocator {
         return clamped * clamped * (3.0F - 2.0F * clamped);
     }
 
-    private static Vector3f wristCenter(HumanoidArm arm) {
+    static Vector3f wristCenter(HumanoidArm arm) {
         Minecraft minecraft = Minecraft.getInstance();
         boolean slim = minecraft.player != null && "slim".equals(minecraft.player.getModelName());
         if (slim) {

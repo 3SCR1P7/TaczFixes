@@ -22,11 +22,9 @@ import java.util.function.Consumer;
 /** Registry-backed picker inside the refit screen. Never instantiate entities for the list. */
 final class KillEffectTargetsPanel {
     private static final String KEY = "gui.taczfixes.kill_effect.targets.";
-    private static final int ROWS = 7;
-    private static final int HEIGHT = 92 + ROWS * 20;
     private final Set<EntityType<?>> selected;
     private final List<Entry> entries;
-    private final RecolorActionButton[] rows = new RecolorActionButton[ROWS];
+    private RecolorActionButton[] rows;
     private List<Entry> matches = List.of();
     private String query = "";
     private boolean onlySelected;
@@ -55,26 +53,26 @@ final class KillEffectTargetsPanel {
         return Set.copyOf(selected);
     }
 
-    void build(int x, int y, int width, Consumer<AbstractWidget> add, Runnable back, Runnable done) {
+    void build(int left, int top, int width, int height, int footer, Consumer<AbstractWidget> add, Runnable back) {
         var minecraft = Minecraft.getInstance();
-        int top = Math.min(y, minecraft.getWindow().getGuiScaledHeight() - HEIGHT - 2);
-        int left = x + 4;
-        int half = (width - 12) / 2;
-        int footer = top + HEIGHT - 43;
-        add.accept(new RecolorPanelBackground(x, top, width, HEIGHT) {
+        int half = (width - 4) / 2;
+        int pagination = top + height - 20;
+        rows = new RecolorActionButton[Math.max(1, (height - 66) / 20)];
+        int rowHeight = (height - 66) / rows.length;
+        page = Math.min(page, Math.max(0, pages() - 1));
+        add.accept(new RecolorPanelBackground(left, pagination, width, 18) {
             @Override
             protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
-                super.renderWidget(graphics, mouseX, mouseY, tick);
                 String label = matches.isEmpty() ? "0 / 0" : (page + 1) + " / " + pages();
-                graphics.drawCenteredString(minecraft.font, label, x + width / 2, footer + 5, 0xFFCAD5DD);
+                graphics.drawCenteredString(minecraft.font, label, left + getWidth() / 2, pagination + 5, RecolorActionButton.TEXT);
                 if (matches.isEmpty()) {
                     graphics.drawCenteredString(minecraft.font, Component.translatable(KEY + "empty"),
-                            x + width / 2, top + HEIGHT / 2 - 4, 0xFF969EAA);
+                            left + getWidth() / 2, (top + 44 + pagination) / 2 - 4, RecolorActionButton.MUTED);
                 }
             }
         });
         var hint = Component.translatable(KEY + "search");
-        var search = new EditBox(minecraft.font, left + 1, top + 5, width - 10, 16, hint);
+        var search = new EditBox(minecraft.font, left + 1, top + 2, width - 2, 16, hint);
         search.setMaxLength(128);
         search.setHint(hint);
         search.setValue(query);
@@ -84,12 +82,12 @@ final class KillEffectTargetsPanel {
             refresh();
         });
         add.accept(search);
-        filter = new RecolorActionButton(left, top + 25, half, 18, Component.empty(), button -> {
+        filter = new RecolorActionButton(left, top + 22, half, 18, Component.empty(), button -> {
             onlySelected = !onlySelected;
             page = 0;
             refresh();
         });
-        reset = new RecolorActionButton(left + half + 4, top + 25, half, 18,
+        reset = new RecolorActionButton(left + half + 4, top + 22, half, 18,
                 Component.translatable(KEY + "reset"), button -> {
                     selected.clear();
                     selected.addAll(GunArchive.DEFAULT_EFFECT_TARGETS);
@@ -98,34 +96,32 @@ final class KillEffectTargetsPanel {
                 });
         add.accept(filter);
         add.accept(reset);
-        for (int i = 0; i < ROWS; i++) {
+        for (int i = 0; i < rows.length; i++) {
             int row = i;
-            rows[i] = new RecolorActionButton(left, top + 46 + 20 * i, width - 8, 18, Component.empty(), button -> {
-                EntityType<?> type = matches.get(page * ROWS + row).type();
+            rows[i] = new RecolorActionButton(left, top + 43 + rowHeight * i, width, rowHeight - 2, Component.empty(), button -> {
+                EntityType<?> type = matches.get(page * rows.length + row).type();
                 if (!selected.add(type)) selected.remove(type);
                 refresh();
-            });
+            }).toggle(() -> selected.contains(matches.get(page * rows.length + row).type()));
             add.accept(rows[i]);
         }
-        previous = new RecolorActionButton(left, footer, 44, 18, Component.literal("<"), button -> {
+        previous = new RecolorActionButton(left, pagination, 34, 18, Component.literal("<"), button -> {
             page--;
             refresh();
         });
-        next = new RecolorActionButton(x + width - 48, footer, 44, 18, Component.literal(">"), button -> {
+        next = new RecolorActionButton(left + width - 34, pagination, 34, 18, Component.literal(">"), button -> {
             page++;
             refresh();
         });
         add.accept(previous);
         add.accept(next);
-        add.accept(new RecolorActionButton(left, footer + 21, half, 18,
-                Component.translatable("gui.taczfixes.recolor.effects.back"), button -> back.run()));
-        add.accept(new RecolorActionButton(left + half + 4, footer + 21, half, 18,
-                Component.translatable("gui.taczfixes.recolor.done"), button -> done.run()));
+        add.accept(new RecolorActionButton(left, footer, 75, 19,
+                Component.translatable("gui.taczfixes.kill_effect.back"), b -> back.run()));
         refresh();
     }
 
     private int pages() {
-        return (matches.size() + ROWS - 1) / ROWS;
+        return (matches.size() + rows.length - 1) / rows.length;
     }
 
     private void refresh() {
@@ -140,14 +136,11 @@ final class KillEffectTargetsPanel {
         filter.setMessage(Component.translatable(KEY + (onlySelected ? "all" : "selected"), selected.size()));
         for (int i = 0; i < rows.length; i++) {
             var row = rows[i];
-            int index = page * ROWS + i;
+            int index = page * rows.length + i;
             row.visible = row.active = index < matches.size();
             if (!row.visible) continue;
             Entry entry = matches.get(index);
-            boolean checked = selected.contains(entry.type());
-            String label = Minecraft.getInstance().font.plainSubstrByWidth(entry.name(), row.getWidth() - 28);
-            row.setMessage(Component.literal((checked ? "[+] " : "[ ] ") + label)
-                    .withStyle(checked ? ChatFormatting.AQUA : ChatFormatting.GRAY));
+            row.setMessage(Component.literal(entry.name()));
             row.setTooltip(Tooltip.create(Component.literal(entry.name() + "\n")
                     .append(Component.literal(entry.id()).withStyle(ChatFormatting.GRAY))));
         }

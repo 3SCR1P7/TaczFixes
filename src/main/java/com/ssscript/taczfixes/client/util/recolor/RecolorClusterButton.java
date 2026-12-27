@@ -1,32 +1,38 @@
 package com.ssscript.taczfixes.client.util.recolor;
 
-import com.ssscript.taczfixes.client.util.GunRecolorGuiState;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
-/** 调色面板中的单个颜色分组行: 色块 + 名称/占比, 点击选中。 */
-public class RecolorClusterButton extends Button implements RecolorPanelWidget {
+/** Shared swatch for texture clusters and outline/particle colors. */
+public final class RecolorClusterButton extends RecolorActionButton {
+    private int rgb;
+    private int original;
+    private boolean selected;
 
-    private final int index;
+    public RecolorClusterButton(int x, int y, int width, int height, Component label, OnPress press) {
+        super(x, y, width, height, label, press);
+        setTooltip(Tooltip.create(label));
+    }
 
-    public RecolorClusterButton(int x, int y, int width, int height, int index) {
-        super(x, y, width, height, Component.empty(), button -> GunRecolorGuiState.select(index), DEFAULT_NARRATION);
-        this.index = index;
+    public void display(int rgb, int original, boolean selected) {
+        this.rgb = rgb;
+        this.original = original;
+        this.selected = selected;
     }
 
     @Override
-    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        boolean selected = GunRecolorGuiState.selected() == index;
-        int background = selected ? 0xFF24344C : (isHovered ? 0xFF20262F : 0xFF181D24);
-        graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), background);
-        if (selected) {
-            graphics.fill(getX(), getY(), getX() + getWidth(), getY() + 1, 0xFF4F8CFF);
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
+        int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF000000 | rgb);
+        if (original != rgb) graphics.fill(x + 1, y + h - 4, x + w - 1, y + h - 1, 0xFF000000 | original);
+        if (selected || isHoveredOrFocused()) {
+            graphics.renderOutline(x, y, w, h, selected ? TEXT : MUTED);
+            graphics.renderOutline(x + 1, y + 1, w - 2, h - 2, 0xBB101010);
         }
-        int rgb = GunRecolorGuiState.colorOf(index);
-        graphics.fill(getX() + 3, getY() + 3, getX() + 17, getY() + getHeight() - 3, 0xFF000000 | rgb);
-        graphics.drawString(Minecraft.getInstance().font, GunRecolorGuiState.labelOf(index),
-                getX() + 21, getY() + (getHeight() - 8) / 2, 0xFFE8ECF3, false);
+        if (selected) {
+            graphics.fill(x + 2, y + 2, x + 8, y + 8, 0xCC131313);
+            graphics.fill(x + 3, y + 3, x + 7, y + 7, TEXT);
+        }
     }
 }

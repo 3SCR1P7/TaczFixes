@@ -6,6 +6,7 @@
     { "name": "OutlineDepth" },
     { "name": "SceneDepth" },
     { "name": "ScopeMask" },
+    { "name": "ParticleState" },
     { "name": "CosmeticPalette" },
     { "name": "CosmeticLetters" }
   ],

@@ -52,6 +52,12 @@ public final class GunColorStorage {
 
     /** 当前应用的动态迷彩 id, 空串表示无迷彩。 */
     public static String getCamo(ItemStack stack) {
+        // A gun saved before the reactive finishes were locked may already have one equipped.
+        String camo = storedCamo(stack);
+        return GunArchive.canUseCamo(stack, camo) ? camo : "";
+    }
+
+    static String storedCamo(ItemStack stack) {
         CompoundTag color = colorTag(stack);
         if (color == null || !color.contains(CAMO_KEY, 8)) return "";
         String camo = color.getString(CAMO_KEY);

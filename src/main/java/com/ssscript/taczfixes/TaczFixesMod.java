@@ -6,6 +6,7 @@ import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
 import com.ssscript.taczfixes.common.util.BarterPickFunction;
 import com.ssscript.taczfixes.common.util.GunEnchantments;
 import com.ssscript.taczfixes.common.handler.GunAnvilHandler;
+import com.ssscript.taczfixes.common.handler.BlindFireHandler;
 import com.ssscript.taczfixes.common.handler.GunArchiveHandler;
 import com.ssscript.taczfixes.common.handler.GunLevelHandler;
 import com.ssscript.taczfixes.common.handler.JumpInaccuracyHandler;
@@ -153,6 +154,7 @@ public class TaczFixesMod {
         MinecraftForge.EVENT_BUS.register(new TaczFixesDataHandler());
         MinecraftForge.EVENT_BUS.register(new GunLevelHandler());
         MinecraftForge.EVENT_BUS.register(new GunArchiveHandler());
+        MinecraftForge.EVENT_BUS.register(new BlindFireHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.PlayerStateCleanupHandler());
         MinecraftForge.EVENT_BUS.register(new GunAnvilHandler());
         MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.common.handler.GunDurabilityHandler());
@@ -250,6 +252,7 @@ public class TaczFixesMod {
         event.register(com.ssscript.taczfixes.client.handler.HoldBreathKeyHandler.HOLD_BREATH_KEY);
         event.register(com.ssscript.taczfixes.client.handler.GunPackKeyHandler.GUN_PACK_KEY);
         event.register(com.ssscript.taczfixes.client.handler.GunArchiveInput.OPEN);
+        event.register(com.ssscript.taczfixes.client.handler.BlindFireClient.KEY);
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
@@ -283,6 +286,7 @@ public class TaczFixesMod {
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.DynamicCrosshairHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunDurabilityTooltipHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunArchiveInput());
+            MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.BlindFireClient());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunEnchantmentTooltipHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackKeyHandler());
             MinecraftForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunPackMenuButtonHandler());

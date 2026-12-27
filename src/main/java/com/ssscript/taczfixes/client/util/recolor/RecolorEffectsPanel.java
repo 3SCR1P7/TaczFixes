@@ -7,21 +7,20 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
+import java.util.function.IntConsumer;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
 public final class RecolorEffectsPanel {
-    private static final int ROWS = 16;
     private static final String[] PARTICLES = {"galactic", "star", "triangle"};
 
     private final Consumer<GunCosmetics> preview;
     private final Runnable commit;
     private boolean outline;
     private final List<Integer> colors;
-    private final List<RecolorActionButton> swatches = new ArrayList<>();
+    private final List<RecolorClusterButton> swatches = new ArrayList<>();
     private RecolorActionButton addColor;
     private RecolorActionButton removeColor;
     private RecolorSlider angleSlider;
@@ -38,10 +37,7 @@ public final class RecolorEffectsPanel {
     private int particleSpeed;
     private boolean randomOrientation;
     private int selected;
-    private RecolorSlider hue;
-    private RecolorSlider saturation;
-    private RecolorSlider value;
-    private int row;
+    private RecolorHsv editor;
 
     public RecolorEffectsPanel(GunCosmetics settings, Consumer<GunCosmetics> preview, Runnable commit) {
         this.preview = preview;
@@ -60,34 +56,34 @@ public final class RecolorEffectsPanel {
         randomOrientation = settings.randomOrientation();
     }
 
-    public void build(int x, int y, int w, Consumer<AbstractWidget> add, Runnable back, Runnable done) {
-        int screenHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
-        row = Mth.clamp((screenHeight - 12) / ROWS, 14, 20);
-        int height = 10 + ROWS * row;
-        y = Math.min(y, screenHeight - height - 2);
-        add.accept(new RecolorPanelBackground(x, y, w, height));
-        int left = x + 4;
-        int top = y + 5;
-        int inner = w - 8;
-        int half = (inner - 4) / 2;
-        add.accept(new RecolorActionButton(left, top, inner, row - 2, toggle("outline", outline), b -> {
-            outline = !outline;
-            b.setMessage(toggle("outline", outline));
-            updateAndCommit();
-        }));
-        int colorY = top + row;
+    public void build(int x, int y, int w, int height, boolean particlePage, Consumer<AbstractWidget> add) {
+        int row = height / 10;
+        y += (height - row * 10) / 2;
+        if (particlePage) {
+            add.accept(new RecolorActionButton(x, y, w, row - 2, label("particles"), b -> {
+                particles = !particles;
+                updateAndCommit();
+            }).toggle(() -> particles));
+        } else {
+            add.accept(new RecolorActionButton(x, y, w, row - 2, label("outline"), b -> {
+                outline = !outline;
+                updateAndCommit();
+            }).toggle(() -> outline));
+        }
+        int colorY = y + row;
         for (int i = 0; i < GunCosmetics.MAX_COLORS; i++) {
-            RecolorActionButton swatch = swatch(left, colorY, i);
+            int index = i;
+            var swatch = new RecolorClusterButton(x, colorY, 18, row - 2, label("color", i + 1), b -> selectColor(index));
             swatches.add(swatch);
             add.accept(swatch);
         }
-        addColor = new RecolorActionButton(left + inner - 38, colorY, 18, row - 2, Component.literal("+"), b -> {
-            int next = GunRecolorManager.hsvToRgb((float) hue.value() + 1f / 6f, 0.8f, 1f);
+        addColor = new RecolorActionButton(x + w - 38, colorY, 18, row - 2, Component.literal("+"), b -> {
+            int next = GunRecolorManager.hsvToRgb(editor.hue() + 1f / 6f, 0.8f, 1f);
             colors.add(selected + 1, next);
             selectColor(selected + 1);
             updateAndCommit();
         });
-        removeColor = new RecolorActionButton(left + inner - 18, colorY, 18, row - 2, Component.literal("-"), b -> {
+        removeColor = new RecolorActionButton(x + w - 18, colorY, 18, row - 2, Component.literal("-"), b -> {
             colors.remove(selected);
             selectColor(Math.min(selected, colors.size() - 1));
             updateAndCommit();
@@ -96,64 +92,78 @@ public final class RecolorEffectsPanel {
         removeColor.setTooltip(Tooltip.create(label("remove_color")));
         add.accept(addColor);
         add.accept(removeColor);
-        hue = colorSlider(left, top + 2 * row, inner, "hue", 360);
-        saturation = colorSlider(left, top + 3 * row, inner, "saturation", 100);
-        value = colorSlider(left, top + 4 * row, inner, "value", 100);
-        add.accept(hue);
-        add.accept(saturation);
-        add.accept(value);
-        angleSlider = slider(left, top + 5 * row, inner, "angle", angle, 90, 0, v -> angle = v, add);
-        scrollButton = new RecolorActionButton(left, top + 6 * row, inner, row - 2, toggle("scroll", scrolling), b -> {
-            scrolling = !scrolling;
-            b.setMessage(toggle("scroll", scrolling));
-            scrollSlider.active = scrolling;
-            updateAndCommit();
-        });
-        add.accept(scrollButton);
-        scrollSlider = slider(left, top + 7 * row, inner, "scroll_speed", scrollSpeed - 1,
-                GunCosmetics.MAX_SCROLL_SPEED - 1, 1, v -> scrollSpeed = v, add);
+        editor = new RecolorHsv(x, y + 2 * row, w, 3 * row, add, rgb -> {
+            colors.set(selected, rgb);
+            swatches.get(selected).display(rgb, rgb, true);
+            update();
+        }, commit);
+        int top = y + 5 * row;
+        if (particlePage) {
+            for (int i = 0; i < PARTICLES.length; i++) {
+                int shape = (1 + i * 2) % PARTICLES.length;
+                int left = i * (w + 3) / 3;
+                int right = (i + 1) * (w + 3) / 3 - 3;
+                add.accept(shapeButton(x + left, top + 3, right - left, 2 * row - 6, shape));
+            }
+            add.accept(new RecolorActionButton(x, top + 2 * row, w, row - 2, label("random_orientation"), b -> {
+                randomOrientation = !randomOrientation;
+                updateAndCommit();
+            }).toggle(() -> randomOrientation));
+            add.accept(slider(x, top + 3 * row, w, row, "probability", probability, 0, 100, "%", v -> probability = v));
+            add.accept(slider(x, top + 4 * row, w, row, "speed", particleSpeed, 0, GunCosmetics.MAX_PARTICLE_SPEED, "%", v -> particleSpeed = v));
+        } else {
+            add.accept(slider(x, top, w, row, "width", width, 1, GunCosmetics.MAX_WIDTH, "", v -> width = v));
+            add.accept(slider(x, top + row, w, row, "brightness", brightness / 2.0, 0, 100, "%", v -> brightness = v * 2));
+            angleSlider = slider(x, top + 2 * row, w, row, "angle", angle, 0, 90, "°", v -> angle = v);
+            add.accept(angleSlider);
+            scrollButton = new RecolorActionButton(x, top + 3 * row, w, row, label("scroll"), b -> {
+                scrolling = !scrolling;
+                scrollSlider.active = scrolling;
+                updateAndCommit();
+            }).toggle(() -> scrolling);
+            add.accept(scrollButton);
+            scrollSlider = slider(x, top + 4 * row, w, row, "scroll_speed", scrollSpeed, 1,
+                    GunCosmetics.MAX_SCROLL_SPEED, "%", v -> scrollSpeed = v);
+            add.accept(scrollSlider);
+        }
         selectColor(0);
-        slider(left, top + 8 * row, inner, "width", width - 1, GunCosmetics.MAX_WIDTH - 1, 1, v -> width = v, add);
-        slider(left, top + 9 * row, inner, "brightness", brightness / 2.0, 100, 0, v -> brightness = v * 2, add);
-        add.accept(new RecolorActionButton(left, top + 10 * row, inner, row - 2, toggle("particles", particles), b -> {
-            particles = !particles;
-            b.setMessage(toggle("particles", particles));
-            updateAndCommit();
-        }));
-        add.accept(new RecolorActionButton(left, top + 11 * row, inner, row - 2, mode("shape", PARTICLES[particleType]), b -> {
-            // Keep saved shape ids while cycling star -> letters -> triangle.
-            particleType = (particleType + 2) % PARTICLES.length;
-            b.setMessage(mode("shape", PARTICLES[particleType]));
-            updateAndCommit();
-        }));
-        add.accept(new RecolorActionButton(left, top + 12 * row, inner, row - 2, toggle("random_orientation", randomOrientation), b -> {
-            randomOrientation = !randomOrientation;
-            b.setMessage(toggle("random_orientation", randomOrientation));
-            updateAndCommit();
-        }));
-        slider(left, top + 13 * row, inner, "probability", probability, 100, 0, v -> probability = v, add);
-        slider(left, top + 14 * row, inner, "speed", particleSpeed, GunCosmetics.MAX_PARTICLE_SPEED, 0,
-                v -> particleSpeed = v, add);
-        add.accept(new RecolorActionButton(left, top + 15 * row, half, row - 2, label("back"), b -> back.run()));
-        add.accept(new RecolorActionButton(left + half + 4, top + 15 * row, half, row - 2,
-                Component.translatable("gui.taczfixes.recolor.done"), b -> done.run()));
     }
 
-    private RecolorActionButton swatch(int x, int y, int index) {
-        return new RecolorActionButton(x, y, 18, row - 2, label("color", index + 1), b -> selectColor(index)) {
+    private RecolorActionButton shapeButton(int x, int y, int w, int h, int shape) {
+        var button = new RecolorActionButton(x, y, w, h, label(PARTICLES[shape]), b -> {
+            particleType = shape;
+            updateAndCommit();
+        }) {
             @Override
-            public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-                graphics.fill(getX() + 2, getY() + 2, getX() + getWidth() - 2, getY() + getHeight() - 2,
-                        0xFF000000 | colors.get(index));
-                graphics.renderOutline(getX(), getY(), getWidth(), getHeight(),
-                        selected == index ? 0xFFFFFFFF : isHovered ? 0xFF89B6FF : 0xFF343D4C);
+            public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
+                var font = Minecraft.getInstance().font;
+                boolean chosen = particleType == shape;
+                int ink = chosen ? ACCENT : TEXT;
+                int cx = x + w / 2, cy = y + (h - 10) / 2;
+                graphics.fill(x, y, x + w, y + h, isHoveredOrFocused() ? HOVER : BASE);
+                if (chosen) graphics.fill(x, y + h - 1, x + w, y + h, ACCENT);
+                if (shape == 0) {
+                    graphics.fill(cx - 3, cy - 4, cx - 1, cy + 4, ink);
+                    graphics.fill(cx - 1, cy + 2, cx + 2, cy + 4, ink);
+                    graphics.fill(cx + 1, cy - 2, cx + 3, cy + 4, ink);
+                    graphics.fill(cx + 3, cy - 2, cx + 5, cy, ink);
+                } else if (shape == 1) {
+                    graphics.fill(cx - 4, cy, cx + 5, cy + 1, ink);
+                    graphics.fill(cx, cy - 4, cx + 1, cy + 5, ink);
+                    graphics.fill(cx - 1, cy - 1, cx + 2, cy + 2, ink);
+                } else {
+                    for (int i = 0; i < 4; i++) {
+                        graphics.fill(cx - i, cy - 4 + i * 2, cx - i + 1, cy - 2 + i * 2, ink);
+                        graphics.fill(cx + i, cy - 4 + i * 2, cx + i + 1, cy - 2 + i * 2, ink);
+                    }
+                    graphics.fill(cx - 4, cy + 4, cx + 5, cy + 5, ink);
+                }
+                String name = fit(getMessage(), w - 2);
+                graphics.drawString(font, name, cx - font.width(name) / 2, y + h - 11, ink, false);
             }
         };
-    }
-
-    private RecolorSlider colorSlider(int x, int y, int w, String key, int scale) {
-        return new RecolorSlider(x, y, w, row - 2, 0, this::applyColor)
-                .label(v -> label(key, Math.round(v * scale)).getString()).onCommit(commit);
+        button.setTooltip(Tooltip.create(label(PARTICLES[shape])));
+        return button;
     }
 
     private void selectColor(int index) {
@@ -162,37 +172,30 @@ public final class RecolorEffectsPanel {
         int left = swatches.get(0).getX();
         int space = addColor.getX() - left;
         for (int i = 0; i < swatches.size(); i++) {
-            RecolorActionButton button = swatches.get(i);
-            button.visible = button.active = i < count;
-            button.setX(left + i * space / count);
-            button.setWidth((i + 1) * space / count - i * space / count - 2);
+            var swatch = swatches.get(i);
+            swatch.visible = swatch.active = i < count;
+            if (!swatch.visible) continue;
+            swatch.setX(left + i * space / count);
+            swatch.setWidth((i + 1) * space / count - i * space / count - 2);
+            swatch.display(colors.get(i), colors.get(i), selected == i);
         }
         addColor.active = count < GunCosmetics.MAX_COLORS;
         removeColor.active = count > 1;
-        angleSlider.active = scrollButton.active = count > 1;
-        scrollSlider.active = count > 1 && scrolling;
-        int rgb = colors.get(index);
-        float[] hsv = GunRecolorManager.rgbToHsv((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
-        hue.setSilently(hsv[0]);
-        saturation.setSilently(hsv[1]);
-        value.setSilently(hsv[2]);
+        if (angleSlider != null) {
+            angleSlider.active = scrollButton.active = count > 1;
+            scrollSlider.active = count > 1 && scrolling;
+        }
+        editor.setColor(colors.get(index));
     }
 
-    private void applyColor() {
-        int rgb = GunRecolorManager.hsvToRgb((float) hue.value(), (float) saturation.value(), (float) value.value());
-        colors.set(selected, rgb);
-        update();
-    }
-
-    private RecolorSlider slider(int x, int y, int w, String key, double value, int max, int offset,
-                        java.util.function.IntConsumer set, Consumer<AbstractWidget> add) {
-        RecolorSlider[] widget = new RecolorSlider[1];
-        widget[0] = new RecolorSlider(x, y, w, row - 2, value / max, () -> {
-            set.accept(offset + (int) Math.round(widget[0].value() * max));
-            update();
-        }).label(v -> label(key, offset + Math.round(v * max)).getString()).onCommit(commit);
-        add.accept(widget[0]);
-        return widget[0];
+    private RecolorSlider slider(int x, int y, int w, int height, String key, double initial, int min,
+                                 int max, String suffix, IntConsumer set) {
+        int range = max - min;
+        return new RecolorSlider(x, y, w, height, (initial - min) / range, label(key),
+                v -> (min + Math.round(v * range)) + suffix, v -> {
+                    set.accept(min + (int) Math.round(v * range));
+                    update();
+                }, commit);
     }
 
     private void update() {
@@ -203,14 +206,6 @@ public final class RecolorEffectsPanel {
     private void updateAndCommit() {
         update();
         commit.run();
-    }
-
-    private static Component toggle(String key, boolean value) {
-        return label(key, Component.translatable(value ? "options.on" : "options.off"));
-    }
-
-    private static Component mode(String key, String value) {
-        return label(key, label(value));
     }
 
     private static Component label(String key, Object... args) {

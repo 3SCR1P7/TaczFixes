@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.hud.aui;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.client.hud.CustomHudManager;
 import com.ssscript.taczfixes.client.hud.CustomHudSnapshot;
 import com.ssscript.taczfixes.client.hud.GunHudCacheCompat;
@@ -312,7 +313,7 @@ public final class CustomHudController {
                 ? "" : display.getHUDTexture().toString();
         String hudEmptyTexture = display == null || display.getHudEmptyTexture() == null
                 ? "" : display.getHudEmptyTexture().toString();
-        boolean showCrosshair = display == null || display.isShowCrosshair();
+        boolean showCrosshair = !BlindFire.isActive(player) && (display == null || display.isShowCrosshair());
         Map<String, String> luaParams = HudParamStore.valuesFor(player, active.gunId);
 
         return new CustomHudSnapshot(

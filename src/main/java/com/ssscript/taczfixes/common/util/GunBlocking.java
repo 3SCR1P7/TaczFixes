@@ -128,6 +128,7 @@ public final class GunBlocking {
 
     /** 到最近障碍距离小于 disable_fire 时禁止开火。 */
     public static boolean isFireDisabled(@Nullable Player player, ItemStack gunStack) {
+        if (BlindFire.isActive(player, gunStack)) return false;
         if (player == null || gunStack == null || gunStack.isEmpty() || !isEnabled(gunStack)) {
             return false;
         }
@@ -200,6 +201,7 @@ public final class GunBlocking {
     }
 
     private static float targetFactor(Player player, ItemStack gunStack) {
+        if (BlindFire.isActive(player, gunStack)) return 0f;
         if (gunStack == null || gunStack.isEmpty() || IGun.getIGunOrNull(gunStack) == null
                 || !isEnabled(gunStack)) {
             return 0.0f;
@@ -273,6 +275,7 @@ public final class GunBlocking {
     /** 按 blocking 旋转射击角度(pitch/yaw), 返回 {pitch, yaw}; 未启用返回 null。 */
     @Nullable
     public static float[] rotateShotAngles(float pitch, float yaw, @Nullable Player player, ItemStack gunStack) {
+        if (BlindFire.isActive(player, gunStack)) return null;
         if (player == null || gunStack == null || gunStack.isEmpty() || !isEnabled(gunStack)) {
             return null;
         }

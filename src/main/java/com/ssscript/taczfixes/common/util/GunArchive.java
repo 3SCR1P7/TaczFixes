@@ -2,30 +2,35 @@ package com.ssscript.taczfixes.common.util;
 
 import com.ssscript.taczfixes.common.handler.GunEnchantmentHandler;
 import com.ssscript.taczfixes.common.network.ServerMessageKillEffect;
-import net.minecraft.nbt.CompoundTag;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** 战绩随枪保存。指令授予和重新挑战单独记录，避免改写累计战绩。 */
 public final class GunArchive {
@@ -66,7 +71,16 @@ public final class GunArchive {
     private static final String ELYTRA_KILLS = "ElytraKills";
     private static final String FALLING_KILLS = "FastFallKills";
     private static final String LEG_DAMAGE = "LegDamage";
+    private static final String NIGHT_HEADSHOTS = "NightHeadshotsAt80";
+    private static final String WALL_HEADSHOTS = "WallHeadshots";
+    private static final String BEST_RUSH = "BestMonsterRush";
+    private static final String RECENT_KILLS = "RecentMonsterKills";
+    private static final int RUSH_SECONDS = 6;
+    private static final String STRAYS = "Strays";
+    private static final String BLAZES = "Blazes";
     private static final String BEST_SHOT = "MostKillsPerShot";
+    public static final String REACTIVE_PREFIX = "taczfixes:reactive/";
+    private static final String LAST_FINISH_KILL = "LastFinishKill";
     public static final String REWARD_PREFIX = "taczfixes:mastery/";
     private static final String LAST_USER = "LastUser";
 
@@ -93,6 +107,12 @@ public final class GunArchive {
         JUDGMENT_DAY("judgment_day", FALLING_KILLS, 1),
         LEG_MASTER("leg_master", LEG_DAMAGE, 1000),
         VETERAN("veteran", KILLS, 100),
+        STARGAZER("stargazer", NIGHT_HEADSHOTS, 20, "stars"),
+        RIFT_SHOT("rift_shot", WALL_HEADSHOTS, 15, "dimensional_fracture"),
+        ENCORE("encore", BEST_RUSH, 8, "neon_stage"),
+        TWILIGHT_OF_KINGS("twilight_of_kings", "BossHunt", 3, "world_vanquisher",
+            DRAGONS, WITHERS, WARDENS, ELDER_GUARDIANS),
+        POLAR_OPPOSITES("polar_opposites", "IceAndFire", 25, "frostfire", STRAYS, BLAZES),
         DRAGON_SLAYER("dragon_slayer", DRAGONS, 1),
         WITHER_HUNTER("wither_hunter", WITHERS, 1),
         DEEP_DARK("deep_dark", WARDENS, 1),
@@ -101,17 +121,27 @@ public final class GunArchive {
 
         private final String id;
         private final String stat;
+        private final String finish;
+        private final String[] targets;
+        private final int quota;
         public final int goal;
 
         Challenge(String id, String stat, int goal) {
+            this(id, stat, goal, null);
+        }
+
+        Challenge(String id, String stat, int quota, String finish, String... targets) {
             this.id = id;
             this.stat = stat;
-            // 传奇枪械排在最后，目标数随前面的挑战数量变化。
-            this.goal = goal == 0 ? ordinal() : goal;
+            this.finish = finish;
+            this.targets = targets;
+            this.quota = quota == 0 ? ordinal() : quota;
+            // 传奇枪械排在最后。多目标挑战按每种目标的上限分别计数。
+            this.goal = this.quota * Math.max(1, targets.length);
         }
 
         public String camoId() {
-            return REWARD_PREFIX + id;
+            return finish == null ? REWARD_PREFIX + id : REACTIVE_PREFIX + finish;
         }
 
         public ResourceLocation commandId() {
@@ -119,6 +149,7 @@ public final class GunArchive {
         }
 
         public String rewardKey() {
+            if (finish != null) return "gui.taczfixes.finish." + finish;
             return "gui.taczfixes.archive." + id + ".reward";
         }
 
@@ -137,11 +168,52 @@ public final class GunArchive {
         }
 
         public Component description() {
-            return Component.translatable("gui.taczfixes.archive." + id + ".objective", goal);
+            String key = "gui.taczfixes.archive." + id + ".objective";
+            return this == ENCORE ? Component.translatable(key, goal, RUSH_SECONDS) : Component.translatable(key, quota);
+        }
+
+        public Component objective(CompoundTag data) {
+            if (targets.length == 0 || granted(data)) return description();
+            Object[] counts = new Object[targets.length];
+            for (int i = 0; i < targets.length; i++) {
+                counts[i] = targetCount(data, targets[i]) + "/" + quota;
+            }
+            return Component.translatable("gui.taczfixes.archive." + id + ".progress", counts);
+        }
+
+        private boolean granted(CompoundTag data) {
+            return data.contains(GRANTED) && data.getCompound(GRANTED).getBoolean(id);
+        }
+
+        private int targetCount(CompoundTag data, String target) {
+            long count = data.getLong(target);
+            if (data.contains(RESTARTED)) {
+                CompoundTag restarted = data.getCompound(RESTARTED);
+                if (restarted.contains(stat)) count -= restarted.getCompound(stat).getLong(target);
+            }
+            return (int) Math.max(0, Math.min(quota, count));
+        }
+
+        private void restart(CompoundTag data, CompoundTag restarted) {
+            if (targets.length > 0) {
+                // Take a baseline for this challenge only. Boss totals also drive individual rewards.
+                CompoundTag baseline = new CompoundTag();
+                for (String target : targets) baseline.putLong(target, data.getLong(target));
+                restarted.put(stat, baseline);
+            } else if (stat == null) {
+                restarted.putBoolean(id, true);
+            } else {
+                restarted.putLong(stat, 0);
+            }
         }
 
         public int progress(CompoundTag data, int level) {
-            if (data.contains(GRANTED) && data.getCompound(GRANTED).getBoolean(id)) return goal;
+            if (granted(data)) return goal;
+            if (targets.length > 0) {
+                int total = 0;
+                for (String target : targets) total += targetCount(data, target);
+                return total;
+            }
             if (data.contains(RESTARTED)) {
                 CompoundTag restarted = data.getCompound(RESTARTED);
                 if (stat != null && restarted.contains(stat)) return (int) Math.min(goal, restarted.getDouble(stat));
@@ -232,6 +304,8 @@ public final class GunArchive {
     }
 
     private static final Challenge[] CHALLENGES = Challenge.values();
+    private static final Map<String, Challenge> CAMO_REQUIREMENTS = Arrays.stream(CHALLENGES)
+            .collect(Collectors.toUnmodifiableMap(Challenge::camoId, challenge -> challenge));
 
     /** A null selection means everything. Evaluate LEGEND last, after its prerequisites. */
     public static boolean changeChallenges(ItemStack gun, Challenge only, boolean grant) {
@@ -254,8 +328,7 @@ public final class GunArchive {
                 granted.remove(challenge.id);
                 // Removing a command grant first restores any unfinished natural progress.
                 if (challenge.progress(data, level) == challenge.goal) {
-                    if (challenge.stat == null) restarted.putBoolean(challenge.id, true);
-                    else restarted.putLong(challenge.stat, 0);
+                    challenge.restart(data, restarted);
                 }
                 if (challenge != Challenge.LEGEND) restarted.remove(Challenge.LEGEND.id);
             }
@@ -268,7 +341,7 @@ public final class GunArchive {
             else archive.put(RESTARTED, restarted);
         });
         if (!grant) {
-            if (!canUseCamo(gun, GunColorStorage.getCamo(gun))) GunColorStorage.setCamo(gun, "");
+            if (!canUseCamo(gun, GunColorStorage.storedCamo(gun))) GunColorStorage.setCamo(gun, "");
             if (data.contains(KILL_EFFECT) && selectedEffect(gun) == KillEffect.NONE) {
                 update(gun, archive -> archive.remove(KILL_EFFECT));
             }
@@ -282,11 +355,11 @@ public final class GunArchive {
     }
 
     public static boolean canUseCamo(ItemStack gun, String id) {
-        if (id == null || !id.startsWith(REWARD_PREFIX)) return true;
-        for (Challenge challenge : CHALLENGES) {
-            if (challenge.camoId().equals(id)) return challenge.progress(get(gun), level(gun)) == challenge.goal;
-        }
-        return false;
+        if (id == null || id.isEmpty()) return true;
+        Challenge required = CAMO_REQUIREMENTS.get(id);
+        if (required == null) return !id.startsWith(REWARD_PREFIX);
+        if (gun == null || gun.isEmpty()) return false;
+        return required.progress(get(gun), required.stat == null ? level(gun) : 0) == required.goal;
     }
 
     public static CompoundTag get(ItemStack stack) {
@@ -388,7 +461,7 @@ public final class GunArchive {
         record(gun, player, data -> {
             increment(data, MELEE_KILLS);
             recordAirborneKill(data, player);
-            recordSpecialTarget(data, target);
+            recordTarget(data, gun, target);
         });
         playEffect(gun, player, target);
     }
@@ -425,10 +498,21 @@ public final class GunArchive {
         if (target.getType() == EntityType.WITHER) return WITHERS;
         if (target.getType() == EntityType.ELDER_GUARDIAN) return ELDER_GUARDIANS;
         if (target.getType() == EntityType.WARDEN) return WARDENS;
+        if (target.getType() == EntityType.STRAY) return STRAYS;
+        if (target.getType() == EntityType.BLAZE) return BLAZES;
         return null;
     }
 
-    private static void recordSpecialTarget(CompoundTag data, LivingEntity target) {
+    public static long lastFinishKill(ItemStack gun) {
+        CompoundTag data = get(gun);
+        return data.contains(LAST_FINISH_KILL) ? data.getLong(LAST_FINISH_KILL) : -1;
+    }
+
+    // The inventory/equipment sync carries this cue to the shooter and nearby observers.
+    private static void recordTarget(CompoundTag data, ItemStack gun, LivingEntity target) {
+        if (GunColorStorage.getCamo(gun).startsWith(REACTIVE_PREFIX)) {
+            data.putLong(LAST_FINISH_KILL, target.level().getGameTime());
+        }
         String stat = specialTarget(target);
         if (stat != null) increment(data, stat);
     }
@@ -455,6 +539,26 @@ public final class GunArchive {
         if (shot.focused()) increment(data, FOCUSED_HITS);
     }
 
+    private static void recordRush(CompoundTag data, long now) {
+        if (Challenge.ENCORE.progress(data, 0) == Challenge.ENCORE.goal) return;
+        // Keep only the active six-second window. Unrelated kills never reset the streak.
+        long[] times = data.getLongArray(RECENT_KILLS);
+        int first = 0;
+        if (times.length >= Challenge.ENCORE.goal || times.length > 0 && times[times.length - 1] > now) {
+            first = times.length;
+        }
+        while (first < times.length && times[first] < now - RUSH_SECONDS * 20L) first++;
+        int count = times.length - first + 1;
+        recordMaximum(data, BEST_RUSH, count);
+        if (count >= Challenge.ENCORE.goal) {
+            data.remove(RECENT_KILLS);
+        } else {
+            long[] window = Arrays.copyOfRange(times, first, times.length + 1);
+            window[count - 1] = now;
+            data.putLongArray(RECENT_KILLS, window);
+        }
+    }
+
     public static void kill(ItemStack gun, ServerPlayer player, LivingEntity target, Vec3 start,
                             ShotOrigin shot, boolean headshot, boolean throughWall, boolean ricochet) {
         int killsThisShot = shot.recordKill(target.getUUID());
@@ -466,16 +570,25 @@ public final class GunArchive {
             increment(data, KILLS);
             recordAirborneKill(data, player);
             recordMaximum(data, BEST_SHOT, killsThisShot);
-            recordSpecialTarget(data, target);
+            recordTarget(data, gun, target);
             if (headshot) increment(data, HEADSHOTS);
             if (throughWall) increment(data, PENETRATIONS);
             if (ricochet) increment(data, RICOCHETS);
+            boolean monster = target.getType().getCategory() == MobCategory.MONSTER;
+            if (monster) {
+                recordRush(data, target.level().getGameTime());
+                if (throughWall && headshot) increment(data, WALL_HEADSHOTS);
+            }
             if (start != null) {
                 double distance = start.distanceTo(target.getBoundingBox().getCenter());
                 recordMaximum(data, DISTANCE, distance);
                 if (distance <= 5) increment(data, CLOSE_KILLS);
                 if (!shot.aimed() && distance >= 50) increment(data, HIP_KILLS);
                 if (headshot && distance >= 100) increment(data, DISTANT_HEADSHOTS);
+                if (monster && headshot && distance >= 80 && target.level().dimension() == Level.OVERWORLD) {
+                    long time = target.level().getDayTime() % 24000L;
+                    if (time >= 13000 && time < 23000) increment(data, NIGHT_HEADSHOTS);
+                }
                 if (distance >= 100 && player.serverLevel().isThundering()) increment(data, STORM_KILLS);
             }
         });
