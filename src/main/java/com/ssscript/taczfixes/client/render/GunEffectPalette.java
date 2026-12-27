@@ -77,6 +77,10 @@ final class GunEffectPalette {
         return alpha << 24 | (rgb & 255) << 16 | (rgb & 0xFF00) | (rgb >>> 16);
     }
 
+    static boolean hasStyles() {
+        return count > 0;
+    }
+
     static boolean hasParticles() {
         return particles && texture != null;
     }

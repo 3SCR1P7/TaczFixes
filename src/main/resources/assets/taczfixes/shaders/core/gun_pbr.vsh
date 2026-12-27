@@ -23,6 +23,7 @@ out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
 uniform int ChallengeCamo;
+uniform int PackPass;
 out vec3 finishPosition;
 out vec3 viewPosition;
 out vec3 viewNormal;
@@ -46,7 +47,8 @@ void main() {
     illuminatedGroup = UV2.x & 1;
     int heat = ((UV2.y & 15) << 3) | ((UV2.x >> 1) & 7);
     barrelHeat = float(heat) / 127.0;
-    lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
+    // The pack replay binds the resolved scene in slots 1 and 2.
+    lightMapColor = PackPass != 0 ? vec4(1.0) : texelFetch(Sampler2, UV2 / 16, 0);
     // Only the low four bits address the 16 x 16 vanilla overlay texture.
     ivec2 overlay = UV1 & 15;
     finishPosition = vec3(0.0);
@@ -60,7 +62,7 @@ void main() {
         }
     }
     // NO_OVERLAY is neutral even if the entity pass did not bind Sampler1.
-    overlayColor = all(equal(overlay, ivec2(0, 10))) ? vec4(0.0, 0.0, 0.0, 1.0)
+    overlayColor = PackPass != 0 || all(equal(overlay, ivec2(0, 10))) ? vec4(0.0, 0.0, 0.0, 1.0)
                                                      : texelFetch(Sampler1, overlay, 0);
     texCoord0 = UV0;
 }

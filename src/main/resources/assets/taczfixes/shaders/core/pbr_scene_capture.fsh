@@ -1,4 +1,10 @@
 #version 150
+#ifdef GL_ARB_explicit_attrib_location
+#extension GL_ARB_explicit_attrib_location : enable
+#define TACZ_TARGET(index) layout(location = index)
+#else
+#define TACZ_TARGET(index)
+#endif
 // 半分辨率场景捕获: 采样主目标的颜色与深度纹理, 写到两张半分辨率 RGBA8 目标。
 // 颜色供 SSR 采样，alpha 标记天空；深度按 16 位打包到 RG，供射线步进比较。
 uniform sampler2D Sampler0;
@@ -7,8 +13,8 @@ uniform sampler2D Sampler2;
 // 0: 普通场景采集，1: 记录绘云前的天空区域，2: 使用该区域采集画完云的场景。
 uniform int SkyCaptureMode;
 in vec2 texCoord;
-out vec4 colorOut;
-out vec4 depthOut;
+TACZ_TARGET(0) out vec4 colorOut;
+TACZ_TARGET(1) out vec4 depthOut;
 void main() {
     ivec2 sourceSize = textureSize(Sampler0, 0);
     ivec2 lastPixel = sourceSize - ivec2(1);

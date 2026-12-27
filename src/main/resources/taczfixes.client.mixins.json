@@ -132,6 +132,7 @@
         "shader.MixinShaderInstanceEmissionBlend",
         "shader.PbrBlendModeAccessor",
         "shader.PbrCompositeAccessor",
+        "shader.PbrSortAccessor",
         "shader.PbrStateAccessor",
         "shader.PbrTextureAccessor",
 

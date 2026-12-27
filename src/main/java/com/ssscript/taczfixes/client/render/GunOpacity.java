@@ -12,6 +12,7 @@ import com.tacz.guns.compat.ar.ARCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.world.item.ItemDisplayContext;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
@@ -64,11 +65,11 @@ public final class GunOpacity {
         }
     }
 
-    public static RenderType resolve(RenderType type) {
+    public static RenderType resolve(RenderType type, ItemDisplayContext context) {
         if (!collecting || !PbrRenderer.canCaptureGunPart() || PbrBloom.isCapturingReticle()
-                || !translucent(type)) return PbrRenderer.resolve(type);
+                || !translucent(type)) return PbrRenderer.resolve(type, context);
         useImmediateBuffers();
-        return PbrRenderer.opacityType(type);
+        return PbrRenderer.opacityType(type, context);
     }
 
     static VertexBuffer retain(PbrRenderer.PbrType type, boolean emission) {

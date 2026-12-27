@@ -1,8 +1,19 @@
 #version 150
+#ifdef GL_ARB_explicit_attrib_location
+#extension GL_ARB_explicit_attrib_location : enable
+#define TACZ_TARGET(index) layout(location = index)
+#else
+#define TACZ_TARGET(index)
+#endif
 #moj_import <fog.glsl>
 #moj_import <taczfixes:barrel_heat.glsl>
 
 uniform sampler2D Sampler0;
+// During a pack replay these are the resolved world color and depth, not the vanilla light maps.
+uniform sampler2D Sampler1;
+uniform sampler2D Sampler2;
+uniform int PackPass;
+uniform int PbrLighting;
 uniform sampler2D Sampler3;
 uniform sampler2D Sampler4;
 uniform sampler2D Sampler5;
@@ -21,18 +32,14 @@ uniform mat4 ProjMat;
 uniform mat4 SceneSkyProjMat;
 uniform int HasNormal;
 uniform int HasSpecular;
-uniform int FallbackMaterial;
+// 基础粗糙度、金属度（负值按底色推导）、反射增益、各向异性。
 uniform vec4 MaterialProfile;
 uniform int EmissionPass;
 uniform int GlareDepthTest;
-uniform float ReflectionStrength;
 uniform float GlareStrength;
 uniform float EmissionStrength;
-uniform float DefaultRoughness;
 uniform float DefaultMetal;
-uniform float DefaultReflection;
 uniform float EnvStrength;
-uniform float Anisotropy;
 // 视觉效果配置的金属度/粗糙度增幅: 最终值 = 原值 × (1 + 增幅), 1.0 即 +100%。
 uniform float MetalnessBoost;
 uniform float RoughnessBoost;
@@ -96,9 +103,9 @@ in vec3 viewPosition;
 in vec3 viewNormal;
 flat in int illuminatedGroup;
 flat in float barrelHeat;
-out vec4 fragColor;
-out vec4 fragEmission;
-out vec4 fragEmissionDepth;
+TACZ_TARGET(0) out vec4 fragColor;
+TACZ_TARGET(1) out vec4 fragEmission;
+TACZ_TARGET(2) out vec4 fragEmissionDepth;
 
 // 相机朝向(世界->视角空间), 由 CPU 传入。不能从 ModelViewMat 提取:
 // 手持枪械的 ModelViewMat 还包含枪械模型自身的旋转, 会让光照方向整体偏转。
@@ -114,9 +121,8 @@ float surfaceWetDetail() { return clamp(WetDetail, 0.0, 1.0) * surfaceRainGate()
 vec3 safeNormalize(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-8)); }
 
 // Approximate the angular radius of a local emitter at the shaded surface.
-float localLightExtent(vec3 offset) {
+float localLightExtent(float distanceSq) {
     const float radius = 0.35;
-    float distanceSq = dot(offset, offset);
     float apparentSize = radius * inversesqrt(distanceSq + radius * radius);
     return min(apparentSize, 0.65) * (1.0 - smoothstep(4.0, 36.0, distanceSq));
 }
@@ -168,30 +174,46 @@ void tangentBasis(vec3 n, vec3 dp1, vec3 dp2, vec2 duv1, vec2 duv2, out vec3 t, 
     t = safeNormalize(cross(b, n));
 }
 
-// 各向异性 GGX 直接高光。aniso 为 0 时退化为普通 GGX。
-// wrap > 0 时对 n·l 做包裹, 让侧对光源的面也能分到一部分高光(游戏化处理)。
-vec3 specGGX(vec3 n, vec3 v, vec3 t, vec3 b, vec3 l, vec3 lightColor, float intensity,
-             vec3 f0, float roughness, float aniso, float wrap) {
-    float nl = max((dot(n, l) + wrap) / (1.0 + wrap), 0.0);
-    if (nl <= 0.0) return vec3(0.0);
-    float nv = max(dot(n, v), 0.001);
-    vec3 h = safeNormalize(v + l);
-    float nh = max(dot(n, h), 0.0);
-    float vh = max(dot(v, h), 0.0);
+// 同一光源的直射高光、宽高光和眩光共用半程向量和菲涅耳项。
+struct Surface {
+    vec3 n;
+    vec3 v;
+    vec3 f0;
+    float nv;
+    float aniso;
+    vec3 tangent;
+    vec3 bitangent;
+};
+
+vec3 halfFresnel(Surface surface, vec3 h) {
+    float f = 1.0 - max(dot(surface.v, h), 0.0);
+    float f2 = f * f;
+    return surface.f0 + (1.0 - surface.f0) * (f2 * f2 * f);
+}
+
+// Smith 遮蔽项中 nv 与分母的 nv 抵消。
+float visibilityGGX(float nv, float nl, float roughness) {
+    float r = roughness + 1.0;
+    float k = r * r * 0.125;
+    return 0.25 * nl / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k));
+}
+
+float directGGX(Surface surface, vec3 h, float nh, float nl, float roughness) {
     float a = max(roughness * roughness, 1e-4);
-    float at = max(a * (1.0 + aniso), 1e-3);
-    float ab = max(a * (1.0 - aniso), 1e-3);
-    float ht = dot(t, h) / at;
-    float hb = dot(b, h) / ab;
-    float denom = ht * ht + hb * hb + nh * nh;
-    float d = 1.0 / max(3.14159265 * at * ab * denom * denom, 1e-6);
-    float rp1 = roughness + 1.0;
-    float k = rp1 * rp1 * 0.125;
-    float g = nv / (nv * (1.0 - k) + k) * nl / (nl * (1.0 - k) + k);
-    float fv = 1.0 - vh;
-    float fv2 = fv * fv;
-    vec3 f = f0 + (1.0 - f0) * (fv2 * fv2 * fv);
-    return f * d * g / max(4.0 * nv, 0.001) * lightColor * intensity;
+    float d;
+    if (surface.aniso > 0.001) {
+        float at = max(a * (1.0 + surface.aniso), 1e-3);
+        float ab = max(a * (1.0 - surface.aniso), 1e-3);
+        float ht = dot(surface.tangent, h) / at;
+        float hb = dot(surface.bitangent, h) / ab;
+        float denom = ht * ht + hb * hb + nh * nh;
+        d = 1.0 / max(3.14159265 * at * ab * denom * denom, 1e-6);
+    } else {
+        float a2 = max(a * a, 1e-6);
+        float denom = (1.0 - nh * nh) + nh * nh * a2;
+        d = a2 / max(3.14159265 * denom * denom, 1e-6 * a2);
+    }
+    return d * visibilityGGX(surface.nv, nl, roughness);
 }
 
 // 环境色: 地平线用当前维度雾色(自动含天气/群系), 天顶用真实天空色, 向下取雾色压暗的地面回弹。
@@ -256,6 +278,8 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
     vec4 result = vec4(0.0);
     float front = -direction.z;
     if (front <= 0.05) return result;
+    // A hand can use a different projection (and depth range) from the world it reflects.
+    mat4 sceneProjection = abs(SceneSkyProjMat[2][3]) > 0.5 ? SceneSkyProjMat : ProjMat;
     vec3 pos = viewPosition + n * 0.05;
     vec3 previousFrontPos = pos;
     bool hasPreviousFrontPos = false;
@@ -267,7 +291,7 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
         travelled += stepLen;
         if (travelled > SSRMaxDistance) break;
         stepLen *= 1.24;
-        vec4 clip = ProjMat * vec4(pos, 1.0);
+        vec4 clip = sceneProjection * vec4(pos, 1.0);
         if (clip.w <= 0.0) break;
         vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
@@ -288,7 +312,7 @@ vec4 screenSpaceReflection(vec3 n, vec3 direction, int steps, float roughness) {
             float hitThickness = thickness;
             for (int refine = 0; refine < 4; refine++) {
                 vec3 midPos = (lowPos + highPos) * 0.5;
-                vec4 midClip = ProjMat * vec4(midPos, 1.0);
+                vec4 midClip = sceneProjection * vec4(midPos, 1.0);
                 if (midClip.w <= 0.0) break;
                 vec2 midUv = midClip.xy / midClip.w * 0.5 + 0.5;
                 if (midUv.x < 0.0 || midUv.x > 1.0 || midUv.y < 0.0 || midUv.y > 1.0) break;
@@ -346,42 +370,46 @@ vec3 localAmbientSum() {
             + LocalLightColor3 * LocalLightStrength3 + LocalLightColor4 * LocalLightStrength4;
 }
 
-// 眩光: 比主反光更宽的高光叶, 写入泛光目标后由泛光链路模糊成光晕。
-// 光源的视角空间方向由 main() 预先算好传入, 避免这里重复求逆/归一化。
-vec3 glareHighlight(vec3 n, vec3 v, float roughness, vec3 f0, vec3 albedo,
-                    vec3 lCelV, vec3 l1v, vec3 l2v, vec3 l3v, vec3 l4v) {
-    float nv = max(dot(n, v), 0.001);
-    float glareRoughness = max(roughness, 0.12);
-    float wet = surfaceWetness();
-    float weatherGain = mix(1.6, 0.45, wet);
-    float gr = clamp(glareRoughness * 1.75, 0.05, 1.0);
-    float gr2 = gr * gr;
-    float a2 = gr2 * gr2;
-    float grp1 = gr + 1.0;
-    float k = grp1 * grp1 * 0.125;
-    float exposure = min(skyExposure, LocalSkyExposure);
-    vec3 sum = vec3(0.0);
-    vec3 l = lCelV;
-    vec3 h = safeNormalize(v + l);
-    float nl = max(dot(n, l), 0.0);
-    float nh = max(dot(n, h), 0.0);
-    float vh = max(dot(v, h), 0.0);
-    float ggxDenom = nh * nh * (a2 - 1.0) + 1.0;
-    float d = a2 / max(3.14159265 * ggxDenom * ggxDenom, 1e-6);
-    float g = nv / (nv * (1.0 - k) + k) * nl / (nl * (1.0 - k) + k);
-    float fv = 1.0 - vh;
-    float fv2 = fv * fv;
-    vec3 f = f0 + (1.0 - f0) * (fv2 * fv2 * fv);
-    sum += f * d * g / max(4.0 * nv, 0.001) * mix(0.35, 1.0, 1.0 - gr)
-            * CelestialColor * exposure * exposure * CelestialVisibility * SunOcclusion;
-    // 局部光: 强度为 0 的槽位整项为 0, 直接跳过(均匀分支, 同一 draw 内全部像素一致)。
-    vec3 localSum = vec3(0.0);
-    if (LocalLightStrength1 > 0.0) localSum += LocalLightColor1 * LocalLightStrength1 * max(dot(n, l1v), 0.0);
-    if (LocalLightStrength2 > 0.0) localSum += LocalLightColor2 * LocalLightStrength2 * max(dot(n, l2v), 0.0);
-    if (LocalLightStrength3 > 0.0) localSum += LocalLightColor3 * LocalLightStrength3 * max(dot(n, l3v), 0.0);
-    if (LocalLightStrength4 > 0.0) localSum += LocalLightColor4 * LocalLightStrength4 * max(dot(n, l4v), 0.0);
-    sum += localSum * gr * 0.22;
-    vec3 result = sum * weatherGain;
+const float AREA_FACTOR = 0.35;
+
+struct LocalHighlights {
+    vec3 direct;
+    vec3 glare;
+    float disk;
+    float halo;
+};
+
+// 位置已由 CPU 变换到视角空间。每个活跃光源只需一次距离与方向计算。
+float addLocalLight(inout LocalHighlights lights, Surface surface, vec3 position,
+                    vec3 color, float strength, vec3 reflected, float roughnessSq,
+                    float spreadSq, float haloExp) {
+    vec3 offset = position - viewPosition;
+    float distanceSq = dot(offset, offset);
+    vec3 l = offset * inversesqrt(max(distanceSq, 1e-8));
+    float nl = max(dot(surface.n, l), 0.0);
+    vec3 radiance = color * strength;
+    if (GlareStrength > 0.0) lights.glare += radiance * nl;
+    if (EmissionPass != 0) return nl;
+
+    float extent = localLightExtent(distanceSq);
+    vec3 h = safeNormalize(surface.v + l);
+    float nh = max(dot(surface.n, h), 0.0);
+    float wide = pow(nh, mix(48.0, 4.0, AREA_FACTOR + 0.65 * extent));
+    vec3 highlight = vec3(wide * (0.05 * AREA_FACTOR));
+    if (nl > 0.0) {
+        float roughness = sqrt(roughnessSq + 0.35 * extent);
+        highlight += halfFresnel(surface, h) * (0.30 * directGGX(surface, h, nh, nl, roughness));
+    }
+    lights.direct += radiance * highlight;
+    float alignment = dot(reflected, l);
+    float width = sqrt(spreadSq + extent * extent);
+    lights.disk += smoothstep(cos(width), cos(width * 0.35), alignment) * strength;
+    lights.halo += pow(max(alignment, 0.0), haloExp * (1.15 - extent)) * strength;
+    return nl;
+}
+
+vec3 tintGlare(vec3 sum, vec3 albedo, float wet) {
+    vec3 result = sum * mix(1.6, 0.45, wet);
     vec3 tint = albedo / max(dot(albedo, vec3(0.299, 0.587, 0.114)), 0.1);
     result *= mix(vec3(1.0), clamp(tint, vec3(0.0), vec3(3.0)), 0.6);
     return result / (1.0 + result * 0.35);
@@ -396,7 +424,81 @@ vec3 glareHighlight(vec3 n, vec3 v, float roughness, vec3 f0, vec3 albedo,
 vec4 taczfixesCamoDispatch(vec2 uv, float t) { return vec4(0.0); }
 //<<<TACZFIXES_CAMO_END>>>
 
+vec3 applyScreenReflection(vec3 indirect, vec3 n, vec3 reflectedSsr, float roughness,
+                           float metallic, float envLocalBright, float gain, out float capturedSky) {
+    float ssrBright = smoothstep(0.04, 0.85, envLocalBright);
+    float ssrStrength = SSRStrength * 1.5;
+    float geometrySsrQuality = 1.0 - smoothstep(0.35, 0.82, roughness);
+    float geometrySsrStrength = ssrStrength * mix(0.30, 1.30, ssrBright) * geometrySsrQuality;
+    float roughnessStepScale = mix(0.35, 1.0, geometrySsrQuality);
+    int ssrSteps = int(clamp(float(SSRSteps) * mix(0.35, 1.5, ssrBright) * roughnessStepScale,
+            4.0, 64.0));
+    // 非金属像素的 SSR 权重恒为 0, 直接跳过整条射线步进(原实现每像素最多 24 次深度采样)。
+    capturedSky = 0.0;
+    if (metallic > 0.0 && SSRStrength > 0.001 && gain > 0.0) {
+        vec4 ssr = vec4(0.0);
+        if (geometrySsrQuality > 0.001) {
+            ssr = screenSpaceReflection(n, reflectedSsr, ssrSteps, roughness);
+        }
+        float materialWeight = (1.0 - 0.55 * roughness) * metallic;
+        float reflectionGainSsr = gain * 0.85;
+        float skyVisibility = smoothstep(0.02, 0.65, LocalSkyExposure)
+                * (1.0 - smoothstep(0.10, 0.85, ssr.a));
+        if (skyVisibility > 0.001) {
+            vec4 sky = screenSkyReflection(reflectedSsr, roughness);
+            // 让夜间月相遵循实际天空亮度，不再叠加几何 SSR 的暗处衰减。
+            capturedSky = sky.a * skyVisibility;
+            float skyWeight = min(ssrStrength * materialWeight, 0.95) * capturedSky;
+            indirect = mix(indirect, sky.rgb * reflectionGainSsr, skyWeight);
+            capturedSky *= clamp(ssrStrength * materialWeight, 0.0, 1.0);
+        }
+        float ssrWeight = min(geometrySsrStrength * materialWeight * ssr.a, mix(0.27, 0.525, ssrBright));
+        indirect = mix(indirect, ssr.rgb * reflectionGainSsr, ssrWeight);
+    }
+
+    return indirect;
+}
+
+// The shader pack has already lit the gun. Keep that light, including colored shadows,
+// and change only the pigment and the contributions from this mod.
+vec3 packPigment(vec3 scene, vec3 albedo, vec3 pigment, float coverage) {
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    float brightness = dot(scene, luma);
+    float light = clamp(brightness / max(dot(albedo, luma), 0.08), 0.0, 2.5);
+    vec3 tint = clamp(scene / max(brightness, 0.04), vec3(0.45), vec3(1.8));
+    vec3 painted = pigment * light * mix(vec3(1.0), tint, 0.32);
+    float fill = coverage * min(0.8, CamoEmissive) * max(0.0, 1.0 - light);
+    return mix(scene, painted, coverage) + pigment * fill;
+}
+
+void writeSurface(vec3 color, float alpha, vec3 glow, float fog, float depth) {
+    if (PackPass != 0) {
+        float opacity = alpha * fog;
+        fragColor = vec4(color * opacity, opacity);
+    } else {
+        fragColor = linear_fog(vec4(color, alpha), vertexDistance, FogStart, FogEnd, FogColor);
+    }
+    fragEmission = vec4(glow * fog, 1.0);
+    fragEmissionDepth = taczfixesPackDepth(depth);
+}
+
 void main() {
+    float surfaceDepth = gl_FragCoord.z;
+    if (PackPass != 0) {
+        float scene = texelFetch(Sampler2, ivec2(gl_FragCoord.xy), 0).r;
+        float tolerance = min(0.0001, 0.000001 + fwidth(gl_FragCoord.z));
+        if (surfaceDepth > scene + tolerance) discard;
+        surfaceDepth = min(scene, surfaceDepth);
+        if (PackPass == 2) {
+            // The beam itself is already visible in the resolved scene.
+            vec4 beam = texture(Sampler0, texCoord0) * rawVertexColor;
+            if (beam.a < 0.01) discard;
+            fragColor = vec4(0.0);
+            fragEmission = vec4(beam.rgb * beam.a * EmissionStrength, 1.0);
+            fragEmissionDepth = taczfixesPackDepth(surfaceDepth);
+            return;
+        }
+    }
     if (ClipLaserToScope != 0 && texelFetch(LaserScopeMask, ivec2(gl_FragCoord.xy), 0).r > 0.5) {
         discard;
     }
@@ -405,14 +507,15 @@ void main() {
         if (OpacityPass > 1) discard;
         vec4 sprite = reactiveOrnament(texCoord0, ivec2(finishPosition.xy + 0.5), Time);
         if (sprite.a < 0.14) discard;
-        float fade = 1.0 - smoothstep(FogStart, max(FogStart + 0.001, FogEnd), vertexDistance);
+        float fade = PackPass != 0 ? 1.0 : 1.0 - smoothstep(FogStart, max(FogStart + 0.001, FogEnd), vertexDistance);
         vec4 glow = vec4(sprite.rgb * sprite.a * fade, 1.0);
-        vec4 depth = taczfixesPackDepth(gl_FragCoord.z);
+        vec4 depth = taczfixesPackDepth(surfaceDepth);
         if (EmissionPass != 0) {
             fragColor = glow;
             fragEmission = depth;
         } else {
-            fragColor = linear_fog(sprite, vertexDistance, FogStart, FogEnd, FogColor);
+            fragColor = PackPass != 0 ? vec4(glow.rgb, sprite.a * fade)
+                    : linear_fog(sprite, vertexDistance, FogStart, FogEnd, FogColor);
             fragEmission = glow;
             fragEmissionDepth = depth;
         }
@@ -420,7 +523,7 @@ void main() {
     }
 #endif
     vec4 base = texture(Sampler0, texCoord0);
-    float alpha = base.a * vertexColor.a * ColorModulator.a;
+    float alpha = base.a * vertexColor.a * (PackPass != 0 ? 1.0 : ColorModulator.a);
     if (OpacityPass == 0) {
         if (alpha < 0.1) discard;
     } else if (OpacityPass == 1) {
@@ -442,6 +545,8 @@ void main() {
         fragColor = linear_fog(lit, vertexDistance, FogStart, FogEnd, FogColor);
         return;
     }
+    vec3 packColor = vec3(0.0);
+    if (PackPass != 0) packColor = texelFetch(Sampler1, ivec2(gl_FragCoord.xy), 0).rgb;
     vec3 camoGlow = vec3(0.0);
     vec3 camoFill = vec3(0.0);
     float finishPolish = 0.0;
@@ -460,6 +565,7 @@ void main() {
         if (!projected) coverage *= 0.46;
         vec3 finish = paint.rgb * (0.51 + 1.12 * lum) + (base.rgb - vec3(lum)) * 0.18;
         finish = clamp(finish, 0.0, 1.0);
+        if (PackPass != 0) packColor = packPigment(packColor, base.rgb, finish, coverage);
         base.rgb = mix(base.rgb, finish, coverage);
         // Lift only the painted contribution when the light map is dim. The luminous
         // strokes retain more light than the pigment, without increasing bloom.
@@ -479,7 +585,9 @@ void main() {
         if (camoW > 0.002) {
             // 与参考实现同款明暗模板: 暗部保底 0.45、亮部可到 1.35
             float camoShape = 0.45 + 0.90 * pow(camoLum, 0.86);
-            base.rgb = mix(base.rgb, camoCol.rgb * camoShape, camoW);
+            vec3 pigment = camoCol.rgb * camoShape;
+            if (PackPass != 0) packColor = packPigment(packColor, base.rgb, pigment, camoW);
+            base.rgb = mix(base.rgb, pigment, camoW);
             // 只有"亮带"才发光(亮带扫到哪亮到哪)
             float camoEmi = smoothstep(0.42, 1.05, max(camoCol.r, max(camoCol.g, camoCol.b)));
             camoGlow = camoCol.rgb * camoW * CamoEmissive * camoEmi;
@@ -488,18 +596,49 @@ void main() {
     vec4 specular = HasSpecular != 0 ? texture(Sampler3, texCoord0) : vec4(0.0, 0.0, 0.0, 1.0);
     float emission = max(float(illuminatedGroup),
             specular.a < 254.5 / 255.0 ? specular.a * (255.0 / 254.0) : 0.0);
-    vec3 glow = base.rgb * rawVertexColor.rgb * ColorModulator.rgb * emission * EmissionStrength;
-    glow += camoGlow * rawVertexColor.rgb * ColorModulator.rgb;
+    vec3 tint = rawVertexColor.rgb * (PackPass != 0 ? vec3(1.0) : ColorModulator.rgb);
+    vec3 glow = (base.rgb * emission * EmissionStrength + camoGlow) * tint;
     float heatGlow = barrelHeat * barrelHeat;
     vec3 barrelGlow = barrelRadiance(heatGlow);
     glow += barrelGlow * alpha;
-    float fog = 1.0 - smoothstep(FogStart, max(FogEnd, FogStart + 0.001), vertexDistance);
+    // Iris has already resolved fog and may have reset vanilla fog uniforms by now.
+    float fog = PackPass != 0 ? 1.0 : 1.0 - smoothstep(FogStart, max(FogEnd, FogStart + 0.001), vertexDistance);
 
-    // 相机旋转、像素世界坐标、UV 导数只算一次; 法线/切线/局部光/眩光共用。
+    // Paint, emission and heat need neither a material model nor a scene reflection.
+    vec3 diffuse = PackPass != 0 ? packColor
+            : (base.rgb * lightMapColor.rgb + camoFill) * vertexColor.rgb * ColorModulator.rgb;
+    if (PackPass == 0) {
+        diffuse = mix(overlayColor.rgb, diffuse, overlayColor.a);
+        diffuse = mix(diffuse, base.rgb * rawVertexColor.rgb * ColorModulator.rgb,
+                clamp(emission * EmissionStrength, 0.0, 1.0));
+    }
+    vec3 directGlow = glow * 0.25 + barrelGlow * alpha * 0.65;
+    float localStrength = LocalLightStrength1 + LocalLightStrength2 + LocalLightStrength3 + LocalLightStrength4;
+    bool hasLocal = localStrength > 0.0;
+    float sunVisibility = CelestialVisibility * SunOcclusion;
+    bool hasLight = hasLocal || (sunVisibility > 0.0 && LocalSkyExposure > 0.0);
+    bool emissionOnly = EmissionPass != 0 && (GlareStrength <= 0.0 || !hasLight);
+    if (emissionOnly || (PbrLighting == 0 && (EmissionPass != 0 || SSRStrength <= 0.001))) {
+        if (EmissionPass != 0) {
+            if (GlareDepthTest != 0 && surfaceDepth > texture(Sampler5, gl_FragCoord.xy / ScreenSize).r + 0.000001) discard;
+            fragColor = vec4(glow * fog, alpha);
+            fragEmission = taczfixesPackDepth(surfaceDepth);
+        } else {
+            writeSurface(diffuse + directGlow, alpha, glow, fog, surfaceDepth);
+        }
+        return;
+    }
     mat3 w2v = worldToView();
-    vec3 wp = CameraPos + transpose(w2v) * viewPosition;
-    vec3 dp1 = dFdx(viewPosition), dp2 = dFdy(viewPosition);
-    vec2 duv1 = dFdx(texCoord0), duv2 = dFdy(texCoord0);
+    // 导数只能在整批一致的分支中求值。是否构造切线基则由每个像素的金属度决定。
+    bool needAniso = PbrLighting != 0 && EmissionPass == 0 && hasLight && MaterialProfile.w > 0.001;
+    vec3 dp1 = vec3(0.0), dp2 = vec3(0.0);
+    vec2 duv1 = vec2(0.0), duv2 = vec2(0.0);
+    if (HasNormal != 0 || needAniso) {
+        dp1 = dFdx(viewPosition);
+        dp2 = dFdy(viewPosition);
+        duv1 = dFdx(texCoord0);
+        duv2 = dFdy(texCoord0);
+    }
     vec3 n = safeNormalize(viewNormal);
     float ao = 1.0;
     if (HasNormal != 0) {
@@ -520,9 +659,6 @@ void main() {
         n = safeNormalize(n + bump);
     }
     vec3 v = safeNormalize(-viewPosition);
-    vec3 t;
-    vec3 b;
-    tangentBasis(n, dp1, dp2, duv1, duv2, t, b);
 
     vec3 wetBase = base.rgb * mix(1.0, 0.7, wet);
     vec3 linearBase = pow(wetBase, vec3(2.2));
@@ -539,15 +675,11 @@ void main() {
         metallic = step(229.5 / 255.0, specular.g);
         f0 = metallic > 0.5 ? metalF0(floor(specular.g * 255.0 + 0.5), linearBase)
                 : vec3(min(specular.g, 0.16));
-    } else if (FallbackMaterial != 0) {
-        roughness = max(MaterialProfile.x >= 0.0 ? MaterialProfile.x : DefaultRoughness, 0.045);
-        metallic = MaterialProfile.y >= 0.0 ? clamp(MaterialProfile.y, 0.0, 1.0)
-                : clamp(DefaultMetal * smoothstep(0.05, 0.55, baseLuma), 0.0, 1.0);
-        f0 = mix(vec3(0.04), linearBase, metallic);
     } else {
-        roughness = 0.6;
-        metallic = 0.0;
-        f0 = vec3(0.04);
+        roughness = MaterialProfile.x;
+        metallic = MaterialProfile.y;
+        if (metallic < 0.0) metallic = clamp(DefaultMetal * smoothstep(0.05, 0.55, baseLuma), 0.0, 1.0);
+        f0 = mix(vec3(0.04), linearBase, metallic);
     }
     roughness = mix(roughness, min(roughness, 0.24), finishPolish);
 #ifdef TACZFIXES_CRYSTAL_INLAY
@@ -561,108 +693,8 @@ void main() {
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);
     roughness = clamp(roughness * (1.0 + clamp(RoughnessBoost, -1.0, 1.0)), 0.045, 1.0);
-    float aniso = clamp(MaterialProfile.w >= 0.0 ? MaterialProfile.w : Anisotropy, 0.0, 1.0)
-            * clamp(metallic, 0.0, 1.0);
-    // 配置里的 1.0 对应旧版 0.5 的实际强度, 这里统一折半。
-    float reflectionGain = hasSpecular ? ReflectionStrength * 0.5
-            : (FallbackMaterial != 0 ? (MaterialProfile.z >= 0.0 ? ReflectionStrength
-                    : max(DefaultReflection, ReflectionStrength * 0.25)) : 0.0);
+    float reflectionGain = MaterialProfile.z;
     float exposure = min(skyExposure, LocalSkyExposure);
-    float sunVisibility = CelestialVisibility * SunOcclusion;
-    // 世界空间与视角空间的局部光方向各算一次, 高光/镜像盘/柔光环/眩光共用。
-    vec3 Lw1 = safeNormalize(LocalLightPos1 - wp);
-    vec3 Lw2 = safeNormalize(LocalLightPos2 - wp);
-    vec3 Lw3 = safeNormalize(LocalLightPos3 - wp);
-    vec3 Lw4 = safeNormalize(LocalLightPos4 - wp);
-    vec3 lCelV = safeNormalize(w2v * CelestialDirection);
-    vec3 l1v = safeNormalize(w2v * Lw1);
-    vec3 l2v = safeNormalize(w2v * Lw2);
-    vec3 l3v = safeNormalize(w2v * Lw3);
-    vec3 l4v = safeNormalize(w2v * Lw4);
-    float s1 = LocalLightStrength1;
-    float s2 = LocalLightStrength2;
-    float s3 = LocalLightStrength3;
-    float s4 = LocalLightStrength4;
-    bool hasGlare = GlareStrength > 0.0
-            && (s1 + s2 + s3 + s4 > 0.0 || (sunVisibility > 0.0 && exposure > 0.0));
-
-    if (EmissionPass != 0) {
-        float sunBehindView = smoothstep(0.05, 0.75, lCelV.z);
-        float backDim = mix(1.0, 0.2, sunBehindView);
-        vec3 glare = vec3(0.0);
-        // 没有太阳/月亮也点燃不起任何局部光时, 眩光恒为 0: 跳过整段高光叶计算。
-        if (hasGlare) {
-            glare = glareHighlight(n, v, roughness, f0, linearBase, lCelV, l1v, l2v, l3v, l4v)
-                    * (GlareStrength * 0.25) * backDim;
-        }
-        if (GlareDepthTest != 0) {
-            float sceneDepth = texture(Sampler5, gl_FragCoord.xy / ScreenSize).r;
-            if (gl_FragCoord.z > sceneDepth + 0.000001) discard;
-        }
-        fragColor = vec4((glow + glare) * fog, alpha);
-        fragEmission = taczfixesPackDepth(gl_FragCoord.z);
-        return;
-    }
-
-    // 太阳/月亮的直射高光(各向异性 GGX + 宽反光叶)。
-    vec3 l = lCelV;
-    vec3 celestialDirect = vec3(0.0);
-    float areaT = 0.35;
-    float nl = max(dot(n, l), 0.0);
-    // 太阳/月亮完全照不到(洞穴/被天花板挡住)时这一整块为 0: 跳过两次高光叶计算。
-    if (sunVisibility > 0.0 && exposure > 0.0) {
-        vec3 hCelestial = safeNormalize(v + l);
-        float nh = max(dot(n, hCelestial), 0.0);
-        float celVh = max(dot(v, hCelestial), 0.0);
-        float celFv = 1.0 - celVh;
-        float celFv2 = celFv * celFv;
-        vec3 fresnel = f0 + (1.0 - f0) * (celFv2 * celFv2 * celFv);
-        // 大范围高光叶: 侧对太阳/月亮时可见面上仍要能看到明确的高光斑, 而不是只有柔和环境反光。
-        float nlWide = smoothstep(-0.30, 0.22, nl);
-        celestialDirect = specGGX(n, v, t, b, l, CelestialColor,
-                exposure * exposure * sunVisibility, f0, roughness, aniso, 0.0);
-        celestialDirect += fresnel * nlWide * pow(nh, mix(32.0, 5.0, areaT))
-                * CelestialColor * exposure * exposure * sunVisibility * (0.65 * areaT);
-    }
-
-    // 多光源局部高光(火把/灯笼/枪口闪光/镭射等, 最多 4 条)。
-    // 局部光用较宽的叶 + wrap, 否则低多边形枪械的大平面在光源侧对时完全看不到反光。
-    // 强度为 0 的槽位整项为 0, 用 uniform 分支跳过(同一次 draw 内所有像素走同一分支)。
-    vec3 localDirect = vec3(0.0);
-    vec3 localWide = vec3(0.0);
-    float localRough = mix(roughness, 0.22, 0.55);
-    vec4 extent = vec4(0.0);
-    if (s1 > 0.0) {
-        extent.x = localLightExtent(LocalLightPos1 - wp);
-        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.x);
-        localDirect += specGGX(n, v, t, b, l1v, LocalLightColor1, s1 * 0.30, f0, sourceRough, aniso, 0.0);
-        localWide += LocalLightColor1 * s1 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l1v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.x));
-    }
-    if (s2 > 0.0) {
-        extent.y = localLightExtent(LocalLightPos2 - wp);
-        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.y);
-        localDirect += specGGX(n, v, t, b, l2v, LocalLightColor2, s2 * 0.30, f0, sourceRough, aniso, 0.0);
-        localWide += LocalLightColor2 * s2 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l2v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.y));
-    }
-    if (s3 > 0.0) {
-        extent.z = localLightExtent(LocalLightPos3 - wp);
-        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.z);
-        localDirect += specGGX(n, v, t, b, l3v, LocalLightColor3, s3 * 0.30, f0, sourceRough, aniso, 0.0);
-        localWide += LocalLightColor3 * s3 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l3v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.z));
-    }
-    if (s4 > 0.0) {
-        extent.w = localLightExtent(LocalLightPos4 - wp);
-        float sourceRough = sqrt(localRough * localRough + 0.35 * extent.w);
-        localDirect += specGGX(n, v, t, b, l4v, LocalLightColor4, s4 * 0.30, f0, sourceRough, aniso, 0.0);
-        localWide += LocalLightColor4 * s4 * 0.05
-                * pow(max(dot(n, safeNormalize(v + l4v)), 0.0), mix(48.0, 4.0, areaT + 0.65 * extent.w));
-    }
-    localWide *= areaT;
-
-    // 反光基础参数: gloss/chrome 是"美术观感"的金属度, fres 控制掠射增强。
     float ndv = clamp(dot(n, v), 0.001, 1.0);
     float gloss = clamp(1.0 - roughness * 0.9, 0.0, 1.0);
     float baseRefl = min(1.0, gloss * 2.0);
@@ -672,7 +704,10 @@ void main() {
     float fresnelPower = ndvF2 * ndvF2 * ndvF;
     vec3 fresnelColor = f0 + (1.0 - f0) * fresnelPower;
     float fres = dot(fresnelColor, vec3(0.2126, 0.7152, 0.0722));
-    float kRefl = (baseRefl + 0.45 * chrome) * EnvStrength * reflectionGain;
+    float surfaceGain = baseRefl + 0.45 * chrome;
+    float kRefl = surfaceGain * EnvStrength * reflectionGain;
+    // SSR has its own gain. Setting the PBR environment or highlight strength to zero must not mute it.
+    float sceneGain = fres * surfaceGain * ao * (hasSpecular ? 0.5 : 0.35);
     // 高金属度整体收一点; 非金属(木头/塑料)大幅压掉光源反光, 避免被照亮发白。
     float metalAtten = mix(1.0, 0.62, clamp(metallic, 0.0, 1.0));
     float dielectricAtten = mix(0.30, 1.0, clamp(metallic, 0.0, 1.0));
@@ -681,13 +716,86 @@ void main() {
     vec3 reflectedView = reflect(-v, n);
     vec3 reflectedWorld = transpose(w2v) * reflectedView;
     vec3 reflectedSsr = reflectedView;
-    if (barrelHeat > 0.0) {
-        vec2 heatWave = sin(wp.xy * vec2(34.0, 52.0) + Time * vec2(9.0, -12.0));
+    if (barrelHeat > 0.0 && SSRStrength > 0.001) {
+        vec2 heatWave = sin(fragWorldPos().xy * vec2(34.0, 52.0) + Time * vec2(9.0, -12.0));
         reflectedSsr = safeNormalize(reflectedView + vec3(heatWave * (heatGlow * 0.004), 0.0));
     }
-    vec3 lightTint = LocalLightColor1 * s1 + LocalLightColor2 * s2
-            + LocalLightColor3 * s3 + LocalLightColor4 * s4;
-    float torchSum = clamp(s1 + s2 + s3 + s4, 0.0, 1.5);
+    if (PbrLighting == 0) {
+        float sky;
+        float brightness = clamp(exposure * 0.8 + dot(localAmbientSum(), vec3(0.1333)), 0.0, 1.0);
+        vec3 reflected = applyScreenReflection(vec3(0.0), n, reflectedSsr, roughness, metallic,
+                brightness, sceneGain, sky) * metalAtten;
+        vec3 color = diffuse + reflected / (1.0 + reflected) * (1.0 - diffuse);
+        writeSurface(color + directGlow, alpha, glow, fog, surfaceDepth);
+        return;
+    }
+    float aniso = needAniso ? MaterialProfile.w * metallic : 0.0;
+    Surface surface = Surface(n, v, f0, ndv, aniso, vec3(0.0), vec3(0.0));
+    if (aniso > 0.001) {
+        tangentBasis(n, dp1, dp2, duv1, duv2, surface.tangent, surface.bitangent);
+    }
+    vec3 l = safeNormalize(w2v * CelestialDirection);
+    float nl = max(dot(n, l), 0.0);
+    float sunBehind = smoothstep(0.05, 0.75, l.z);
+    float sunPower = exposure * exposure * sunVisibility;
+    bool hasGlare = GlareStrength > 0.0 && (hasLocal || sunPower > 0.0);
+    float gr = clamp(max(roughness, 0.12) * 1.75, 0.05, 1.0);
+    vec3 celestialDirect = vec3(0.0);
+    vec3 glare = vec3(0.0);
+    if (sunPower > 0.0 && (EmissionPass == 0 || hasGlare)) {
+        vec3 h = safeNormalize(v + l);
+        float nh = max(dot(n, h), 0.0);
+        vec3 sunlight = halfFresnel(surface, h) * CelestialColor * sunPower;
+        if (EmissionPass == 0) {
+            float wide = smoothstep(-0.30, 0.22, nl) * pow(nh, mix(32.0, 5.0, AREA_FACTOR));
+            float direct = nl > 0.0 ? directGGX(surface, h, nh, nl, roughness) : 0.0;
+            celestialDirect = sunlight * (direct + wide * (0.65 * AREA_FACTOR));
+        }
+        if (hasGlare && nl > 0.0) {
+            float gr2 = gr * gr;
+            float a2 = gr2 * gr2;
+            float denom = nh * nh * (a2 - 1.0) + 1.0;
+            float d = a2 / max(3.14159265 * denom * denom, 1e-6);
+            glare = sunlight * (d * visibilityGGX(ndv, nl, gr) * mix(1.0, 0.35, gr));
+        }
+    }
+
+    LocalHighlights lights = LocalHighlights(vec3(0.0), vec3(0.0), 0.0, 0.0);
+    float firstFacing = 0.0;
+    if (hasLocal) {
+        float localRough = mix(roughness, 0.22, 0.55);
+        float spread = radians(4.0 + roughness * 32.0) * (1.0 - 0.40 * chrome * (1.0 - roughness));
+        float haloExp = mix(60.0, 11.0, baseRefl);
+        if (LocalLightStrength1 > 0.0) {
+            firstFacing = addLocalLight(lights, surface, LocalLightPos1, LocalLightColor1, LocalLightStrength1,
+                    reflectedView, localRough * localRough, spread * spread, haloExp);
+        }
+        if (LocalLightStrength2 > 0.0) {
+            addLocalLight(lights, surface, LocalLightPos2, LocalLightColor2, LocalLightStrength2,
+                    reflectedView, localRough * localRough, spread * spread, haloExp);
+        }
+        if (LocalLightStrength3 > 0.0) {
+            addLocalLight(lights, surface, LocalLightPos3, LocalLightColor3, LocalLightStrength3,
+                    reflectedView, localRough * localRough, spread * spread, haloExp);
+        }
+        if (LocalLightStrength4 > 0.0) {
+            addLocalLight(lights, surface, LocalLightPos4, LocalLightColor4, LocalLightStrength4,
+                    reflectedView, localRough * localRough, spread * spread, haloExp);
+        }
+    }
+    if (hasGlare) {
+        glare = tintGlare(glare + lights.glare * (gr * 0.22), linearBase, wet)
+                * (GlareStrength * 0.25) * mix(1.0, 0.2, sunBehind);
+    }
+    if (EmissionPass != 0) {
+        if (GlareDepthTest != 0 && gl_FragCoord.z > texture(Sampler5, gl_FragCoord.xy / ScreenSize).r + 0.000001) discard;
+        fragColor = vec4((glow + glare) * fog, alpha);
+        fragEmission = taczfixesPackDepth(gl_FragCoord.z);
+        return;
+    }
+
+    vec3 lightTint = localAmbientSum();
+    float torchSum = clamp(localStrength, 0.0, 1.5);
     vec3 torchCol = torchSum > 0.01 ? lightTint / max(torchSum, 1e-3) : vec3(1.0, 0.55, 0.22);
     vec3 environment = skyEnvironment(reflectedWorld);
     // 局部光"光探针": 近火把时环境反射整体抬亮偏暖。镜像高光点滑出模型轮廓后,
@@ -696,51 +804,24 @@ void main() {
     vec3 envHue = clamp(environment / max(envLum, 1e-3), vec3(0.0), vec3(1.6));
     float liftedLum = max(envLum, 0.25 * torchSum);
     environment = mix(environment, liftedLum * mix(envHue, torchCol, 0.55), 0.22);
-    environment += localAmbientSum() * 0.03;
+    environment += lightTint * 0.03;
     vec3 envTint = mix(min(linearBase * 1.3, vec3(0.8)), min(f0 * 2.0, vec3(0.9)), metallic)
             * (0.15 + 0.85 * baseLuma);
-    float litFacing = max(nl * sunVisibility, dot(n, l1v) * s1);
+    float litFacing = max(nl * sunVisibility, firstFacing * LocalLightStrength1);
     float envFace = mix(0.55, 1.0, smoothstep(0.0, 0.4, litFacing));
     float envTorchBright = clamp(torchSum, 0.0, 1.0);
     float envLocalBright = clamp(exposure * 0.80 + envTorchBright * 0.40, 0.0, 1.0);
     // 环境反射固定 1.0 倍(不再随亮度增强), 亮度只用于下面的 SSR 自适应。
     vec3 indirect = environment * envTint * fres * kRefl * mix(0.55, 1.0, envFace) * ao;
     // SSR 自适应: 步数暗处 ×0.35、亮处 ×1.5; 强度越亮越高、越暗越低。
-    float ssrBright = smoothstep(0.04, 0.85, envLocalBright);
-    float ssrStrength = SSRStrength * 1.5;
-    float geometrySsrQuality = 1.0 - smoothstep(0.35, 0.82, roughness);
-    float geometrySsrStrength = ssrStrength * mix(0.30, 1.30, ssrBright) * geometrySsrQuality;
-    float roughnessStepScale = mix(0.35, 1.0, geometrySsrQuality);
-    int ssrSteps = int(clamp(float(SSRSteps) * mix(0.35, 1.5, ssrBright) * roughnessStepScale,
-            4.0, 64.0));
-    // 非金属像素的 SSR 权重恒为 0, 直接跳过整条射线步进(原实现每像素最多 24 次深度采样)。
     float capturedSky = 0.0;
-    if (metallic > 0.0 && SSRStrength > 0.001 && kRefl > 0.0) {
-        vec4 ssr = vec4(0.0);
-        if (geometrySsrQuality > 0.001) {
-            ssr = screenSpaceReflection(n, reflectedSsr, ssrSteps, roughness);
-        }
-        float materialWeight = (1.0 - 0.55 * roughness) * metallic;
-        float reflectionGainSsr = fres * kRefl * ao * 0.85;
-        float skyVisibility = smoothstep(0.02, 0.65, LocalSkyExposure)
-                * (1.0 - smoothstep(0.10, 0.85, ssr.a));
-        if (skyVisibility > 0.001) {
-            vec4 sky = screenSkyReflection(reflectedSsr, roughness);
-            // 让夜间月相遵循实际天空亮度，不再叠加几何 SSR 的暗处衰减。
-            capturedSky = sky.a * skyVisibility;
-            float skyWeight = min(ssrStrength * materialWeight, 0.95) * capturedSky;
-            indirect = mix(indirect, sky.rgb * reflectionGainSsr, skyWeight);
-            capturedSky *= clamp(ssrStrength * materialWeight, 0.0, 1.0);
-        }
-        float ssrWeight = min(geometrySsrStrength * materialWeight * ssr.a, mix(0.27, 0.525, ssrBright));
-        indirect = mix(indirect, ssr.rgb * reflectionGainSsr, ssrWeight);
+    if (SSRStrength > 0.001) {
+        indirect = applyScreenReflection(indirect, n, reflectedSsr, roughness, metallic,
+                envLocalBright, sceneGain, capturedSky);
     }
 
-    // 光源镜像盘 + 柔光环: 反射方向对准光源时出现点状反光(太阳/月亮/火把/枪口闪光)。
-    float spread = radians(4.0 + roughness * 32.0) * (1.0 - 0.40 * chrome * (1.0 - roughness));
-    float haloExp = mix(60.0, 11.0, clamp(baseRefl, 0.0, 1.0));
     float specAmt = baseRefl + 2.2 * chrome * chrome;
-    vec3 Lc = safeNormalize(CelestialDirection);
+    float sunAlignment = dot(reflectedView, l);
     // 日/月是大面积光源, 用更宽的盘和更低的环指数; 侧对时也能看到反光。
     float spreadC = radians(6.0 + roughness * 40.0) * (1.0 - 0.35 * chrome * (1.0 - roughness));
     float haloExpC = mix(40.0, 8.0, clamp(baseRefl, 0.0, 1.0));
@@ -748,35 +829,13 @@ void main() {
     float haloC = 0.0;
     if (sunVisibility > 0.0) {
         // 已映出实际日月时淡出近似光盘，保留光源照明和柔光环。
-        diskC = smoothstep(cos(spreadC), cos(spreadC * 0.40), dot(reflectedWorld, Lc))
+        diskC = smoothstep(cos(spreadC), cos(spreadC * 0.40), sunAlignment)
                 * sunVisibility * (1.0 - capturedSky);
-        haloC = pow(max(dot(reflectedWorld, Lc), 0.0), haloExpC) * sunVisibility;
+        haloC = pow(max(sunAlignment, 0.0), haloExpC) * sunVisibility;
     }
-    float diskL = 0.0;
-    float haloL = 0.0;
-    if (s1 > 0.0) {
-        float width = sqrt(spread * spread + extent.x * extent.x);
-        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw1)) * s1;
-        haloL += pow(max(dot(reflectedWorld, Lw1), 0.0), haloExp * (1.15 - extent.x)) * s1;
-    }
-    if (s2 > 0.0) {
-        float width = sqrt(spread * spread + extent.y * extent.y);
-        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw2)) * s2;
-        haloL += pow(max(dot(reflectedWorld, Lw2), 0.0), haloExp * (1.15 - extent.y)) * s2;
-    }
-    if (s3 > 0.0) {
-        float width = sqrt(spread * spread + extent.z * extent.z);
-        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw3)) * s3;
-        haloL += pow(max(dot(reflectedWorld, Lw3), 0.0), haloExp * (1.15 - extent.z)) * s3;
-    }
-    if (s4 > 0.0) {
-        float width = sqrt(spread * spread + extent.w * extent.w);
-        diskL += smoothstep(cos(width), cos(width * 0.35), dot(reflectedWorld, Lw4)) * s4;
-        haloL += pow(max(dot(reflectedWorld, Lw4), 0.0), haloExp * (1.15 - extent.w)) * s4;
-    }
-    vec3 diskTerm = (CelestialColor * diskC * 0.75 + lightTint * diskL * 0.16)
+    vec3 diskTerm = (CelestialColor * diskC * 0.75 + lightTint * lights.disk * 0.16)
             * specAmt * kRefl * (0.5 + 0.5 * fres);
-    vec3 haloTerm = (CelestialColor * haloC + lightTint * haloL * 0.45)
+    vec3 haloTerm = (CelestialColor * haloC + lightTint * lights.halo * 0.45)
             * (0.025 + 0.05 * baseRefl) * specAmt * kRefl * (0.4 + 0.6 * fres) * dielectricAtten;
     // 近处火把的暖色缎光(宽反光, 与点状镜像高光互补)。
     vec3 sheenTerm = torchCol * (0.01 + 0.05 * fres) * kRefl * torchSum * dielectricAtten;
@@ -788,15 +847,11 @@ void main() {
     }
 
     vec3 reflection = (celestialDirect * ao * reflectionGain
-            + localDirect * ao + localWide * ao
+            + lights.direct * ao
             + indirect + diskTerm + haloTerm + sheenTerm + celestialSheen) * metalAtten;
-    float sunBehind = smoothstep(0.05, 0.75, l.z);
     reflection *= mix(1.0, 0.55, sunBehind);
     // 眩光: 主通道只加 0.35 倍作为清晰核心; 完整眩光值写进第二颜色附件, 由泛光链路模糊成外圈光晕。
-    vec3 glare = vec3(0.0);
     if (hasGlare) {
-        glare = glareHighlight(n, v, roughness, f0, linearBase, lCelV, l1v, l2v, l3v, l4v)
-                * (GlareStrength * 0.25) * mix(1.0, 0.2, sunBehind);
         vec3 glareCore = glare * 0.25;
         if (GlareDepthTest != 0) {
             float glareSceneDepth = texture(Sampler5, gl_FragCoord.xy / ScreenSize).r;
@@ -810,18 +865,23 @@ void main() {
     reflection += (reflection * 0.20 + envTint * 0.03) * over;
     reflection = reflection / (1.0 + reflection);
 
-    vec3 color = (wetBase * lightMapColor.rgb + camoFill * mix(1.0, 0.7, wet))
-               * vertexColor.rgb * ColorModulator.rgb;
-    color += reflection * (1.0 - color);
-    float sunDiffuse = max(nl, 0.0) * exposure * sunVisibility;
-    color += CelestialColor * sunDiffuse * wetBase * 0.30 * ao;
-    color += CelestialColor * wetBase * SkyAmbient * exposure * 0.12 * ao;
-    color += localAmbientSum() * wetBase * 0.02 * ao;
-    color = mix(overlayColor.rgb, color, overlayColor.a);
-    color = mix(color, base.rgb * rawVertexColor.rgb * ColorModulator.rgb, clamp(emission * EmissionStrength, 0.0, 1.0));
-    color += glow * 0.25;
-    color += barrelGlow * alpha * 0.65;
-    // 过曝守卫: 高光接近死白时按 knee/ceil 压缩, 防止整个面糊成纯白。
+    vec3 color;
+    if (PackPass != 0) {
+        color = packColor * mix(1.0, 0.7, wet);
+        color += reflection * (1.0 - color);
+    } else {
+        color = (wetBase * lightMapColor.rgb + camoFill * mix(1.0, 0.7, wet))
+                * vertexColor.rgb * ColorModulator.rgb;
+        color += reflection * (1.0 - color);
+        float sunDiffuse = max(nl, 0.0) * exposure * sunVisibility;
+        color += CelestialColor * sunDiffuse * wetBase * 0.30 * ao;
+        color += CelestialColor * wetBase * SkyAmbient * exposure * 0.12 * ao;
+        color += lightTint * wetBase * 0.02 * ao;
+        color = mix(overlayColor.rgb, color, overlayColor.a);
+        color = mix(color, base.rgb * rawVertexColor.rgb * ColorModulator.rgb,
+                clamp(emission * EmissionStrength, 0.0, 1.0));
+    }
+    color += directGlow;
     if (emission <= 0.01 && reflectionGain > 0.001) {
         float hiMax = max(color.r, max(color.g, color.b));
         const float GUARD_KNEE = 0.90;
@@ -833,7 +893,5 @@ void main() {
         }
     }
     // MRT: 第二颜色附件 = 泛光光源(自发光 + 眩光), 与主颜色同一次绘制写出, 不用再画一遍几何。
-    fragEmission = vec4((glow + glare) * fog, 1.0);
-    fragEmissionDepth = taczfixesPackDepth(gl_FragCoord.z);
-    fragColor = linear_fog(vec4(color, alpha), vertexDistance, FogStart, FogEnd, FogColor);
+    writeSurface(color, alpha, glow + glare, fog, surfaceDepth);
 }

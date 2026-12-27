@@ -40,8 +40,12 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     private final FinishOrnaments ornaments;
 
     public ChallengeCamoVertices(VertexConsumer parent, ItemDisplayContext context, RenderType type) {
+        this(parent, FinishOrnaments.create(PbrRenderer.finishMotion(type), context));
+    }
+
+    ChallengeCamoVertices(VertexConsumer parent, FinishOrnaments ornaments) {
         super(parent);
-        ornaments = FinishOrnaments.create(PbrRenderer.finishMotion(type), context);
+        this.ornaments = ornaments;
     }
 
     public void drawOrnaments(MultiBufferSource source, RenderType type) {

@@ -82,7 +82,9 @@ public class ConfigScreen {
     }
 
     private void buildVisualEffect(ConfigCategory cat, ConfigEntryBuilder entry) {
+        bool_(cat, entry, "visual_effect.camo", Config.GUN_CAMO);
         bool_(cat, entry, "visual_effect.enabled", Config.PBR_ENABLED);
+        bool_(cat, entry, "visual_effect.third_person_reflections", Config.PBR_THIRD_PERSON);
         dbl_(cat, entry, "visual_effect.reflection_strength", Config.PBR_REFLECTION);
         dbl_(cat, entry, "visual_effect.glare_strength", Config.PBR_GLARE_STRENGTH);
         dbl_(cat, entry, "visual_effect.emission_strength", Config.PBR_EMISSION);
@@ -990,15 +992,7 @@ public class ConfigScreen {
         };
     }
 
-    private boolean shaderPackActive() {
-        return com.ssscript.taczfixes.client.util.IrisShaderCompat.isShaderPackInUse();
-    }
-
     private String prerequisite(String slug) {
-        if ((slug.equals("visual_effect.bloom") || slug.equals("visual_effect.emission_strength")
-                || slug.equals("visual_effect.gun_barrel_heat")) && shaderPackActive()) {
-            return null;
-        }
         if (slug.startsWith("visual_effect.bloom_")) {
             return slug.equals("visual_effect.bloom_wide_strength") ? "visual_effect.bloom_wide" : "visual_effect.bloom";
         }
@@ -1006,11 +1000,9 @@ public class ConfigScreen {
             return "visual_effect.ssr";
         }
         return switch (slug) {
-            case "visual_effect.bloom", "visual_effect.ssr", "visual_effect.reflection_strength",
-                    "visual_effect.glare_strength", "visual_effect.emission_strength", "visual_effect.env_strength",
-                    "visual_effect.anisotropy", "visual_effect.metalness_boost", "visual_effect.roughness_boost",
-                    "visual_effect.wet_detail", "visual_effect.fallback_material",
-                    "visual_effect.gun_barrel_heat" -> "visual_effect.enabled";
+            case "visual_effect.third_person_reflections", "visual_effect.reflection_strength",
+                    "visual_effect.glare_strength", "visual_effect.env_strength",
+                    "visual_effect.anisotropy", "visual_effect.wet_detail" -> "visual_effect.enabled";
             case "visual_effect.gun_barrel_heat_per_shot", "visual_effect.gun_barrel_heat_decay_per_tick"
                     -> "visual_effect.gun_barrel_heat";
             case "visual_effect.default_roughness", "visual_effect.default_metal", "visual_effect.default_reflection" -> "visual_effect.fallback_material";
@@ -1029,11 +1021,11 @@ public class ConfigScreen {
         }
         return switch (prerequisite) {
             case "visual_effect.enabled" -> draft(Config.PBR_ENABLED);
-            case "visual_effect.gun_barrel_heat" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.GUN_BARREL_HEAT);
-            case "visual_effect.bloom" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.PBR_BLOOM);
-            case "visual_effect.bloom_wide" -> (draft(Config.PBR_ENABLED) || shaderPackActive()) && draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
-            case "visual_effect.ssr" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_SSR);
-            case "visual_effect.fallback_material" -> draft(Config.PBR_ENABLED) && draft(Config.PBR_FALLBACK_MATERIAL);
+            case "visual_effect.gun_barrel_heat" -> draft(Config.GUN_BARREL_HEAT);
+            case "visual_effect.bloom" -> draft(Config.PBR_BLOOM);
+            case "visual_effect.bloom_wide" -> draft(Config.PBR_BLOOM) && draft(Config.PBR_BLOOM_WIDE);
+            case "visual_effect.ssr" -> draft(Config.PBR_SSR);
+            case "visual_effect.fallback_material" -> draft(Config.PBR_FALLBACK_MATERIAL);
             case "aim_blur.enabled" -> draft(Config.AIM_BLUR_ENABLED);
             case "compat.third_person_animation_tracking" -> draft(Config.THIRD_PERSON_ANIMATION_TRACKING);
             case "recoil_modifier.enabled" -> draft(Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED);

@@ -45,7 +45,7 @@ final class FinishOrnaments {
             return new FinishOrnaments(motion, 1, 0);
         }
         int handBit = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND ? 1 : 2;
-        if (!PbrRenderer.isHandGeometry() || (drawnHands & handBit) != 0) return null;
+        if ((!PbrRenderer.isHandGeometry() && !ShaderPackGunEffects.isCollecting()) || (drawnHands & handBit) != 0) return null;
         float aim = 0;
         if (client.player != null) {
             float ads = IClientPlayerGunOperator.fromLocalPlayer(client.player).getClientAimingProgress(client.getFrameTime());
@@ -70,6 +70,10 @@ final class FinishOrnaments {
     }
 
     void draw(VertexConsumer buffer) {
+        draw(buffer, RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix());
+    }
+
+    void draw(VertexConsumer buffer, Matrix4f view, Matrix4f projection) {
         if (best == Float.MAX_VALUE || rear - front < 2) return;
         anchor.invertAffine();
         if (!anchor.isFinite()) return;
@@ -78,7 +82,7 @@ final class FinishOrnaments {
         float time = (float) ((tick % 200) / 20);
         float clock = time * Mth.TWO_PI * 0.1f;
         float pixel = anchor.transformDirection(1, 0, 0, new Vector3f()).length();
-        Matrix4f camera = RenderSystem.getModelViewMatrix().invertAffine(new Matrix4f());
+        Matrix4f camera = view.invertAffine(new Matrix4f());
         Vector3f right = camera.transformDirection(1, 0, 0, new Vector3f()).normalize(pixel);
         Vector3f up = camera.transformDirection(0, 1, 0, new Vector3f()).normalize(pixel);
         if (!right.isFinite() || !up.isFinite() || pixel <= 0) return;
@@ -113,7 +117,7 @@ final class FinishOrnaments {
         // Cull the whole cluster before claiming this hand. A near-camera auxiliary
         // model can otherwise leave an enlarged partial glyph and debris at the screen edge.
         Vector4f origin = new Vector4f(0, height, focus, 1);
-        origin.mul(anchor).mul(RenderSystem.getModelViewMatrix()).mul(RenderSystem.getProjectionMatrix());
+        origin.mul(anchor).mul(view).mul(projection);
         if (origin.w <= 0 || origin.z < -origin.w || Math.abs(origin.y) > origin.w || Math.abs(origin.x) > origin.w) return;
         drawnHands |= handBit;
         int style = motion.finish().ordinal();

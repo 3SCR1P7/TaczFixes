@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinGameRendererPbr {
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void taczfixes$pbrBegin(float tick, long time, PoseStack pose, CallbackInfo ci) {
-        PbrRenderer.updateCelestialLight(tick);
         PbrBloom.beginFrame();
+        PbrRenderer.updateCelestialLight(tick);
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))

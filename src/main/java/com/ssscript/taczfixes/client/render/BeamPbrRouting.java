@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.render;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexMultiConsumer;
 import com.ssscript.taczfixes.common.config.Config;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -16,10 +17,18 @@ public final class BeamPbrRouting {
     }
 
     public static boolean enabled() {
-        return PbrRenderer.enabled() && Config.PBR_BLOOM_LASER.get();
+        return PbrBloom.directBloom() && Config.PBR_BLOOM_LASER.get();
+    }
+
+    public static boolean capturePackBeam() {
+        return ShaderPackGunEffects.capturesBloom() && Config.PBR_BLOOM_LASER.get();
     }
 
     public static VertexConsumer buffer(MultiBufferSource source, RenderType original) {
+        if (capturePackBeam()) {
+            // Keep the pack's own laser draw and mirror only its vertex stream for bloom.
+            return VertexMultiConsumer.create(source.getBuffer(original), ShaderPackGunEffects.captureBeam());
+        }
         if (!enabled()) {
             return source.getBuffer(original);
         }

@@ -1,15 +1,17 @@
 package com.ssscript.taczfixes.client.render;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
-import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
+import com.tacz.guns.client.model.functional.BeamRenderer;
 import com.ssscript.taczfixes.client.util.IrisShaderCompat;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -24,11 +26,16 @@ import java.util.List;
 public final class ShaderPackGunEffects {
     private static final List<Part> parts = new ArrayList<>();
     private static final List<Batch> batches = new ArrayList<>();
+    private static final List<Beam> beams = new ArrayList<>();
+    private static int beamCount;
     private static int partCount;
     private static int batchCount;
     private static boolean collecting;
     private static boolean captureBloom;
-    private static boolean hasHeat;
+    private static boolean hasEmission;
+    private static boolean captureSsr;
+    private static PbrRenderer.PackSurface surface;
+    private static ItemDisplayContext display;
     private static ItemStack owner;
     private static ItemStack item;
     private static ResourceLocation texture;
@@ -42,36 +49,53 @@ public final class ShaderPackGunEffects {
         reset();
         collecting = enabled;
         captureBloom = bloom;
-        hasHeat = false;
+        captureSsr = PbrRenderer.ssrEnabled();
+        hasEmission = false;
     }
 
-    static boolean collectingHeat() {
+    static boolean isCollecting() {
         return collecting && !IrisShaderCompat.isShadowPass();
     }
 
-    static boolean hasHeat() {
-        return hasHeat;
+    static boolean capturesBloom() {
+        return captureBloom && isCollecting() && PbrRenderer.canCaptureGunPart();
+    }
+
+    static VertexConsumer captureBeam() {
+        if (beamCount == beams.size()) beams.add(new Beam());
+        Beam beam = beams.get(beamCount++);
+        beam.view.set(RenderSystem.getModelViewMatrix());
+        beam.projection.set(RenderSystem.getProjectionMatrix());
+        hasEmission = true;
+        beam.vertices.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+        return new BeamEntityVertexConsumer(beam.vertices);
+    }
+
+    static boolean hasEmission() {
+        return hasEmission;
     }
 
     private static void reset() {
         collecting = false;
         owner = item = null;
         texture = null;
+        surface = null;
+        display = null;
         for (int i = 0; i < partCount; i++) parts.get(i).model = null;
-        partCount = batchCount = 0;
+        for (int i = 0; i < beamCount; i++) beams.get(i).reset();
+        partCount = batchCount = beamCount = 0;
     }
 
     public static void capture(BedrockPart model, PoseStack pose, ItemDisplayContext context,
-                               float red, float green, float blue, float alpha) {
+                               int light, float red, float green, float blue, float alpha) {
         if (!collecting || model.cubes.isEmpty() || alpha < 0.1f || context == ItemDisplayContext.GUI
                 || !PbrRenderer.canCaptureGunPart()) return;
         ItemStack gun = GunRecolorManager.currentGun();
         if (gun.isEmpty() || IrisShaderCompat.isShadowPass()) return;
         int heat = GunBarrelHeat.packedLight(model, 0);
-        if (!captureBloom && heat == 0) return;
         if (gun != owner) {
             owner = gun;
-            style = captureBloom ? GunEffectPalette.idFor(GunCosmetics.get(gun)) : 0;
+            style = GunEffectPalette.idFor(GunCosmetics.get(gun));
             item = null;
         }
         boolean illuminated = false;
@@ -81,23 +105,37 @@ public final class ShaderPackGunEffects {
                 break;
             }
         }
-        if (style == 0 && !illuminated && heat == 0) return;
         ItemStack current = GunRecolorManager.currentRenderItem();
         if (current == null || current.isEmpty()) current = gun;
-        if (current != item) {
+        if (current != item || context != display) {
             item = current;
-            texture = GunRecolorManager.originalTexture(item);
+            display = context;
+            ResourceLocation base = GunRecolorManager.originalTexture(item);
+            texture = base;
+            if (base != null) {
+                ResourceLocation dyed = GunRecolorManager.recolored(base);
+                if (dyed != null) texture = dyed;
+                surface = PbrRenderer.packSurface(base, context);
+            }
         }
         if (texture == null) return;
+        boolean glowing = illuminated || heat != 0 || surface.emitsLight() || style != 0;
+        if (!surface.lighting().pbr && !(captureSsr && context.firstPerson()) && surface.camo().index() == 0
+                && heat == 0 && style == 0 && !(captureBloom && glowing)) return;
+        hasEmission |= glowing;
 
         Matrix4f view = RenderSystem.getModelViewMatrix();
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         Batch batch = batchCount == 0 ? null : batches.get(batchCount - 1);
-        if (batch == null || batch.style != style || !texture.equals(batch.texture)
+        if (batch == null || batch.surface != surface || batch.style != style || !texture.equals(batch.texture)
                 || !batch.view.equals(view) || !batch.projection.equals(projection)) {
             if (batchCount == batches.size()) batches.add(new Batch());
             batch = batches.get(batchCount++);
             batch.texture = texture;
+            batch.surface = surface;
+            // Attachment parts have a different rest frame. Use the same unprojected fallback as direct draws.
+            batch.project = surface.camo().challenge() && item == gun;
+            batch.ornaments = batch.project ? FinishOrnaments.create(surface.camo().motion(), context) : null;
             batch.style = style;
             batch.view.set(view);
             batch.projection.set(projection);
@@ -107,8 +145,7 @@ public final class ShaderPackGunEffects {
         part.model = model;
         part.pose.pose().set(pose.last().pose());
         part.pose.normal().set(pose.last().normal());
-        part.light = heat | (illuminated ? 1 : 0);
-        hasHeat |= heat != 0;
+        part.light = (light & 0x00F000F0) | heat | (illuminated ? 1 : 0);
         part.red = red;
         part.green = green;
         part.blue = blue;
@@ -118,36 +155,53 @@ public final class ShaderPackGunEffects {
 
     static boolean finishCapture() {
         collecting = false;
-        return batchCount > 0;
+        return batchCount > 0 || beamCount > 0;
     }
 
     /** Called after Iris finalizes the level, while the depth of both the world and the hands is still available. */
-    static void draw(int sceneDepth) {
-        var shader = PbrRenderer.effectMaskShader;
+    static void draw(RenderTarget main) {
+        var shader = PbrRenderer.shader;
         if (mesh == null) mesh = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
         if (buffer == null) buffer = new BufferBuilder(65536);
         int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        PbrRenderer.beginPackSurface(main);
         try {
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.depthMask(true);
-            RenderSystem.setShader(() -> shader);
-            shader.setSampler("SceneDepth", sceneDepth);
-            shader.safeGetUniform("EmissionStrength").set(Config.PBR_EMISSION.get().floatValue());
             int first = 0;
             for (int i = 0; i < batchCount; i++) {
                 Batch batch = batches.get(i);
                 buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
-                for (; first < batch.end; first++) parts.get(first).emit(buffer);
+                ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments) : null;
+                for (; first < batch.end; first++) {
+                    Part part = parts.get(first);
+                    if (projected != null) projected.prepare(part.model, part.pose);
+                    part.emit(projected == null ? buffer : projected);
+                }
+                if (batch.ornaments != null) batch.ornaments.draw(buffer, batch.view, batch.projection);
                 var data = buffer.endOrDiscardIfEmpty();
                 if (data == null) continue;
                 RenderSystem.setShaderTexture(0, batch.texture);
-                shader.safeGetUniform("CosmeticId").set(batch.style);
+                batch.surface.bind(batch.style);
                 mesh.bind();
                 mesh.upload(data);
                 mesh.drawWithShader(batch.view, batch.projection, shader);
             }
+            if (beamCount > 0) {
+                PbrRenderer.bindPackBeam();
+                RenderSystem.setShaderTexture(0, BeamRenderer.LASER_BEAM_TEXTURE);
+                for (int i = 0; i < beamCount; i++) {
+                    Beam beam = beams.get(i);
+                    var data = beam.vertices.endOrDiscardIfEmpty();
+                    if (data == null) continue;
+                    mesh.bind();
+                    mesh.upload(data);
+                    mesh.drawWithShader(beam.view, beam.projection, shader);
+                }
+            }
         } finally {
+            PbrRenderer.endPackSurface();
             VertexBuffer.unbind();
             RenderSystem.depthFunc(depthFunc);
             reset();
@@ -156,6 +210,7 @@ public final class ShaderPackGunEffects {
 
     static void release() {
         reset();
+        beams.clear();
         batches.clear();
         parts.clear();
         if (mesh != null) mesh.close();
@@ -163,10 +218,26 @@ public final class ShaderPackGunEffects {
         buffer = null;
     }
 
+    private static final class Beam {
+        final Matrix4f view = new Matrix4f();
+        final Matrix4f projection = new Matrix4f();
+        final BufferBuilder vertices = new BufferBuilder(1024);
+
+        void reset() {
+            if (vertices.building()) {
+                var leftover = vertices.endOrDiscardIfEmpty();
+                if (leftover != null) leftover.release();
+            }
+        }
+    }
+
     private static final class Batch {
         final Matrix4f view = new Matrix4f();
         final Matrix4f projection = new Matrix4f();
         ResourceLocation texture;
+        PbrRenderer.PackSurface surface;
+        FinishOrnaments ornaments;
+        boolean project;
         int style, end;
     }
 
@@ -176,7 +247,7 @@ public final class ShaderPackGunEffects {
         int light;
         float red, green, blue, alpha;
 
-        void emit(BufferBuilder target) {
+        void emit(VertexConsumer target) {
             for (var cube : model.cubes) {
                 cube.compile(pose, target, light, 0, red, green, blue, alpha);
             }
