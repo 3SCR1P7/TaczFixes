@@ -45,10 +45,10 @@ public abstract class MixinBedrockModelPbr {
     }
 
     @ModifyVariable(method = RENDER, at = @At("HEAD"), argsOnly = true, remap = false)
-    private RenderType taczfixes$pbr(RenderType original) {
+    private RenderType taczfixes$pbr(RenderType original, PoseStack pose, ItemDisplayContext context) {
         BedrockModel model = (BedrockModel) (Object) this;
         if (model instanceof BedrockGunModel || model instanceof BedrockAttachmentModel) {
-            return GunOpacity.resolve(original);
+            return GunOpacity.resolve(original, context);
         }
         return PbrRenderer.resolve(original);
     }

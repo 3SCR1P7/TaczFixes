@@ -23,10 +23,10 @@
     { "name": "CosmeticPalette" },
     { "name": "ParticleLayer" },
     { "name": "OutlineDepth" },
-    { "name": "HeatMask" }
+    { "name": "GunSurface" }
   ],
   "uniforms": [
-    { "name": "HasHeat", "type": "int", "count": 1, "values": [0] },
+    { "name": "HasGunSurface", "type": "int", "count": 1, "values": [0] },
     { "name": "ReticleOnly", "type": "int", "count": 1, "values": [0] },
     { "name": "StrictDepth", "type": "int", "count": 1, "values": [0] },
     { "name": "HasCosmetics", "type": "int", "count": 1, "values": [0] },

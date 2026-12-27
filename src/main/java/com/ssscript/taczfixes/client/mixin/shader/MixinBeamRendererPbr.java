@@ -45,7 +45,8 @@ public class MixinBeamRendererPbr {
     private static void taczfixes$deferAcceleratedScopeBeam(ItemStack stack, PoseStack pose,
             ItemDisplayContext context, List<BedrockPart> path, MultiBufferSource buffers,
             CallbackInfoReturnable<Boolean> cir) {
-        if (context.firstPerson() && BeamPbrRouting.enabled() && BeamPbrRouting.deferScopedBeam()) {
+        if (BeamPbrRouting.capturePackBeam()
+                || (context.firstPerson() && BeamPbrRouting.enabled() && BeamPbrRouting.deferScopedBeam())) {
             cir.setReturnValue(false);
         }
     }
@@ -60,7 +61,7 @@ public class MixinBeamRendererPbr {
     private static void taczfixes$renderBeamThroughPbr(ItemStack stack, PoseStack poseStack,
                                                        ItemDisplayContext context, MultiBufferSource bufferSource,
                                                        CallbackInfo ci) {
-        if (stack == null || !BeamPbrRouting.enabled()) {
+        if (stack == null || (!BeamPbrRouting.enabled() && !BeamPbrRouting.capturePackBeam())) {
             return;
         }
         if (!(context.firstPerson() || context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {

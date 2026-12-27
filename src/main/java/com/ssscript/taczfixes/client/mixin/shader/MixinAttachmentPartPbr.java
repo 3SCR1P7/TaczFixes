@@ -40,12 +40,12 @@ public abstract class MixinAttachmentPartPbr {
 
     @ModifyVariable(method = {RENDER_TEMP_PART_8, RENDER_TEMP_PART_6},
             at = @At("HEAD"), argsOnly = true, remap = false)
-    private RenderType taczfixes$pbrAttachmentPart(RenderType original) {
+    private RenderType taczfixes$pbrAttachmentPart(RenderType original, PoseStack pose, ItemDisplayContext context) {
         if (!PbrRenderer.enabled()) return original;
         // 阴影阶段会关闭颜色写入, 那时不参与 PBR 路由。
         // 掩码状态由 MixinGlStateManagerColorMask 跟踪, 不再每个部件做一次 glGetBooleanv。
         if (!PbrRenderer.colorWritesEnabled()) return original;
-        return PbrRenderer.resolve(original);
+        return PbrRenderer.resolve(original, context);
     }
 
     @Inject(method = RENDER_TEMP_PART_8, at = @At("RETURN"), remap = false)

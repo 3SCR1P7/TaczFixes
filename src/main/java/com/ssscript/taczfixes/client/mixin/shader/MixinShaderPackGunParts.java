@@ -22,6 +22,6 @@ public abstract class MixinShaderPackGunParts {
     private void taczfixes$captureShaderPackPart(PoseStack pose, ItemDisplayContext context, VertexConsumer consumer,
                                                 int light, int overlay, float red, float green, float blue, float alpha,
                                                 MultiBufferSource buffers, CallbackInfo ci) {
-        ShaderPackGunEffects.capture((BedrockPart) (Object) this, pose, context, red, green, blue, alpha);
+        ShaderPackGunEffects.capture((BedrockPart) (Object) this, pose, context, light, red, green, blue, alpha);
     }
 }

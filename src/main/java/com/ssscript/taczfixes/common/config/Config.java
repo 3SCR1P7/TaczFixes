@@ -15,6 +15,8 @@ public class Config {
     public static final ModConfigSpec.IntValue GUN_BARREL_HEAT_PER_SHOT;
     public static final ModConfigSpec.IntValue GUN_BARREL_HEAT_DECAY_PER_TICK;
     public static final ModConfigSpec.BooleanValue PBR_ENABLED;
+    public static final ModConfigSpec.BooleanValue PBR_THIRD_PERSON;
+    public static final ModConfigSpec.BooleanValue GUN_CAMO;
     public static final ModConfigSpec.BooleanValue PBR_BLOOM;
     public static final ModConfigSpec.DoubleValue PBR_REFLECTION;
     public static final ModConfigSpec.DoubleValue PBR_GLARE_STRENGTH;
@@ -1585,7 +1587,7 @@ public class Config {
 
         BUILDER = new ModConfigSpec.Builder();
         GUN_BARREL_HEAT = BUILDER
-                .comment("是否启用枪管与枪口配件的红热效果。使用光影包时可独立开启，反射热扰动需要内置 PBR 反光。默认值：true")
+                .comment("是否启用枪管与枪口配件的红热效果。默认值：true")
                 .define("gun_barrel_heat", true);
         GUN_BARREL_HEAT_PER_SHOT = BUILDER
                 .comment("默认每发开火增加的枪管热量。默认值：20")
@@ -1611,9 +1613,15 @@ public class Config {
         ROTATION_INERTIA_AIM_MULTIPLIER = BUILDER
                 .comment("开镜时保留的旋转惯性比例。默认值：0.2")
                 .defineInRange("rotation_inertia_aim_multiplier", 0.2, 0.0, 1.0);
+        GUN_CAMO = BUILDER
+                .comment("是否显示枪包动态涂装与武器挑战涂装。默认值：true")
+                .define("camo", true);
         PBR_ENABLED = BUILDER
-                .comment("是否启用 PBR 反光和自发光效果，仅影响客户端画面。默认值：true")
+                .comment("是否启用枪械 PBR 环境反光、光源高光和雨水膜。默认值：true")
                 .define("enabled", true);
+        PBR_THIRD_PERSON = BUILDER
+                .comment("是否为第三人称手持的枪械和配件启用 PBR 反光。默认值：false")
+                .define("third_person_reflections", false);
         PBR_REFLECTION = BUILDER
                 .comment("枪械材质反光强度。默认值：1.0")
                 .defineInRange("reflection_strength", 1.0, 0.0, 4.0);

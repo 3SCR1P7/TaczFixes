@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.camo;
 
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -94,7 +95,7 @@ public final class DynamicCamo {
 
     /** 某物品当前应用的迷彩条目(没装/未知 id 返回 null)。按物品实例缓存, 渲染期每帧只查一次 NBT。 */
     public static Entry appliedOn(ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !shaderActive) {
+        if (stack == null || stack.isEmpty() || !shaderActive || !Config.GUN_CAMO.get()) {
             return null;
         }
         if (stack == cachedStack) {
