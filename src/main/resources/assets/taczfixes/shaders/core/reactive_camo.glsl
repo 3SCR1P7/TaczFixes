@@ -315,14 +315,19 @@ vec3 rfSpectrum(float hue) {
     return 0.54 + 0.46 * cos(rfTau * (hue + vec3(0, 0.667, 0.333)));
 }
 
-// Positive model Z is the stock. Compress the ends so even long barrels see the crest.
-// The little lights above the gun use the same arrival time in FinishOrnaments.
+// A small contraction just ahead of the crest keeps neighboring pixels distinct.
+float rfStagePulse(float arrival) {
+    float dt = FinishActions.x - arrival;
+    float lead = smoothstep(-0.17, -0.095, dt) * (1.0 - smoothstep(-0.095, -0.03, dt));
+    float crest = smoothstep(-0.08, -0.008, dt) * (1.0 - smoothstep(0.018, 0.17, dt));
+    return (crest - 0.52 * lead)
+         * smoothstep(0.0, 0.07, FinishActions.x) * (1.0 - smoothstep(0.93, 1.0, FinishActions.x));
+}
+
+// Positive model Z is the stock. Match the light timing in FinishOrnaments.
 float rfStageWave(float x) {
     float z = x + 4.0;
-    float arrival = 0.5 - 0.43 * z * inversesqrt(196.0 + z * z);
-    float dt = FinishActions.x - arrival;
-    return smoothstep(-0.12, -0.012, dt) * (1.0 - smoothstep(0.012, 0.19, dt))
-         * smoothstep(0.0, 0.07, FinishActions.x) * (1.0 - smoothstep(0.93, 1.0, FinishActions.x));
+    return rfStagePulse(0.5 - 0.43 * z * inversesqrt(196.0 + z * z));
 }
 
 vec4 rfStage(vec2 p, float time, vec3 fx, float aa, float fine, vec3 ink) {
@@ -330,7 +335,6 @@ vec4 rfStage(vec2 p, float time, vec3 fx, float aa, float fine, vec3 ink) {
     float y = mod(-1.22 - p.y + 3.6, 7.2) - 3.6;
     float beat = 0.5 + 0.5 * cos(10.0 * time);
     float set = 0.5 + 0.5 * sin(time);
-    float wave = rfStageWave((floor(p.x / 0.48) + 0.5) * 0.48);
     float scan = fx.y * exp(-0.95 * abs(p.x + 44.0 * FinishActions.y - 14.0));
     vec3 pink = vec3(1.0, 0.055, 0.52);
     vec3 cyan = vec3(0.02, 0.83, 1.0);
@@ -353,54 +357,41 @@ vec4 rfStage(vec2 p, float time, vec3 fx, float aa, float fine, vec3 ink) {
                 * smoothstep(-0.1, 0.8, y) * (0.52 + 0.46 * fx.z);
     color += accent * light;
 
-    // Perspective dance floor. The horizontal rails pass under the audience.
+    // Perspective dance floor below the LED wall.
     float depth = 1.0 / (1.0 + 0.66 * max(-y, 0.0));
     vec2 floorUV = vec2(x * depth * 0.89, depth * 6.0 + time / rfTau);
     vec2 rail = abs(fract(floorUV + 0.5) - 0.5);
     float grid = rfLine(min(rail.x, rail.y), 0.036, aa * 0.88) * smoothstep(0.2, 1.1, -y) * fine;
     color += accent * grid * 0.73;
 
-    // Each bank of pixels rises in sequence. A raised pair of light sticks follows its crest.
+    // Scale each LED around its own center. The column's phase also drives its color.
     vec2 led = vec2(p.x / 0.48, (y + 0.53) / 0.31);
     vec2 cell = floor(led);
     float bar = cell.x;
+    float wave = rfStageWave((bar + 0.5) * 0.48);
+    float crest = max(wave, 0.0);
     float level = 4.07 + 1.27 * sin(0.43 * bar - 4.0 * time) + 0.92 * cos(0.77 * bar + 3.0 * time)
                 + 0.98 * rfHash(vec2(bar, 4.0)) + 0.62 * beat;
     level *= mix(0.36, 1.0, smoothstep(1.2, 3.7, abs(x)));
-    level = mix(level, 9.4, wave);
-    float hue = bar / 43.0 + cell.y * 0.038 - time / rfTau + 0.27 * fx.y + 0.19 * wave;
+    float hue = bar / 43.0 + cell.y * 0.038 - time / rfTau + 0.27 * fx.y + 0.35 * wave;
     vec3 rgb = rfSpectrum(hue);
     rgb *= rgb;
-    float lamp = 1.0 - smoothstep(-aa * 2.0, aa * 2.0, rfBox(fract(led) - 0.5, vec2(0.411, 0.375)));
-    lamp = mix(0.65, lamp, fine);
+    vec2 size = vec2(0.39, 0.36) + vec2(0.085, 0.115) * crest + 0.32 * min(wave, 0.0);
+    float lamp = 1.0 - smoothstep(-aa * 2.0, aa * 2.0, rfBox(fract(led) - 0.5, size));
+    lamp = mix(4.0 * size.x * size.y, lamp, fine);
     float row = max(cell.y, -cell.y * 1.82);
     float on = smoothstep(row, row + 0.88, level);
     float peak = rfLine(cell.y - level - 0.78, 0.42, 0.4) * fine;
-    float panel = on * (0.16 + 0.84 * lamp) * (0.62 + 0.38 * smoothstep(-1.84, -0.68, y));
-    color = mix(color, rgb * (1.09 + 0.24 * beat), panel * mix(0.45, 0.98, smoothstep(0.0, 2.2, abs(x))));
+    float panel = on * (0.08 + 0.92 * lamp) * (0.62 + 0.38 * smoothstep(-1.84, -0.68, y));
+    float coverage = panel * mix(0.45, 0.98, smoothstep(0.0, 2.2, abs(x)));
+    coverage = mix(coverage, lamp, crest * (1.0 - smoothstep(2.35, 3.55, abs(y))));
+    color = mix(color, rgb * (1.09 + 0.24 * beat + 0.28 * crest), coverage);
     color += mix(rgb, vec3(1.0), 0.56) * peak * lamp;
     float horizon = rfLine(y + 0.56, 0.042, aa);
     color += accent * horizon * 0.84;
-    color += vec3(0.38, 0.50, 0.67) * (scan + wave * 0.59) * (0.32 + 0.68 * lamp);
-
-    float crowd = 0.0;
-    if (FinishActions.x > 0.0 && FinishActions.x < 1.0 && fine > 0.0) {
-        float audience = smoothstep(0.0, 0.11, FinishActions.x) * (1.0 - smoothstep(0.81, 1.0, FinishActions.x)) * fine;
-        float seat = floor(p.x / 1.44);
-        float lift = rfStageWave((seat + 0.5) * 1.44);
-        vec2 person = vec2(abs(fract(p.x / 1.44) - 0.5) * 1.44, y + 0.51 - 1.03 * lift);
-        float head = rfBox(person, vec2(0.176, 0.18));
-        float reach = person.y + 0.52 * (1.0 - lift);
-        float arms = rfBox(vec2(person.x - 0.36 - reach * 0.32, reach), vec2(0.082, 0.34));
-        float body = rfBox(person + vec2(0.0, 0.52), vec2(0.248, 0.34));
-        float silhouette = 1.0 - smoothstep(-aa, aa, min(min(head, arms), body));
-        float sticks = rfBox(vec2(person.x - 0.49 - 0.16 * (reach - 0.3), reach - 0.51), vec2(0.077, 0.23));
-        crowd = (1.0 - smoothstep(-aa, aa, sticks)) * (0.36 + 0.64 * lift) * audience;
-        color = mix(color, ink * 0.24, silhouette * audience);
-        color += mix(accent, vec3(1.0), 0.90 * lift) * crowd;
-    }
+    color += vec3(0.38, 0.50, 0.67) * scan * (0.32 + 0.68 * lamp);
     float glow = 0.42 * sun + 0.48 * (arc + grid + light) + 0.72 * horizon;
-    glow += panel * (0.45 + 0.15 * beat) + lamp * peak + 0.46 * wave + scan + crowd;
+    glow += panel * (0.45 + 0.15 * beat) + lamp * peak + 0.53 * crest * coverage + scan;
     return vec4(color, glow);
 }
 
@@ -705,21 +696,26 @@ vec4 reactiveOrnament(vec2 q, ivec2 sprite, float t) {
             vec2 uv = q * 9.5 + 0.5;
             vec2 cell = floor(uv);
             float column = abs(cell.x);
-            float crest = rfStageWave(cell.x * 1.35 - 4.0);
+            float wave = rfStageWave(cell.x * 1.35 - 4.0);
             float sweep = rfLine(cell.x + 24.0 * FinishActions.y - 12.0, 1.25, 1.1) * fx.y;
-            float h = 1.55 + 1.09 * sin(cell.x * 1.41 + 4.0 * time) + 2.1 * crest + 1.6 * sweep;
+            float h = 1.55 + 1.09 * sin(cell.x * 1.41 + 4.0 * time) + 1.6 * sweep;
             float meters = step(5.0, column) * step(column, 8.0) * step(abs(cell.y), h);
             float cap = column == 0.0 ? 1.0 : (column == 3.0 ? 1.0 : 2.0);
             float heart = step(column, 3.0) * step(column - 3.0, cell.y) * step(cell.y, cap);
-            float led = 1.0 - smoothstep(-aa * 4.0, aa * 4.0, rfBox(fract(uv) - 0.5, vec2(0.44)));
-            shape = max(heart, meters * led);
-            tint = mix(rfSpectrum(0.57 + 0.043 * cell.x - time / rfTau), vec3(1, 0.08, 0.48), heart);
+            float size = 0.38 + 0.10 * max(wave, 0.0) + 0.30 * min(wave, 0.0);
+            float led = 1.0 - smoothstep(-aa * 4.0, aa * 4.0, rfBox(fract(uv) - 0.5, vec2(size)));
+            shape = max(heart, meters) * led;
+            float hue = mix(0.57 + 0.043 * cell.x - time / rfTau, 0.93, heart);
+            tint = rfSpectrum(hue + 0.35 * wave);
             float glint = heart * rfLine(cell.x + cell.y - 3.0 * sin(time * 2.0), 0.55, 0.5);
-            tint = mix(tint, vec3(1.0), max(max(0.70 * crest, sweep), glint * (0.28 + 0.64 * fx.z)));
+            tint = mix(tint, vec3(1.0), max(sweep, glint * (0.28 + 0.64 * fx.z)));
         } else {
-            tint = rfSpectrum(0.50 + 0.048 * float(sprite.y) + 0.045 * sin(time + seed));
-            shape = rfLine(abs(q.x) + abs(q.y), 0.64, aa);
+            float arrival = float(sprite.y - 1) / 30.0;
+            float wave = rfStagePulse(arrival);
+            tint = rfSpectrum(1.17 - 0.78 * arrival + 0.045 * sin(time + seed) + 0.35 * wave);
+            shape = rfLine(abs(q.x) + abs(q.y), 0.42 + 0.46 * wave, aa);
         }
+        return vec4(tint * (1.11 + 0.21 * fx.z), shape);
     } else if (style == 3) {
         vec2 spin = rfTurn(2.0 * time + seed + rfTau * FinishActions.y + fx.z) * q;
         if (mainGlyph) {

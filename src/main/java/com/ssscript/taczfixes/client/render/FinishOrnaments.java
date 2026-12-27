@@ -121,23 +121,27 @@ final class FinishOrnaments {
         int count = stage ? 12 : 16;
         for (int i = 0; i <= count; i++) {
             float z, side, y, radius;
+            int sprite = i;
             if (i == 0) {
                 z = focus;
                 side = 0;
                 y = height;
                 radius = switch (motion.finish()) {
                     case STARS, FRACTURE, CONQUEROR -> 1.40f;
-                    case NEON -> 1.93f + 0.26f * stageWave(center, kill) + 0.23f * inspect;
+                    case NEON -> 1.93f + 0.23f * inspect;
                     case FROSTFIRE -> 1.55f;
                 };
             } else if (stage) {
                 // Keep each light in its own lane, even while reloading or inspecting.
                 z = Mth.lerp((i - 0.5f) / count, front * 0.78f, rear * 0.88f);
-                float wave = stageWave(z, kill);
+                // Sprite 0 is the marquee. Use the other 31 slots for wave arrival times.
+                float offset = z + 4.0f;
+                float arrival = 0.5f - 0.43f * offset / Mth.sqrt(196 + offset * offset);
+                sprite = 1 + Math.round(30 * arrival);
                 float drift = time * Mth.TWO_PI * 0.2f + i * 1.17f;
                 side = 0.82f * Mth.sin(i * 2.4f) + 0.12f * Mth.cos(drift);
-                y = top - 0.28f - 0.13f * Mth.sin(drift) - 1.46f * wave;
-                radius = 0.17f + 0.035f * Mth.cos(drift) + 0.20f * wave;
+                y = top - 0.28f - 0.13f * Mth.sin(drift);
+                radius = 0.29f + 0.035f * Mth.cos(drift);
             } else {
                 float seed = Mth.frac(i * 0.618034f);
                 float orbit = i * 2.4f + clock * 2 + inspect * 1.5f;
@@ -163,7 +167,7 @@ final class FinishOrnaments {
             if (radius < 0.045f) continue;
             anchor.transformPosition(side, y, z, position);
             // x == 0 cannot be produced by the rest-pose encoder. The second short selects a sprite.
-            int overlay = (1024 + 32 * style + i) << 20 | 0x000A0000;
+            int overlay = (1024 + 32 * style + sprite) << 20 | 0x000A0000;
             ChallengeCamoVertices.sprite(buffer, position, right, up, radius * scale, overlay);
         }
     }
@@ -324,15 +328,6 @@ final class FinishOrnaments {
         float y = corner == 1 ? 1 : corner == 3 ? -1 : 0;
         transform.transformPosition(x, y, -0.35f, vertex);
         ChallengeCamoVertices.ornamentVertex(buffer, vertex, -0.35f, v, overlay);
-    }
-
-    // Match rfStageWave in reactive_camo.glsl, including the longer settling time.
-    private static float stageWave(float length, float phase) {
-        if (phase <= 0 || phase >= 1) return 0;
-        float z = length + 4;
-        float dt = phase - (0.5f - 0.43f * z / Mth.sqrt(196 + z * z));
-        return smoothStep(-0.12f, -0.012f, dt) * (1 - smoothStep(0.012f, 0.19f, dt))
-                * smoothStep(0, 0.07f, phase) * (1 - smoothStep(0.93f, 1, phase));
     }
 
     private static float smoothStep(float from, float to, float x) {
