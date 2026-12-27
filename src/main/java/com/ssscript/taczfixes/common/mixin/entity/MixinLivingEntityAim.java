@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.common.mixin.entity;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.ShotOrigin;
 import com.tacz.guns.entity.shooter.ShooterDataHolder;
@@ -32,6 +33,11 @@ public class MixinLivingEntityAim {
     @Inject(method = "aim", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$blockLowStamina(boolean aiming, CallbackInfo ci) {
         if (!aiming) return;
+        if (BlindFire.isActive(shooter)) {
+            data.isAiming = false;
+            ci.cancel();
+            return;
+        }
         if (shooter.level().isClientSide) return;
         if (!Config.AIMING_STAMINA_ENABLED.get()) return;
         com.ssscript.taczfixes.common.data.GunTaczFixesData.AimingStaminaConfig aimCfg =

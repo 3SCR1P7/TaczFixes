@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.client.util.ClientCeaseFireTiming;
 import com.ssscript.taczfixes.client.util.dual.DualRecoilMultiplier;
 import com.ssscript.taczfixes.common.config.Config;
@@ -133,6 +134,10 @@ public class MixinCameraSetupEvent {
         }
         taczfixes$recoilMultiplierPitch *= stabilityFactor;
         taczfixes$recoilMultiplierYaw *= stabilityFactor;
+        if (BlindFire.isActive(player)) {
+            taczfixes$recoilMultiplierPitch *= BlindFire.RECOIL_MULTIPLIER;
+            taczfixes$recoilMultiplierYaw *= BlindFire.RECOIL_MULTIPLIER;
+        }
 
         // lua: api:setRecoilMultiplier(float) 设置的逐枪后坐力倍率
         float stackMultiplier = com.ssscript.taczfixes.common.util.RecoilMultiplierStorage.get(gunItem);

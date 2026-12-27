@@ -81,6 +81,7 @@ public final class ClientModEvents {
         event.register(HoldBreathKeyHandler.HOLD_BREATH_KEY);
         event.register(GunPackKeyHandler.GUN_PACK_KEY);
         event.register(com.ssscript.taczfixes.client.handler.GunArchiveInput.OPEN);
+        event.register(com.ssscript.taczfixes.client.handler.BlindFireClient.KEY);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {
@@ -107,6 +108,7 @@ public final class ClientModEvents {
             NeoForge.EVENT_BUS.register(new DynamicCrosshairHandler());
             NeoForge.EVENT_BUS.register(new GunDurabilityTooltipHandler());
             NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.GunArchiveInput());
+            NeoForge.EVENT_BUS.register(new com.ssscript.taczfixes.client.handler.BlindFireClient());
             NeoForge.EVENT_BUS.register(new GunEnchantmentTooltipHandler());
             NeoForge.EVENT_BUS.register(new GunPackKeyHandler());
             NeoForge.EVENT_BUS.register(new GunPackMenuButtonHandler());

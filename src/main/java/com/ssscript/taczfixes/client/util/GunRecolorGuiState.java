@@ -6,7 +6,7 @@ import com.ssscript.taczfixes.client.util.recolor.RecolorClusterButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorEffectsPanel;
 import com.ssscript.taczfixes.client.util.recolor.KillEffectPanel;
 import com.ssscript.taczfixes.client.util.recolor.RecolorPanelBackground;
-import com.ssscript.taczfixes.client.util.recolor.RecolorPanelWidget;
+import com.ssscript.taczfixes.client.util.recolor.RecolorHsv;
 import com.ssscript.taczfixes.client.util.recolor.RecolorSlider;
 import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
@@ -21,6 +21,7 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -32,20 +33,19 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
- * 改装界面"调色"面板状态: 打开后隐藏其它控件, 左侧显示颜色分组与 H/S/L 滑块。
+ * 改装界面"调色"面板状态: 打开后隐藏其它控件, 左侧显示颜色分组与 HSV 滑块。
  * 若打开时选中了装有物理配件的槽位, 则调色对象为该配件, 否则为枪械本体。
  */
 public final class GunRecolorGuiState {
     private static final int X = 6;
-    private static final int Y = 24;
     private static final int W = 164;
-    private static final int ROW_H = 20;
-    private static final int SLIDER_H = 18;
+    private enum Page { COLOR, OUTLINE, PARTICLES, KILL }
 
     private static boolean open;
-    private static boolean effectsPage;
+    private static Page page = Page.COLOR;
     private static KillEffectPanel killEffectPage;
     private static GunCosmetics changedCosmetics;
     private static int selected = -1;
@@ -53,14 +53,13 @@ public final class GunRecolorGuiState {
     private static ItemStack targetItem = ItemStack.EMPTY;
     private static final List<AbstractWidget> PANEL = new ArrayList<>();
     private static final List<RecolorClusterButton> CLUSTER_ROWS = new ArrayList<>();
-    private static final List<AbstractWidget> ACTION_BUTTONS = new ArrayList<>();
-    private static RecolorPanelBackground background;
-    private static RecolorSlider clusterSlider;
-    private static RecolorSlider hueSlider;
-    private static RecolorSlider saturationSlider;
-    private static RecolorSlider lightnessSlider;
-    private static RecolorActionButton camoPrev;
-    private static RecolorActionButton camoNext;
+    private static RecolorHsv editor;
+    private static RecolorActionButton resetGroup;
+    private static List<GunRecolorManager.Cluster> clusters = List.of();
+    private static int[] targets = new int[0];
+    private static Component selectionLabel = Component.empty();
+    private static String selectedHex;
+    private static int swatchRowHeight;
     private static RecolorCamoButton camoLabel;
     private static List<DynamicCamo.Entry> camoEntries = List.of();
     private static int camoIndex;
@@ -112,7 +111,7 @@ public final class GunRecolorGuiState {
     public static void open() {
         open = true;
         killEffectPage = null;
-        effectsPage = false;
+        page = Page.COLOR;
         changedCosmetics = null;
         selected = -1;
         PANEL.clear();
@@ -134,6 +133,7 @@ public final class GunRecolorGuiState {
                 targetSlot = slotId;
                 targetItem = physical;
             }
+            GunRecolorManager.applyClusterCountFor(target());
             return;
         }
         // 标准配件槽: 当前 refit 视图类型上装有配件时, 调色对象为该配件
@@ -149,8 +149,6 @@ public final class GunRecolorGuiState {
             }
         }
         GunRecolorManager.applyClusterCountFor(target());
-        reloadCamoList();
-        camoIndex = camoIndexOfCurrent();
     }
 
     /** 退出改装界面时调用: 关闭状态并同步到服务端。 */
@@ -167,21 +165,17 @@ public final class GunRecolorGuiState {
     public static void close() {
         open = false;
         killEffectPage = null;
-        effectsPage = false;
+        page = Page.COLOR;
         changedCosmetics = null;
         selected = -1;
         targetSlot = null;
         targetItem = ItemStack.EMPTY;
         PANEL.clear();
         CLUSTER_ROWS.clear();
-        ACTION_BUTTONS.clear();
-        background = null;
-        clusterSlider = null;
-        hueSlider = null;
-        saturationSlider = null;
-        lightnessSlider = null;
-        camoPrev = null;
-        camoNext = null;
+        editor = null;
+        clusters = List.of();
+        targets = new int[0];
+        resetGroup = null;
         camoLabel = null;
         camoEntries = List.of();
         camoIndex = 0;
@@ -218,186 +212,161 @@ public final class GunRecolorGuiState {
 
     // ---------------- 面板构建 ----------------
 
-    public static void buildPanel(Screen screen, java.util.function.Consumer<AbstractWidget> adder,
-                                  Runnable rebuild) {
+    public static void buildPanel(Screen screen, Consumer<AbstractWidget> adder, Runnable rebuild) {
         PANEL.clear();
         CLUSTER_ROWS.clear();
-        ACTION_BUTTONS.clear();
-        boolean gunTarget = targetSlot == null && (IGun.getIGunOrNull(target()) != null || LrWeapons.supports(target()));
-        boolean weapon = gunTarget && IGun.getIGunOrNull(target()) != null;
-        if (killEffectPage != null && weapon) {
-            killEffectPage.build(X, Y, W, widget -> add(adder, widget), rebuild, () -> {
-                killEffectPage.commit();
-                killEffectPage = null;
-                rebuild.run();
-            }, () -> done(rebuild));
-            return;
+        Consumer<AbstractWidget> add = widget -> {
+            PANEL.add(widget);
+            adder.accept(widget);
+        };
+        boolean weapon = targetSlot == null && IGun.getIGunOrNull(target()) != null;
+        boolean effects = weapon || (targetSlot == null && LrWeapons.supports(target()));
+        if (!effects || (!weapon && page == Page.KILL)) page = Page.COLOR;
+        int height = Math.min(300, screen.height - 8);
+        int y = Math.min(11, (screen.height - height) / 2);
+        int left = X + 8, width = W - 16;
+        int top = y + 27, contentHeight = height - 60;
+        int footer = y + height - 25;
+        add.accept(new RecolorPanelBackground(X, y, W, height));
+        int count = weapon ? 4 : effects ? 3 : 1;
+        for (int i = 0; i < count; i++) {
+            Page tab = Page.values()[i];
+            int start = i * W / count;
+            add.accept(tabButton(X + start, y, (i + 1) * W / count - start, tab, rebuild));
         }
-        if (effectsPage && gunTarget) {
+        if (page == Page.COLOR) {
+            buildColors(left, top, width, contentHeight, footer, add);
+        } else if (page == Page.KILL) {
+            if (killEffectPage == null) killEffectPage = new KillEffectPanel(gun());
+            killEffectPage.build(left, top, width, contentHeight, footer, add, rebuild);
+        } else {
+            add.accept(new RecolorPanelBackground(left, footer, width - 48, 19) {
+                private final Component shared = Component.translatable("gui.taczfixes.recolor.shared");
+
+                @Override
+                protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
+                    graphics.drawString(Minecraft.getInstance().font, RecolorActionButton.fit(shared, getWidth()),
+                            left, footer + 5, RecolorActionButton.MUTED, false);
+                }
+            });
             new RecolorEffectsPanel(GunCosmetics.get(target()), settings -> {
                 ItemStack gun = gun();
                 if (IGun.getIGunOrNull(gun) == null && !LrWeapons.supports(gun)) return;
                 settings.save(gun);
                 changedCosmetics = settings;
-            }, GunRecolorGuiState::send).build(X, Y, W,
-                    widget -> add(adder, widget), () -> {
-                        send();
-                        effectsPage = false;
-                        rebuild.run();
-                    }, () -> done(rebuild));
-            return;
+            }, GunRecolorGuiState::send).build(left, top, width, contentHeight, page == Page.PARTICLES, add);
         }
-        hueSlider = null;
-        saturationSlider = null;
-        lightnessSlider = null;
-        camoPrev = null;
-        camoNext = null;
-        camoLabel = null;
-        selected = -1;
+        add.accept(new RecolorActionButton(left + width - 44, footer, 44, 19,
+                Component.translatable("gui.taczfixes.recolor.done"), button -> done(rebuild)).primary());
+    }
+
+    private static RecolorActionButton tabButton(int x, int y, int width, Page tab, Runnable rebuild) {
+        Component name = Component.translatable("gui.taczfixes.recolor.tab." + tab.name().toLowerCase(Locale.ROOT));
+        return new RecolorActionButton(x, y, width, 22, name, button -> {
+            if (page == tab) return;
+            if (killEffectPage != null) killEffectPage.commit();
+            killEffectPage = null;
+            send();
+            page = tab;
+            rebuild.run();
+        }) {
+            @Override
+            public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
+                boolean current = page == tab;
+                var font = Minecraft.getInstance().font;
+                int background = current ? BASE : isHoveredOrFocused() ? HOVER : 0xFF101214;
+                graphics.fill(x, y, x + getWidth(), y + 22, background);
+                if (current) graphics.fill(x, y + 20, x + getWidth(), y + 22, ACCENT);
+                String text = fit(getMessage(), getWidth() - 2);
+                graphics.drawString(font, text, x + (getWidth() - font.width(text)) / 2, y + 6,
+                        current ? ACCENT : MUTED, false);
+            }
+        };
+    }
+
+    private static void buildColors(int x, int y, int w, int height, int footer, Consumer<AbstractWidget> add) {
         reloadCamoList();
         camoIndex = camoIndexOfCurrent();
-        background = new RecolorPanelBackground(X, Y, W, 100);
-        add(adder, background);
-        int tabsHeight = gunTarget ? ROW_H + 2 : 0;
-        if (gunTarget) {
-            int buttonWidth = weapon ? (W - 8) / 2 : W - 4;
-            if (weapon) {
-                add(adder, new RecolorActionButton(X + 6 + buttonWidth, Y + 4, buttonWidth, SLIDER_H,
-                        Component.translatable("gui.taczfixes.kill_effect.open"), button -> {
-                            killEffectPage = new KillEffectPanel(gun());
-                            rebuild.run();
-                        }));
-            }
-            add(adder, new RecolorActionButton(X + 2, Y + 4, buttonWidth, SLIDER_H,
-                    Component.translatable(weapon ? "gui.taczfixes.recolor.effects.short" : "gui.taczfixes.recolor.effects.open"), button -> {
-                        effectsPage = true;
-                        rebuild.run();
-                    }));
-        }
-
-        // 分组数量滑条: 拖动时实时改变分组数(下方行数/布局每帧动态刷新)
+        camoLabel = null;
+        boolean camo = !camoEntries.isEmpty() && targetSlot == null;
+        int row = height / 8;
         int range = GunRecolorManager.MAX_CLUSTERS - GunRecolorManager.MIN_CLUSTERS;
-        clusterSlider = new RecolorSlider(X + 2, Y + 4 + tabsHeight, W - 4, SLIDER_H,
+        RecolorSlider count = new RecolorSlider(x, y, w, row,
                 (GunRecolorManager.clusterCount() - GunRecolorManager.MIN_CLUSTERS) / (double) range,
-                () -> {
-                    int count = clusterCountOf(clusterSlider.value());
-                    if (count != GunRecolorManager.clusterCount()) {
-                        GunRecolorManager.setClusterCount(target(), count);
-                        writeBack();
-                    }
-                });
-        clusterSlider.label(value -> Component.translatable("gui.taczfixes.recolor.cluster_count",
-                String.valueOf(clusterCountOf(value))).getString());
-        add(adder, clusterSlider);
-
-        // 预建最大数量的分组行, 由 layout() 控制可见性与位置
+                Component.translatable("gui.taczfixes.recolor.cluster_count"), v -> Integer.toString(clusterCountOf(v)), v -> {
+                    int requested = clusterCountOf(v);
+                    if (requested == GunRecolorManager.clusterCount()) return;
+                    GunRecolorManager.setClusterCount(target(), requested);
+                    writeBack();
+                    refreshColors();
+                }, GunRecolorGuiState::send);
+        add.accept(count);
+        int gridY = y + row + 3;
+        swatchRowHeight = row;
         for (int i = 0; i < GunRecolorManager.MAX_CLUSTERS; i++) {
-            RecolorClusterButton row = new RecolorClusterButton(X + 2, Y, W - 4, ROW_H - 2, i);
-            add(adder, row);
-            CLUSTER_ROWS.add(row);
+            int index = i;
+            var button = new RecolorClusterButton(x, gridY, 18, row - 2,
+                    Component.translatable("gui.taczfixes.recolor.swatch", i + 1), b -> select(index));
+            CLUSTER_ROWS.add(button);
+            add.accept(button);
         }
-        hueSlider = new RecolorSlider(X + 2, Y, W - 4, SLIDER_H, 0.0D, GunRecolorGuiState::applySliders)
-                .onCommit(GunRecolorGuiState::send);
-        saturationSlider = new RecolorSlider(X + 2, Y, W - 4, SLIDER_H, 0.0D, GunRecolorGuiState::applySliders)
-                .onCommit(GunRecolorGuiState::send);
-        lightnessSlider = new RecolorSlider(X + 2, Y, W - 4, SLIDER_H, 0.0D, GunRecolorGuiState::applySliders)
-                .onCommit(GunRecolorGuiState::send);
-        add(adder, hueSlider);
-        add(adder, saturationSlider);
-        add(adder, lightnessSlider);
-
-        // 动态迷彩: ◀ 名称 ▶, 名称按钮点一下切到下一种。枪包里没有迷彩时整行隐藏。
-        camoPrev = new RecolorActionButton(X + 2, Y, 18, 18, Component.literal("<"),
-                button -> cycleCamo(-1));
-        camoLabel = new RecolorCamoButton(X + 2, Y, W - 4, 18, button -> cycleCamo(1));
-        camoNext = new RecolorActionButton(X + 2, Y, 18, 18, Component.literal(">"),
-                button -> cycleCamo(1));
-        camoLabel.setMessage(camoLabelText());
-        add(adder, camoPrev);
-        add(adder, camoLabel);
-        add(adder, camoNext);
-
-        int buttonWidth = (W - 4 - 8) / 3;
-        add(adder, new RecolorActionButton(X + 2, Y, buttonWidth, 18,
-                Component.translatable("gui.taczfixes.recolor.reset_group"), button -> resetSelected()));
-        add(adder, new RecolorActionButton(X + 2 + buttonWidth + 4, Y, buttonWidth, 18,
-                Component.translatable("gui.taczfixes.recolor.reset_all"), button -> resetAll()));
-        add(adder, new RecolorActionButton(X + 2 + 2 * (buttonWidth + 4), Y, buttonWidth, 18,
-                Component.translatable("gui.taczfixes.recolor.done"), button -> done(rebuild)));
-        for (AbstractWidget widget : PANEL) {
-            // 迷彩行的左右箭头单独定位, 不参与底部按钮行的纵向排布。
-            if (widget instanceof RecolorActionButton && widget != camoPrev && widget != camoNext
-                    && widget.getY() == Y) {
-                ACTION_BUTTONS.add(widget);
+        int labelY = y + 3 * row + (row - 8) / 2;
+        add.accept(new RecolorPanelBackground(x, labelY, w, 9) {
+            @Override
+            protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
+                var font = Minecraft.getInstance().font;
+                graphics.drawString(font, selectionLabel, x, labelY, RecolorActionButton.MUTED, false);
+                if (selected < 0) return;
+                graphics.drawString(font, selectedHex, x + w - font.width(selectedHex), labelY, RecolorActionButton.TEXT, false);
             }
+        });
+        int hsvY = y + 4 * row;
+        int hsvHeight = height - 4 * row - (camo ? 24 : 2);
+        editor = new RecolorHsv(x, hsvY, w, hsvHeight, add, rgb -> {
+            if (selected < 0) return;
+            GunRecolorManager.setTarget(target(), selected, rgb);
+            targets[selected] = rgb;
+            selectedHex = String.format(Locale.ROOT, "#%06X", rgb);
+            CLUSTER_ROWS.get(selected).display(rgb, clusters.get(selected).rgb(), true);
+            writeBack();
+        }, GunRecolorGuiState::send);
+        if (camo) {
+            int cy = y + height - 20;
+            add.accept(new RecolorActionButton(x, cy, 18, 18, Component.literal("<"), button -> cycleCamo(-1)));
+            camoLabel = new RecolorCamoButton(x + 21, cy, w - 42, 18, button -> cycleCamo(1));
+            camoLabel.setMessage(camoLabelText());
+            add.accept(camoLabel);
+            add.accept(new RecolorActionButton(x + w - 18, cy, 18, 18, Component.literal(">"), button -> cycleCamo(1)));
         }
-
-        layout();
-        if (!CLUSTER_ROWS.isEmpty() && CLUSTER_ROWS.get(0).visible) {
-            select(0);
-        }
+        resetGroup = new RecolorActionButton(x, footer, 40, 19,
+                Component.translatable("gui.taczfixes.recolor.reset_group"), button -> resetSelected());
+        add.accept(resetGroup);
+        add.accept(new RecolorActionButton(x + 43, footer, w - 90, 19,
+                Component.translatable("gui.taczfixes.recolor.reset_all"), button -> resetAll()));
+        refreshColors();
     }
 
-    private static void add(java.util.function.Consumer<AbstractWidget> adder, AbstractWidget widget) {
-        adder.accept(widget);
-        PANEL.add(widget);
-    }
-
-    /** 按当前分组数刷新面板布局(每帧调用, 支持滑条实时改分组数)。 */
-    private static void layout() {
-        int rows = Math.min(GunRecolorManager.clustersOf(target()).size(), GunRecolorManager.MAX_CLUSTERS);
-        int rowY = clusterSlider.getY() + (SLIDER_H + 6) + 14;
+    private static void refreshColors() {
+        clusters = GunRecolorManager.clustersOf(target());
+        targets = GunRecolorManager.targetsOf(target());
+        int count = Math.min(clusters.size(), CLUSTER_ROWS.size());
+        int columns = count <= 6 ? count : (count + 1) / 2;
+        int width = W - 16;
         for (int i = 0; i < CLUSTER_ROWS.size(); i++) {
-            RecolorClusterButton row = CLUSTER_ROWS.get(i);
-            boolean visible = i < rows;
-            row.visible = visible;
-            row.active = visible;
-            row.setY(rowY + i * ROW_H);
+            var button = CLUSTER_ROWS.get(i);
+            button.visible = button.active = i < count;
+            if (!button.visible) continue;
+            int col = i % columns;
+            int row = i / columns;
+            int cells = row == 0 ? columns : count - columns;
+            int left = col * (width + 2) / cells;
+            button.setX(X + 8 + left);
+            button.setY(CLUSTER_ROWS.get(0).getY() + row * swatchRowHeight);
+            button.setHeight((count <= 6 ? 2 : 1) * swatchRowHeight - 2);
+            button.setWidth((col + 1) * (width + 2) / cells - left - 2);
         }
-        if (selected >= rows) {
-            selected = rows > 0 ? 0 : -1;
-            syncSliders();
-        }
-        int sliderY = rowY + rows * ROW_H + 6;
-        hueSlider.setY(sliderY);
-        saturationSlider.setY(sliderY + SLIDER_H + 3);
-        lightnessSlider.setY(sliderY + 2 * (SLIDER_H + 3));
-        int camoY = sliderY + 3 * (SLIDER_H + 3) + 6;
-        boolean camoVisible = !camoEntries.isEmpty() && targetSlot == null; // 迷彩属于枪, 选配件时不提供
-        var window = Minecraft.getInstance().getWindow();
-        boolean sidePanel = camoVisible && camoY + 52 > window.getGuiScaledHeight();
-        int buttonY = camoY + (camoVisible ? 22 : 0) + 6;
-        if (sidePanel) {
-            camoY = Y + 4;
-            buttonY = camoY + 22;
-        }
-        int panelX = sidePanel ? X + W + 4 : X;
-        if (camoPrev != null && camoLabel != null && camoNext != null) {
-            int labelWidth = Math.min(W, window.getGuiScaledWidth() - panelX) - 46;
-            camoPrev.setX(panelX + 2);
-            camoLabel.setX(panelX + 23);
-            camoLabel.setWidth(labelWidth);
-            camoNext.setX(panelX + 26 + labelWidth);
-            camoPrev.setY(camoY);
-            camoLabel.setY(camoY);
-            camoNext.setY(camoY);
-            camoPrev.visible = camoVisible;
-            camoLabel.visible = camoVisible;
-            camoNext.visible = camoVisible;
-            camoPrev.active = camoVisible;
-            camoLabel.active = camoVisible;
-            camoNext.active = camoVisible;
-        }
-        int buttonWidth = (Math.min(W, window.getGuiScaledWidth() - panelX) - 12) / 3;
-        for (int index = 0; index < ACTION_BUTTONS.size(); index++) {
-            AbstractWidget button = ACTION_BUTTONS.get(index);
-            button.setX(panelX + 2 + index * (buttonWidth + 4));
-            button.setWidth(buttonWidth);
-            button.setY(buttonY);
-        }
-        if (background != null) {
-            background.setHeight((sidePanel ? sliderY + 3 * (SLIDER_H + 3) : buttonY + 24) - Y);
-        }
+        if (selected >= count || selected < 0) selected = count == 0 ? -1 : 0;
+        select(selected);
     }
 
     private static void reloadCamoList() {
@@ -448,7 +417,6 @@ public final class GunRecolorGuiState {
 
     /** 打开调色面板时移除其它所有界面控件, 只保留面板控件。 */
     public static void sweep(Screen screen) {
-        if (!effectsPage && killEffectPage == null) layout();
         List<? extends GuiEventListener> children = screen.children();
         for (Renderable renderable : new ArrayList<>(screen.renderables)) {
             if (renderable instanceof AbstractWidget widget && !PANEL.contains(widget)) {
@@ -462,35 +430,26 @@ public final class GunRecolorGuiState {
 
     // ---------------- 分组选择与滑块 ----------------
 
-    public static void select(int index) {
+    private static void select(int index) {
         selected = index;
-        syncSliders();
+        resetGroup.active = index >= 0;
+        int rgb = index < 0 ? -1 : colorOf(index);
+        editor.setColor(rgb);
+        selectedHex = index < 0 ? "" : String.format(Locale.ROOT, "#%06X", rgb);
+        selectionLabel = index < 0 ? Component.translatable("gui.taczfixes.recolor.empty") : labelOf(index);
+        for (int i = 0; i < clusters.size(); i++) {
+            CLUSTER_ROWS.get(i).display(colorOf(i), clusters.get(i).rgb(), selected == i);
+        }
     }
 
-    public static int colorOf(int index) {
-        ItemStack target = target();
-        List<GunRecolorManager.Cluster> clusters = GunRecolorManager.clustersOf(target);
-        if (index < 0 || index >= clusters.size()) {
-            return 0x808080;
-        }
-        int[] targets = GunRecolorManager.targetsOf(target);
-        if (index < targets.length && targets[index] >= 0) {
-            return targets[index];
-        }
-        return clusters.get(index).rgb();
+    private static int colorOf(int index) {
+        return targets[index] >= 0 ? targets[index] : clusters.get(index).rgb();
     }
 
-    public static Component labelOf(int index) {
-        ItemStack target = target();
-        List<GunRecolorManager.Cluster> clusters = GunRecolorManager.clustersOf(target);
-        int count = 0;
+    private static Component labelOf(int index) {
+        int count = clusters.get(index).count();
         int total = 0;
-        for (GunRecolorManager.Cluster cluster : clusters) {
-            total += cluster.count();
-            if (index >= 0 && index < clusters.size() && cluster == clusters.get(index)) {
-                count = cluster.count();
-            }
-        }
+        for (var cluster : clusters) total += cluster.count();
         double percent = total == 0 ? 0.0D : count * 100.0D / total;
         return Component.translatable("gui.taczfixes.recolor.group", String.valueOf(index + 1),
                 String.format(java.util.Locale.US, "%.1f%%", percent));
@@ -502,7 +461,7 @@ public final class GunRecolorGuiState {
         }
         GunRecolorManager.resetTarget(target(), selected);
         writeBack();
-        syncSliders();
+        refreshColors();
         send();
     }
 
@@ -515,33 +474,8 @@ public final class GunRecolorGuiState {
         camoIndex = camoIndexOfCurrent();
         if (camoLabel != null) camoLabel.setMessage(camoLabelText());
         writeBack();
-        syncSliders();
+        refreshColors();
         send();
     }
 
-    private static void syncSliders() {
-        if (selected < 0 || hueSlider == null) {
-            return;
-        }
-        List<GunRecolorManager.Cluster> clusters = GunRecolorManager.clustersOf(target());
-        if (selected >= clusters.size()) {
-            return;
-        }
-        int rgb = colorOf(selected);
-        float[] hsl = GunRecolorManager.rgbToHsv(((rgb >> 16) & 255) / 255.0F,
-                ((rgb >> 8) & 255) / 255.0F, (rgb & 255) / 255.0F);
-        hueSlider.setSilently(hsl[0]);
-        saturationSlider.setSilently(hsl[1]);
-        lightnessSlider.setSilently(hsl[2]);
-    }
-
-    private static void applySliders() {
-        if (selected < 0 || hueSlider == null) {
-            return;
-        }
-        int rgb = GunRecolorManager.hsvToRgb((float) hueSlider.value(),
-                (float) saturationSlider.value(), (float) lightnessSlider.value());
-        GunRecolorManager.setTarget(target(), selected, rgb);
-        writeBack();
-    }
 }

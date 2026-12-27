@@ -400,6 +400,25 @@ void main() {
     if (ClipLaserToScope != 0 && texelFetch(LaserScopeMask, ivec2(gl_FragCoord.xy), 0).r > 0.5) {
         discard;
     }
+#ifdef TACZFIXES_REACTIVE_FINISH
+    if (finishPosition.z > 1.5) {
+        if (OpacityPass > 1) discard;
+        vec4 sprite = reactiveOrnament(texCoord0, ivec2(finishPosition.xy + 0.5), Time);
+        if (sprite.a < 0.14) discard;
+        float fade = 1.0 - smoothstep(FogStart, max(FogStart + 0.001, FogEnd), vertexDistance);
+        vec4 glow = vec4(sprite.rgb * sprite.a * fade, 1.0);
+        vec4 depth = taczfixesPackDepth(gl_FragCoord.z);
+        if (EmissionPass != 0) {
+            fragColor = glow;
+            fragEmission = depth;
+        } else {
+            fragColor = linear_fog(sprite, vertexDistance, FogStart, FogEnd, FogColor);
+            fragEmission = glow;
+            fragEmissionDepth = depth;
+        }
+        return;
+    }
+#endif
     vec4 base = texture(Sampler0, texCoord0);
     float alpha = base.a * vertexColor.a * ColorModulator.a;
     if (OpacityPass == 0) {
@@ -424,7 +443,11 @@ void main() {
         return;
     }
     vec3 camoGlow = vec3(0.0);
+    vec3 camoFill = vec3(0.0);
     float finishPolish = 0.0;
+#ifdef TACZFIXES_CRYSTAL_INLAY
+    float finishMetal = 0.0;
+#endif
     if (ChallengeCamo != 0) {
         // Reward shaders return paint RGB and a separate, narrow luminous detail mask.
         bool projected = finishPosition.z > 0.5;
@@ -436,8 +459,16 @@ void main() {
         coverage *= CamoStrength * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
         if (!projected) coverage *= 0.46;
         vec3 finish = paint.rgb * (0.51 + 1.12 * lum) + (base.rgb - vec3(lum)) * 0.18;
-        base.rgb = mix(base.rgb, clamp(finish, 0.0, 1.0), coverage);
+        finish = clamp(finish, 0.0, 1.0);
+        base.rgb = mix(base.rgb, finish, coverage);
+        // Lift only the painted contribution when the light map is dim. The luminous
+        // strokes retain more light than the pigment, without increasing bloom.
+        float minimumLight = min(0.88, CamoEmissive * (0.86 + 0.88 * paint.a));
+        camoFill = finish * coverage * max(vec3(minimumLight) - lightMapColor.rgb, vec3(0.0));
         finishPolish = coverage * paint.a;
+#ifdef TACZFIXES_CRYSTAL_INLAY
+        finishMetal = coverage * rfAlloy;
+#endif
         camoGlow = paint.rgb * finishPolish * CamoEmissive;
     } else if (CamoIndex > 0) {
         float camoLum = clamp(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
@@ -519,6 +550,13 @@ void main() {
         f0 = vec3(0.04);
     }
     roughness = mix(roughness, min(roughness, 0.24), finishPolish);
+#ifdef TACZFIXES_CRYSTAL_INLAY
+    if (finishMetal > 0.0) {
+        roughness = mix(roughness, 0.27, finishMetal);
+        metallic = mix(metallic, 0.82, finishMetal);
+        f0 = mix(f0, vec3(0.47, 0.56, 0.64), finishMetal);
+    }
+#endif
     roughness = mix(roughness, max(roughness * 0.25, 0.05), wet);
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);
@@ -772,7 +810,8 @@ void main() {
     reflection += (reflection * 0.20 + envTint * 0.03) * over;
     reflection = reflection / (1.0 + reflection);
 
-    vec3 color = wetBase * vertexColor.rgb * ColorModulator.rgb * lightMapColor.rgb;
+    vec3 color = (wetBase * lightMapColor.rgb + camoFill * mix(1.0, 0.7, wet))
+               * vertexColor.rgb * ColorModulator.rgb;
     color += reflection * (1.0 - color);
     float sunDiffuse = max(nl, 0.0) * exposure * sunVisibility;
     color += CelestialColor * sunDiffuse * wetBase * 0.30 * ao;

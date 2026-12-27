@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.ssscript.taczfixes.client.render.GunGlintContext;
+import com.ssscript.taczfixes.client.util.BlindFireAnimation;
 import com.tacz.guns.util.RenderHelper;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -24,6 +25,8 @@ public abstract class MixinRenderHelperFirstPersonArmGlint {
                                                                       MultiBufferSource bufferSource,
                                                                       CallbackInfo ci) {
         GunGlintContext.suppress();
+        poseStack.pushPose();
+        BlindFireAnimation.alignArm(player, arm, poseStack);
     }
 
     @Inject(method = RENDER_ARM, at = @At("RETURN"), remap = false)
@@ -31,6 +34,7 @@ public abstract class MixinRenderHelperFirstPersonArmGlint {
                                                                     PoseStack poseStack, int light,
                                                                     MultiBufferSource bufferSource,
                                                                     CallbackInfo ci) {
+        poseStack.popPose();
         GunGlintContext.unsuppress();
     }
 }

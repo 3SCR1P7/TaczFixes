@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.shader;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ssscript.taczfixes.client.render.ChallengeCamoVertices;
@@ -56,9 +57,19 @@ public abstract class MixinBedrockModelPbr {
     private VertexConsumer taczfixes$projectFinish(VertexConsumer consumer, PoseStack pose,
                                                      ItemDisplayContext context, RenderType type) {
         if ((Object) this instanceof BedrockGunModel && PbrRenderer.usesChallengeCamo(type)) {
-            return new ChallengeCamoVertices(consumer);
+            return new ChallengeCamoVertices(consumer, context, type);
         }
         return consumer;
+    }
+
+    // Append the quads to the same buffer before TaCZ flushes it or delegates to attachments.
+    @Inject(method = RENDER, at = @At(value = "INVOKE",
+            target = "Lcom/tacz/guns/compat/iris/IrisCompat;endBatch(Lnet/minecraft/client/renderer/MultiBufferSource;)Z"),
+            remap = false, require = 0)
+    private void taczfixes$finishOrnaments(PoseStack pose, ItemDisplayContext context, RenderType type,
+                                           int light, int overlay, float red, float green, float blue, float alpha,
+                                           MultiBufferSource source, CallbackInfo ci, @Local(ordinal = 0) VertexConsumer consumer) {
+        if (consumer instanceof ChallengeCamoVertices finish) finish.drawOrnaments(source, type);
     }
 
     @Inject(method = RENDER, at = @At("RETURN"), remap = false)

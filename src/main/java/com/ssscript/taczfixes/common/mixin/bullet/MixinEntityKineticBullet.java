@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.common.mixin.bullet;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.LimbDamageHelper;
 import com.ssscript.taczfixes.common.util.ShotOrigin;
@@ -30,6 +31,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.joml.Vector2d;
+
+import java.util.concurrent.ThreadLocalRandom;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -38,6 +43,7 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
 
     @Unique private int taczfixes$legTarget;
     @Unique private float taczfixes$healthBeforeLegHit;
+    @Unique private boolean taczfixes$blindFire;
 
     @Inject(method = "onHitEntity", at = @At("HEAD"), remap = false)
     private void storeHitLocation(TacHitResult result, Vec3 startVec, Vec3 endVec, CallbackInfo ci) {
@@ -121,6 +127,13 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
             return;
         }
         if (!level.isClientSide()) taczfixes$shot = ShotOrigin.current(shooter, gunItem);
+        if (!level.isClientSide() && !dualWield$offhandSource && BlindFire.isActive(shooter, gunItem)) {
+            taczfixes$blindFire = true;
+            EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
+            startPos = BlindFire.raiseMuzzle(shooter, bullet.position());
+            bullet.setPos(startPos.x, startPos.y, startPos.z);
+            return;
+        }
         boolean offhand = this.dualWield$offhandSource;
         boolean mainhandDual = !offhand && OffhandShooterManager.findOffhandData(shooter, shooter.getOffhandItem()) != null;
         if (!offhand && !mainhandDual) {
@@ -159,7 +172,8 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
                                               ItemStack gunItem, ResourceLocation ammoId, ResourceLocation gunId,
                                               ResourceLocation gunDisplayId, boolean tracer, GunData gunData,
                                               BulletData bulletData, CallbackInfo callback) {
-        if (level.isClientSide() || !(shooter instanceof net.minecraft.world.entity.player.Player player)) {
+        if (level.isClientSide() || BlindFire.isActive(shooter, gunItem)
+                || !(shooter instanceof net.minecraft.world.entity.player.Player player)) {
             return;
         }
         com.ssscript.taczfixes.common.data.GunTaczFixesData.BlockingConfig cfg =
@@ -225,6 +239,15 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
         if (this.dualWield$sourceData != null && !bullet.level().isClientSide()) {
             OffhandShooterManager.popActiveData();
         }
+    }
+
+    @ModifyVariable(method = "shoot(DDFLorg/joml/Vector2d;)V", at = @At("HEAD"), argsOnly = true, remap = false)
+    private Vector2d taczfixes$blindFireSpread(Vector2d spread) {
+        if (!taczfixes$blindFire) return spread;
+        // Even guns with zero base spread are inaccurate in this stance.
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        return new Vector2d(spread).mul(BlindFire.SPREAD_MULTIPLIER)
+                .add(random.nextDouble(-0.65, 0.65), random.nextDouble(-0.65, 0.65));
     }
 
     @Override

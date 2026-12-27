@@ -110,6 +110,14 @@ public final class YsmDualWieldCompat {
     private YsmDualWieldCompat() {
     }
 
+    static Object currentModel(Object animatable) throws ReflectiveOperationException {
+        return ANIMATABLE_ACCESS.get(animatable.getClass()).modelGetter().invoke(animatable);
+    }
+
+    static BoneAccess boneAccess(Class<?> type) {
+        return BONE_ACCESS.get(type);
+    }
+
     /**
      * 把 YSM 已经算好的最终骨骼姿态镜像到左臂/左手 (右臂姿态由 TaCZ 主导), 并叠加聚焦低准备姿态。
      *
@@ -474,7 +482,7 @@ public final class YsmDualWieldCompat {
                                        float deltaX, float deltaY, float deltaZ) {
     }
 
-    private record BoneAccess(Method name, Method rotationXGetter, Method rotationXSetter, Method rotationYGetter,
+    record BoneAccess(Method name, Method rotationXGetter, Method rotationXSetter, Method rotationYGetter,
                               Method rotationYSetter, Method rotationZGetter, Method rotationZSetter, Method positionXGetter,
                               Method positionXSetter, Method positionYGetter, Method positionYSetter, Method positionZGetter,
                               Method positionZSetter, Method scaleXGetter, Method scaleXSetter, Method scaleYGetter,

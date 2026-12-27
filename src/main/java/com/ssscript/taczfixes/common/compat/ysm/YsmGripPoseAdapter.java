@@ -22,8 +22,8 @@ import java.util.WeakHashMap;
 
 /** Retargets the animated gun grip onto YSM's shoulder, elbow and wrist chain. */
 public final class YsmGripPoseAdapter {
-    private static final String[] RIGHT_CHAIN = {"rightHandBones", "oo0OoO00oOoo000O0000o0oo"};
-    private static final String[] LEFT_CHAIN = {"leftHandBones", "OOOOo0O0oO0OOo0O0O0Oo0O0"};
+    private static final String[] RIGHT_CHAIN = {"rightHandBones", "OoooO0OO0000O00oo0Oo00OO"};
+    private static final String[] LEFT_CHAIN = {"leftHandBones", "Oo0O0OoOo0O0oOoo0000O0oO"};
     private static final ConcurrentMap<Class<?>, ChainAccess> CHAINS = new ConcurrentHashMap<>();
     private static final ClassValue<BoneAccess> BONES = new ClassValue<>() {
         @Override
@@ -36,12 +36,6 @@ public final class YsmGripPoseAdapter {
     private static final ThreadLocal<IdentityHashMap<Object, HeldState>> HELD =
             ThreadLocal.withInitial(IdentityHashMap::new);
     private static final ThreadLocal<Deque<TrackingFrame>> FRAMES = ThreadLocal.withInitial(ArrayDeque::new);
-    private static final ClassValue<Method> MODEL_ACCESS = new ClassValue<>() {
-        @Override
-        protected Method computeValue(Class<?> type) {
-            return find(type, "getCurrentModel", "OOOoOO000000o0o0oOooo0o0");
-        }
-    };
 
     private YsmGripPoseAdapter() {
     }
@@ -481,7 +475,7 @@ public final class YsmGripPoseAdapter {
             return null;
         }
         try {
-            return MODEL_ACCESS.get(animatable.getClass()).invoke(animatable);
+            return YsmDualWieldCompat.currentModel(animatable);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             return null;
         }
@@ -578,22 +572,15 @@ public final class YsmGripPoseAdapter {
         private final Method[] rotationSetters;
 
         private BoneAccess(Class<?> type) {
-            name = find(type, "getName", "oOOo0Ooo0oOoo0O0OOOOo0oo");
-            rotation = new Method[]{find(type, "getRotationX", "Oo0Oo0o00O00Oo0OOoOOoooo"),
-                    find(type, "getRotationY", "o0OOooo0o0OO00OoOOOo0o0O"),
-                    find(type, "getRotationZ", "O00OOOooOoooOoo0o0o0oO0O")};
-            position = new Method[]{find(type, "getPositionX", "oOOOo0OOO0ooooo0O00OO0o0"),
-                    find(type, "getPositionY", "OOOOo0O0oO0OOo0O0O0Oo0O0"),
-                    find(type, "getPositionZ", "Ooooo0oooO0oooOOOoO0000O")};
-            scale = new Method[]{find(type, "getScaleX", "oo0OoO00oOoo000O0000o0oo"),
-                    find(type, "getScaleY", "oooooooOOoOOoO00OooOo00O"),
-                    find(type, "getScaleZ", "Oo00o0OooOOo0ooOoo0oO0o0")};
-            pivot = new Method[]{find(type, "getPivotX", "o0OOO0o0o0OOo000oO00o00O"),
-                    find(type, "getPivotY", "O0OooOo0oOOoOoOoOooO000o"),
-                    find(type, "getPivotZ", "ooOO000o0O0OOOoO0Oo0o0Oo")};
-            rotationSetters = new Method[]{setter(type, "setRotationX", "Oo0Oo0o00O00Oo0OOoOOoooo"),
-                    setter(type, "setRotationY", "o0OOooo0o0OO00OoOOOo0o0O"),
-                    setter(type, "setRotationZ", "O00OOOooOoooOoo0o0o0oO0O")};
+            var bone = YsmDualWieldCompat.boneAccess(type);
+            name = bone.name();
+            rotation = new Method[]{bone.rotationXGetter(), bone.rotationYGetter(), bone.rotationZGetter()};
+            position = new Method[]{bone.positionXGetter(), bone.positionYGetter(), bone.positionZGetter()};
+            scale = new Method[]{bone.scaleXGetter(), bone.scaleYGetter(), bone.scaleZGetter()};
+            pivot = new Method[]{find(type, "getPivotX", "OOo0O00Ooo00O0Ooo0OoOo0o"),
+                    find(type, "getPivotY", "OO0Oo0O00OOOo0oOo0oooooO"),
+                    find(type, "getPivotZ", "O0O0Oo0Oooo0OOoOOO0ooo0O")};
+            rotationSetters = new Method[]{bone.rotationXSetter(), bone.rotationYSetter(), bone.rotationZSetter()};
         }
 
         private Vector3f rotation(Object bone) throws ReflectiveOperationException { return read(bone, rotation); }
@@ -610,15 +597,6 @@ public final class YsmGripPoseAdapter {
         }
         private static float number(Method method, Object bone) throws ReflectiveOperationException {
             return ((Number) method.invoke(bone)).floatValue();
-        }
-        private static Method setter(Class<?> type, String... names) {
-            for (String name : names) {
-                try {
-                    return type.getMethod(name, float.class);
-                } catch (NoSuchMethodException ignored) {
-                }
-            }
-            throw new IllegalArgumentException("Unsupported YSM 2.6.5 bone setter on " + type.getName());
         }
     }
 }

@@ -36,8 +36,11 @@ final class ChallengeCamos {
                 case JUDGMENT_DAY -> new Style(0x271223, 0xFFF3A4, 23, 0.20f, 0.42f);
                 case LEG_MASTER -> new Style(0x123030, 0xD5FF96, 24, 0.20f, 0.29f);
                 case POSEIDON -> new Style(0x081B48, 0xDBFAFF, 20, 0.125f, 0.32f);
+                // ReactiveFinish registers these skins with their own shader.
+                case STARGAZER, RIFT_SHOT, ENCORE, TWILIGHT_OF_KINGS, POLAR_OPPOSITES -> null;
                 case LEGEND -> new Style(0x342C32, 0xFFE5A2, 11, 0.14f, 0.19f);
             };
+            if (style == null) continue;
             float[][] params = {rgb(style.base), rgb(style.accent), {style.pattern, style.speed, 0, 0}};
             definitions.add(new CamoDefinition(ResourceLocation.tryParse(challenge.camoId()), challenge.rewardKey(),
                     null, source, 0.72f, style.emissive, params));

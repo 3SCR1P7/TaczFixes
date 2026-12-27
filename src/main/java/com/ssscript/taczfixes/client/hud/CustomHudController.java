@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.hud;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.client.hud.aui.ApricityHudBackend;
 import com.ssscript.taczfixes.client.hud.aui.ApricityHudResources;
 import com.ssscript.taczfixes.client.hud.aui.ApricityHudSupport;
@@ -310,7 +311,7 @@ public final class CustomHudController {
                 ? "" : display.getHUDTexture().toString();
         String hudEmptyTexture = display == null || display.getHudEmptyTexture() == null
                 ? "" : display.getHudEmptyTexture().toString();
-        boolean showCrosshair = display == null || display.isShowCrosshair();
+        boolean showCrosshair = !BlindFire.isActive(player) && (display == null || display.isShowCrosshair());
         Map<String, String> luaParams = HudParamStore.valuesFor(player, active.gunId);
 
         return new CustomHudSnapshot(

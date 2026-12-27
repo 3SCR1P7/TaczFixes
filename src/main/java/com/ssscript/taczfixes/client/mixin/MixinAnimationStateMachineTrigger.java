@@ -3,6 +3,7 @@ package com.ssscript.taczfixes.client.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.ssscript.taczfixes.client.util.attachment.AttachmentAnimationManager;
+import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import com.ssscript.taczfixes.client.util.dual.WeaponGaze;
 import com.tacz.guns.api.client.animation.statemachine.AnimationState;
 import com.tacz.guns.api.client.animation.statemachine.AnimationStateContext;
@@ -37,6 +38,11 @@ public abstract class MixinAnimationStateMachineTrigger implements WeaponGaze.In
         if (next != null) {
             if (state == taczfixes$inspection) taczfixes$inspection = null;
             if ("inspect".equals(input)) taczfixes$inspection = next;
+            if (context instanceof GunAnimationStateContext gun && ("inspect".equals(input)
+                    || "reload".equals(input) || "cancel_reload".equals(input))) {
+                var stack = ((MixinGunAnimationStateContextAccessor) gun).taczfixes$getCurrentGunItem();
+                ReactiveFinish.input((AnimationStateMachine<?>) (Object) this, stack, input);
+            }
         }
         return next;
     }

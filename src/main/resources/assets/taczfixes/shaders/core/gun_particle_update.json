@@ -1,0 +1,17 @@
+{
+  "vertex": "taczfixes:pbr_screen",
+  "fragment": "taczfixes:gun_particle_update",
+  "attributes": ["Position", "UV0"],
+  "samplers": [
+    { "name": "OutlineDepth" },
+    { "name": "SceneDepth" },
+    { "name": "ScopeMask" },
+    { "name": "ParticleState" },
+    { "name": "CosmeticPalette" }
+  ],
+  "uniforms": [
+    { "name": "HasScopeMask", "type": "int", "count": 1, "values": [0] },
+    { "name": "PreviousTime", "type": "float", "count": 1, "values": [-1.0] },
+    { "name": "CosmeticTime", "type": "float", "count": 1, "values": [0.0] }
+  ]
+}

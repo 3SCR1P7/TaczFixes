@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.blaze3d.platform.Window;
 import com.ssscript.taczfixes.client.hud.CustomHudManager;
@@ -59,6 +60,10 @@ public class MixinRenderCrosshairEventCustomHud {
 
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true, remap = false)
     private static void taczfixes$hideTaczCrosshair(GuiGraphics graphics, Window window, CallbackInfo ci) {
+        if (BlindFire.isActive(Minecraft.getInstance().player)) {
+            ci.cancel();
+            return;
+        }
         // 副手自定义 HUD 没有接管主手准星, 保留准星绘制。
         if (CustomHudManager.isApricityRendering() && !CustomHudManager.isApricityOffhand()) {
             ci.cancel();

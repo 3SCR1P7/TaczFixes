@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.input.AimKey;
 import com.tacz.guns.compat.shouldersurfing.ShoulderSurfingCompat;
@@ -57,7 +58,7 @@ public final class ThirdPersonGunCamera {
         LocalPlayer player = minecraft.player;
         return player != null && minecraft.level != null && minecraft.screen == null
                 && !player.isSpectator() && !player.isDeadOrDying()
-                && hasGunInEitherHand(player)
+                && hasGunInEitherHand(player) && !BlindFire.isActive(player)
                 && (AimKey.AIM_KEY.isDown() || DualWieldClient.isControllerAimDown());
     }
 

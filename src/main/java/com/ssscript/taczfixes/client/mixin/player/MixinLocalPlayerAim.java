@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.player;
 
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.ssscript.taczfixes.common.config.Config;
 import com.tacz.guns.resource.modifier.AttachmentCacheProperty;
 import net.minecraft.client.player.LocalPlayer;
@@ -26,6 +27,10 @@ public class MixinLocalPlayerAim {
 
     @Inject(method = "aim", at = @At("HEAD"), cancellable = true, remap = false)
     private void taczfixes$onAim(boolean aiming, CallbackInfo ci) {
+        if (BlindFire.isActive(player)) {
+            if (aiming) ci.cancel();
+            return;
+        }
         if (aiming) {
             if (Config.AIMING_STAMINA_ENABLED.get()) {
                 float threshold = com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager

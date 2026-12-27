@@ -46,7 +46,7 @@ public abstract class MixinDualPlayerModel<T extends LivingEntity> extends Human
                 && player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
         taczfixes$trackedLastPose = ThirdPersonAnimationTracker.applyHumanoidPose(entity, this,
                 slimArms, limbSwing, limbSwingAmount);
-        if (taczfixes$trackedLastPose) {
+        if (ThirdPersonAnimationTracker.applyBlindFirePose(entity, this, slimArms) || taczfixes$trackedLastPose) {
             PlayerModel<?> model = (PlayerModel<?>) (Object) this;
             model.rightSleeve.copyFrom(rightArm);
             model.leftSleeve.copyFrom(leftArm);

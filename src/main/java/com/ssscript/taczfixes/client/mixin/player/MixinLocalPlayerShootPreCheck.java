@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.player;
 
+import com.ssscript.taczfixes.client.handler.BlindFireClient;
 import com.ssscript.taczfixes.common.util.BurstBlockHelper;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
@@ -27,6 +28,7 @@ public class MixinLocalPlayerShootPreCheck {
     private void taczfixes$blockLowAimingStamina(IGun iGun, IGunOperator gunOperator, ClientGunIndex gunIndex,
                                                  ItemStack mainHandItem, GunDisplayInstance display, GunData gunData,
                                                  boolean playDrySound, CallbackInfoReturnable<ShootResult> cir) {
+        BlindFireClient.updateInput();
         float cost = com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager.resolveShootCost(mainHandItem);
         if (cost > 0f && com.ssscript.taczfixes.client.util.AimingStaminaClientState.isInsufficient(cost)) {
             cir.setReturnValue(ShootResult.COOL_DOWN);

@@ -20,7 +20,11 @@ public class RecolorPanelBackground extends AbstractWidget implements RecolorPan
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xE0101418);
+        int x = getX(), y = getY(), right = x + getWidth(), bottom = y + getHeight();
+        graphics.fill(x + 2, y + 2, right + 2, bottom + 2, 0x45000000);
+        graphics.fill(x, y, right, bottom, 0xF016191B);
+        graphics.fill(x, bottom - 31, right, bottom, 0xB00F1113);
+        graphics.fill(x + 8, bottom - 31, right - 8, bottom - 30, 0xFF393B3C);
     }
 
     @Override
