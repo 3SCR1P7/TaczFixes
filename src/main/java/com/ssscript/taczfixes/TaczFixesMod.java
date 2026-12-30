@@ -12,6 +12,8 @@ import com.ssscript.taczfixes.common.handler.JumpInaccuracyHandler;
 import com.ssscript.taczfixes.common.handler.LimbDamageHandler;
 import com.ssscript.taczfixes.common.handler.SpreadRampHandler;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -42,6 +44,10 @@ public class TaczFixesMod {
     public static final DeferredHolder<net.minecraft.core.particles.ParticleType<?>,
             net.minecraft.core.particles.SimpleParticleType> METAL_SPARK_PARTICLE =
             PARTICLE_TYPES.register("metal_spark", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+    private static final DeferredRegister<SoundEvent> SOUND_EVENTS =
+            DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, MOD_ID);
+    public static final DeferredHolder<SoundEvent, SoundEvent> BULLET_HIT_METAL =
+            SOUND_EVENTS.register("bullet_hit_metal", SoundEvent::createVariableRangeEvent);
     public static final DeferredHolder<net.minecraft.world.entity.ai.attributes.Attribute, net.minecraft.world.entity.ai.attributes.Attribute> AIMING_STAMINA_ATTRIBUTE =
             ATTRIBUTES.register("aiming_stamina",
                     () -> new net.minecraft.world.entity.ai.attributes.RangedAttribute(
@@ -160,6 +166,7 @@ public class TaczFixesMod {
         LOOT_FUNCTION_TYPES.register(modBus);
         ATTRIBUTES.register(modBus);
         PARTICLE_TYPES.register(modBus);
+        SOUND_EVENTS.register(modBus);
         modBus.addListener(this::onEntityAttributeModification);
         modBus.addListener(this::onCommonSetup);
         if (net.neoforged.fml.loading.FMLLoader.getDist().isClient()) {

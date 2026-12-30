@@ -83,7 +83,7 @@ public class ClientMessageLoadRefitPreset {
                 }
             }
         }
-        if (preset.complete) applyCustomization(gunStack, gun, preset);
+        if (preset.complete) applyCustomization(player, gunStack, gun, preset);
         CustomSlotManager.cascadeUnloadOrphans(player, gunStack);
         AttachmentPropertyManager.postChangeEvent(player, gunStack);
         player.inventoryMenu.broadcastChanges();
@@ -196,7 +196,8 @@ public class ClientMessageLoadRefitPreset {
         }
     }
 
-    private static void applyCustomization(ItemStack gunStack, IGun gun, RefitPresetStorage.PresetData preset) {
+    private static void applyCustomization(ServerPlayer player, ItemStack gunStack, IGun gun,
+                                           RefitPresetStorage.PresetData preset) {
         PosAlterStorage.clear(gunStack);
         preset.posAlter.forEach((slot, value) -> {
             float[] range = GunPosAlterManager.getRange(gunStack, slot);
@@ -204,7 +205,7 @@ public class ClientMessageLoadRefitPreset {
                 PosAlterStorage.set(gunStack, slot, Math.max(range[0], Math.min(range[1], value)));
             }
         });
-        applyAppearance(gunStack, preset.appearance.get(""));
+        applyAppearance(gunStack, preset.appearance.get(""), player);
         if (preset.cosmetics != null) preset.cosmetics.save(gunStack);
 
         for (AttachmentType type : AttachmentType.values()) {
@@ -259,15 +260,15 @@ public class ClientMessageLoadRefitPreset {
         } else if (attachment.hasCustomLaserColor(item)) {
             ItemNbt.mutate(item, tag -> tag.remove("LaserColor"));
         }
-        applyAppearance(item, preset.appearance.get(slot));
+        applyAppearance(item, preset.appearance.get(slot), null);
         return true;
     }
 
-    private static void applyAppearance(ItemStack item, RefitPresetStorage.Appearance appearance) {
+    private static void applyAppearance(ItemStack item, RefitPresetStorage.Appearance appearance, ServerPlayer player) {
         GunColorStorage.clear(item);
         if (appearance != null) {
             GunColorStorage.set(item, appearance.colorArray());
-            GunColorStorage.setCamo(item, appearance.camo);
+            GunColorStorage.setCamo(item, appearance.camo, player);
         }
     }
 

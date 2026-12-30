@@ -207,12 +207,15 @@ vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
         trim = max(max(beam.x * power.x, beam.y * power.y), max(flare.x, flare.y));
         inlay = mix(inlay, vec3(0.82, 0.91, 1.0), step(dist.y, dist.x));
         shine = min(1.0, max(trim, beam.x + beam.y) + 0.32 * (glow.x + glow.y));
-    } else if (pattern == 7) {
+    } else if (pattern == 7 || pattern == 30) {
+        // Woodland and Snow Ghost share the same digital pattern and four terrain bands.
+        vec3 shadow = pattern == 7 ? vec3(0.17, 0.21, 0.16) : vec3(0.36, 0.44, 0.52);
+        vec3 midtone = pattern == 7 ? vec3(0.45, 0.36, 0.25) : vec3(0.58, 0.66, 0.73);
         vec2 tile = floor(p * 2.2);
         float terrain = 0.52 * masterySeed(floor(tile / vec2(5.0, 3.0)))
                       + 0.30 * masterySeed(floor(tile / 2.0)) + 0.18 * masterySeed(tile);
-        enamel = mix(vec3(0.17, 0.21, 0.16), enamel, step(0.34, terrain));
-        enamel = mix(enamel, vec3(0.45, 0.36, 0.25), step(0.53, terrain));
+        enamel = mix(shadow, enamel, step(0.34, terrain));
+        enamel = mix(enamel, midtone, step(0.53, terrain));
         enamel = mix(enamel, inlay, step(0.66, terrain));
     } else if (pattern == 8) {
         // A violet pulse travels under staggered plates and catches their gilded tips.
@@ -604,6 +607,145 @@ vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
         float marker = max(min(cross.x, cross.y) - 0.069, max(cross.x, cross.y) - 0.29);
         trim = max(trim, (1.0 - smoothstep(-aa, aa, marker)) * (0.37 + 0.63 * beam));
         shine = trim * (0.24 + 0.76 * beam);
+    } else if (pattern == 25) {
+        // Jade Circuit. Staggered ceramic armour with a trace recessed into each chamfer.
+        float cycle = 6.283185 * fract(phase);
+        float span = p.y + 0.14 * p.x;
+        float row = floor(span / 1.86);
+        float y = mod(span, 1.86) - 0.93;
+        float run = p.x - 0.45 * span + 2.74 * row;
+        float x = mod(run, 6.4) - 3.2;
+        float seed = masterySeed(vec2(floor(run / 6.4), row));
+        float bevel = max(abs(y) - 0.91, max(abs(x) - 3.18, (abs(x) + abs(y) - 3.55) * 0.71));
+        float route = y - 0.1 + clamp(abs(x) - 1.63, 0.0, 0.49);
+        float end = abs(x) - 2.47;
+        float socket = length(vec2(end, route));
+        float travel = 0.61 * p.x + 1.81 * row - 2.0 * cycle;
+        float pulse = smoothstep(-0.46, 1.0, cos(travel));
+        float flare = pow(pulse, 5.0);
+        float finish = 0.5 + 0.5 * cos(0.72 * x - 1.8 * y - cycle + seed * 5.1);
+        float edge = masteryLine(bevel + 0.13, 0.035, aa);
+        float foil = masteryLine(route - 0.32, 0.036, aa) * (1.0 - smoothstep(1.73, 2.19, abs(x)));
+        float rail = masteryLine(route, 0.086, aa) * (1.0 - smoothstep(-0.24, -0.14, end));
+        float collar = masteryLine(socket - 0.176, 0.046, aa);
+        float contact = masteryLine(socket, 0.082, aa);
+        vec3 jade = mix(vec3(0.0, 0.39, 0.34), vec3(0.10, 1.0, 0.57), pulse);
+        enamel *= 0.59 + 0.77 * seed + 0.71 * finish;
+        enamel += vec3(0.03, 0.24, 0.19) * (0.28 + 0.72 * finish) * (0.93 - y);
+        enamel = mix(enamel, vec3(0.008, 0.043, 0.068), smoothstep(-0.085 - aa, -0.085 + aa, bevel));
+        enamel += jade * (0.25 * edge * finish + (0.25 + 0.61 * pulse) * exp(-5.4 * abs(route))) * (1.0 - smoothstep(-0.43, 0.25, end));
+        enamel = mix(enamel, jade, max(rail, max(foil * finish, collar)));
+        trim = max(max(contact * pulse, foil * flare), rail * flare);
+        shine = max(trim, (rail + 0.62 * collar) * (0.26 + 0.64 * pulse));
+    } else if (pattern == 26) {
+        // Polished agate. The strata stay put as a band of light crosses the suspended gold.
+        float cycle = 6.283185 * fract(phase);
+        float fold = p.y + 0.24 * p.x + 0.66 * sin(0.63 * p.x + 0.47 * p.y);
+        fold += 0.39 * sin(1.43 * fold + 0.65 * p.x) + 0.16 * sin(3.1 * fold - 0.93 * p.x);
+        float grain = 0.5 + 0.5 * cos(1.64 * fold + 0.64 * sin(0.56 * p.x));
+        float polish = 0.5 + 0.5 * cos(0.49 * p.x - cycle + 1.86 * fold);
+        float flash = smoothstep(0.38, 1.0, cos(0.91 * p.x - 2.0 * cycle + 0.38 * fold));
+        float band = mod(fold + 2.4, 4.8) - 2.4;
+        float seamAA = clamp(0.53 * fwidth(fold), 0.013, 0.46);
+        float deep = smoothstep(0.12, 0.86, grain);
+        enamel = mix(enamel * (0.51 + 0.48 * polish), vec3(0.73, 0.12, 0.055), deep);
+        enamel = mix(enamel, vec3(1.0, 0.45, 0.085), grain * grain * (0.36 + 0.64 * polish));
+        float layers = 0.5 + 0.5 * cos(9.16 * fold + 1.8 * grain);
+        enamel *= 0.80 + 0.2 * layers * fine;
+        float vein = masteryLine(band, 0.081 + 0.12 * polish, seamAA);
+        float thread = masteryLine(band - 0.43, 0.041, seamAA);
+        float split = masteryLine(band + 0.44 + 0.34 * sin(0.74 * p.x + fold), 0.057, seamAA);
+        float gold = max(vein, max(thread * polish, split * deep));
+        enamel += vec3(0.76, 0.31, 0.041) * exp(-2.4 * abs(band)) * (0.36 + 0.64 * flash);
+        enamel = mix(enamel, vec3(1.0, 0.59, 0.13), gold);
+        trim = max(gold * (0.24 + 0.76 * flash), smoothstep(0.93, 1.0, layers) * polish * flash * grain);
+        shine = max(trim, vein * (0.25 + 0.44 * polish));
+    } else if (pattern == 27) {
+        // Refracted light on blue black enamel. Two moving wave fronts form bright caustic knots.
+        float cycle = 6.283185 * fract(phase);
+        vec2 q = vec2(0.82 * p.x + 0.32 * p.y, 1.23 * p.y - 0.23 * p.x);
+        vec2 swell = sin(q.yx * vec2(0.81, 0.75) + vec2(cycle, -cycle) + 0.43 * sin(q));
+        q += 0.73 * swell + 0.31 * cos(1.18 * q - 1.44 * swell + 2.0 * cycle);
+        vec2 wave = sin(q + vec2(0.29, -0.34) * sin(cycle));
+        vec2 bend = cos(q.yx + 0.56 * wave - 0.81 * swell);
+        float lens = wave.x * wave.y + 0.42 * dot(wave, bend);
+        float edgeAA = clamp(0.53 * fwidth(lens), 0.014, 0.38);
+        float beam = 0.5 + 0.5 * cos(0.48 * p.x - 0.81 * p.y + 2.0 * cycle + bend.x);
+        float line = masteryLine(lens, 0.052 + 0.053 * beam, edgeAA);
+        float echo = masteryLine(lens + 0.27, 0.023, edgeAA);
+        float bloom = exp(-3.98 * abs(lens));
+        float focus = smoothstep(0.22, 0.96, beam) * (0.53 + 0.47 * bend.y);
+        vec3 pool = mix(vec3(0.21, 0.096, 0.59), vec3(0.0, 0.53, 0.72), 0.5 + 0.5 * swell.y);
+        enamel += pool * (0.28 + 0.48 * beam) * (0.43 + 0.57 * bend.x);
+        enamel += vec3(0.03, 0.73, 0.79) * bloom * (0.44 + 0.65 * beam);
+        enamel += vec3(0.21, 0.32, 0.82) * echo * focus * fine;
+        vec2 bubbles = p / vec2(1.13, 0.92) + vec2(0.22 * swell.x, 4.0 * fract(phase));
+        float seed = masterySeed(vec2(floor(bubbles.x), mod(floor(bubbles.y), 4.0)));
+        vec2 fleck = fract(bubbles) - 0.5 + (vec2(seed, fract(seed * 6.7)) - 0.5) * 0.58;
+        float foam = masteryLine(length(fleck), 0.078, aa) * smoothstep(0.53, 0.94, seed);
+        trim = max(foam, line * (0.16 + 0.31 * beam + 0.53 * focus));
+        shine = max(trim, bloom * (0.21 + 0.55 * focus));
+    } else if (pattern == 28) {
+        // A butterfly wing at macro scale. Light diffracts along each cell of the wing membrane.
+        float cycle = 6.283185 * fract(phase);
+        float span = p.y + 0.18 * p.x + 0.65 * sin(p.x * 0.49 + p.y * 0.35);
+        float row = floor(span / 3.46);
+        float y = fract(span / 3.46);
+        float branch = p.x + 1.39 * row - 1.83 * y - 0.77 * y * y;
+        float column = floor(branch / 2.38);
+        float x = fract(branch / 2.38) - 0.5;
+        float seed = masterySeed(vec2(column, row));
+        float rim = min((0.5 - abs(x)) * 1.94, min(y, 1.0 - y) * 3.46);
+        float cell = min(rim, (1.0 - 4.0 * x * x) * 0.68 + (0.71 - abs(y - 0.5)) * 1.22 - 0.39);
+        float grain = 0.5 + 0.5 * cos(14.1 * x + 3.82 * y + seed);
+        float angle = 0.49 * p.x + 1.64 * y + 1.81 * x * x + 0.84 * seed - cycle;
+        float blue = 0.5 + 0.5 * cos(angle);
+        float flash = smoothstep(0.32, 1.0, cos(1.39 * row + 0.57 * p.x + 2.2 * x - 2.0 * cycle));
+        vec3 foil = mix(vec3(0.65, 0.079, 0.58), vec3(0.22, 0.24, 0.98), smoothstep(0.0, 0.69, blue));
+        foil = mix(foil, vec3(0.054, 0.93, 0.95), smoothstep(0.53, 1.0, blue));
+        float wing = smoothstep(0.054 - aa, 0.18 + aa, cell);
+        float silk = 0.52 + 0.35 * y + 0.13 * seed;
+        enamel = mix(enamel * 0.47, foil * silk * (0.75 + 0.23 * grain * fine + 0.38 * flash), wing);
+        float vein = masteryLine(cell - 0.15, 0.038, aa) * (0.22 + 0.78 * flash);
+        float spot = length(vec2(x * 2.38, (y - 0.76) * 3.46));
+        float ring = 0.25 + 0.16 * seed;
+        float eye = masteryLine(spot - ring, 0.059, aa) * step(0.62, seed);
+        float pupil = step(0.62, seed) * (1.0 - smoothstep(ring - aa, ring + aa, spot));
+        enamel *= 1.0 - 0.89 * pupil;
+        float streak = masteryLine(x + 0.19 - 0.24 * y, 0.028, 0.48 * aa) * flash * wing;
+        trim = max(max(vein, streak * 0.59) * (1.0 - pupil), eye * (0.49 + 0.51 * flash));
+        shine = max(trim, wing * flash * (1.0 - pupil) * (0.18 + 0.45 * blue));
+    } else if (pattern == 29) {
+        // Obsidian blades. Long lacquer strokes split into bright splinters as the edge passes.
+        float cycle = 6.283185 * fract(phase);
+        float run = p.x - 0.52 * p.y;
+        float cut = p.y + 0.49 * p.x + 0.18 * sin(0.67 * run);
+        float row = floor(cut / 2.82 + 0.5);
+        float y = cut - 2.82 * row;
+        float seed = masterySeed(vec2(row, 9.4));
+        float x = mod(run + 11.6 * seed, 12.9);
+        float tip = x / 12.9;
+        float slope = y + 0.43 - 0.96 * tip * tip;
+        float sweepLight = 0.5 + 0.5 * cos(0.54 * run + 3.4 * seed + 2.0 * cycle);
+        float taper = smoothstep(0.0, 0.13, tip) * (1.0 - smoothstep(0.59, 1.0, tip));
+        float streak = 0.5 + 0.5 * sin(18.0 * slope + 1.42 * sin(5.9 * slope - 0.78 * run));
+        float edge = slope + 0.084 * taper * streak;
+        float bevel = 1.0 - smoothstep(0.0, 0.74 * taper + 0.01, abs(edge + 0.33 * taper));
+        float black = smoothstep(-aa, aa, edge) * taper * (1.0 - smoothstep(0.52, 1.39, y));
+        float heat = exp(-4.1 * abs(edge)) * taper;
+        enamel *= 0.82 + 0.57 * seed + 0.34 * sweepLight;
+        enamel += vec3(0.81, 0.008, 0.064) * bevel * (0.62 + 0.38 * streak * fine) * taper;
+        enamel = mix(enamel, vec3(0.039, 0.027, 0.08), 0.82 * black);
+        enamel += vec3(1.0, 0.048, 0.034) * heat * (0.32 + 0.96 * sweepLight);
+        float blade = masteryLine(edge, 0.12 * taper, clamp(0.51 * fwidth(edge), aa, 0.32)) * taper;
+        float shard = masteryLine(slope - 0.47 * taper, 0.064, aa) * taper * sweepLight;
+        float split = masteryLine(slope + 0.62 * taper, 0.051, aa) * taper * sweepLight;
+        enamel += vec3(0.77, 0.035, 0.066) * exp(-6.8 * abs(slope - 0.47 * taper)) * taper;
+        float spark = mod(run - 2.7 * row + 24.0 * fract(phase), 6.0) - 3.0;
+        float fleck = masteryLine(y - 0.88 + 0.11 * spark, 0.072, aa) * (1.0 - smoothstep(0.0, 0.78, abs(spark)));
+        trim = max(fleck, max(max(shard, split), blade * (0.53 + 0.47 * sweepLight)));
+        inlay = mix(vec3(1.0, 0.11, 0.14), inlay, max(fleck, pow(sweepLight, 2.0)));
+        shine = max(trim, heat * sweepLight);
     } else {
         vec2 tile = floor(p / 1.4);
         float seed = masterySeed(tile);

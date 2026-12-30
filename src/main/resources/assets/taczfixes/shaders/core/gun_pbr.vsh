@@ -51,7 +51,7 @@ void main() {
     finishPosition = vec3(0.0);
     if (ChallengeCamo != 0) {
         ivec2 packedUV = (UV1 >> 4) & 4095;
-        if (packedUV.x == 0 && packedUV.y >= 1024 && packedUV.y < 1184) {
+        if (packedUV.x == 0 && packedUV.y >= 1024 && packedUV.y < 1024 + 10 * 32) {
             int sprite = packedUV.y - 1024;
             finishPosition = vec3(float(sprite / 32), float(sprite % 32), 2.0);
         } else if (all(greaterThan(packedUV, ivec2(0)))) {

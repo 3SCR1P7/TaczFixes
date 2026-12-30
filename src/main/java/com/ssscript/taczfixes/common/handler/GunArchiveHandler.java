@@ -20,6 +20,13 @@ import net.neoforged.bus.api.SubscribeEvent;
 
 public final class GunArchiveHandler {
     @SubscribeEvent
+    public void onPlayerTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            GunArchive.sampleMotion(player);
+        }
+    }
+
+    @SubscribeEvent
     public void onCraft(net.neoforged.neoforge.event.entity.player.PlayerEvent.ItemCraftedEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) GunArchive.manufacture(event.getCrafting(), player);
     }

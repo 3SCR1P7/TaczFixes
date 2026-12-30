@@ -4,6 +4,7 @@ import com.ssscript.taczfixes.client.util.dual.DualRenderContext;
 import com.ssscript.taczfixes.client.util.dual.DualWieldClient;
 import com.ssscript.taczfixes.client.util.MuzzleAfterSmoke;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
+import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import com.tacz.guns.client.particle.ThirdPersonMuzzleParticleManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -27,6 +28,7 @@ public abstract class MixinThirdPersonMuzzleParticleManager {
     private static void taczfixes$recordAfterSmokeShot(LivingEntity shooter, ItemStack stack, CallbackInfo callback) {
         MuzzleAfterSmoke.onShoot(shooter, stack);
         GunBarrelHeat.onShoot(shooter, stack);
+        ReactiveFinish.onShoot(shooter, stack);
         // 远端玩家也记录一次, 供第三人称火光按手过滤。
         com.ssscript.taczfixes.client.util.dual.ThirdPersonFlashHandTracker.record(shooter, stack);
     }

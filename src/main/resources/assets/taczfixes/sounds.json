@@ -1,5 +1,14 @@
 {
   "fire_noise_ring": {
     "sounds": ["taczfixes:fire_noise_ring"]
+  },
+  "bullet_hit_metal": {
+    "subtitle": "subtitles.taczfixes.bullet_hit_metal",
+    "sounds": [
+      "taczfixes:bullet_hit_metal_1",
+      "taczfixes:bullet_hit_metal_2",
+      "taczfixes:bullet_hit_metal_3",
+      "taczfixes:bullet_hit_metal_4"
+    ]
   }
 }

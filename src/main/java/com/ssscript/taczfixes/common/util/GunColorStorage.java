@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.common.util;
 
 import com.tacz.guns.api.item.nbt.GunItemDataAccessor;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Arrays;
@@ -12,6 +13,7 @@ public final class GunColorStorage {
     public static final String TAG_KEY = "TaczFixesGunColor";
     private static final String TARGETS_KEY = "targets";
     private static final String CAMO_KEY = "camo";
+    private static final String CREATIVE_CAMO = "creative_camo";
     public static final int MAX_CLUSTERS = 32;
     /** 迷彩 id 最长长度(资源位置完整写法), 与网络包上限一致。 */
     public static final int MAX_CAMO_LENGTH = 128;
@@ -66,9 +68,11 @@ public final class GunColorStorage {
 
     /** 当前应用的动态迷彩 id, 空串表示无迷彩。 */
     public static String getCamo(ItemStack stack) {
-        // A gun saved before the reactive finishes were locked may already have one equipped.
         String camo = storedCamo(stack);
-        return GunArchive.canUseCamo(stack, camo) ? camo : "";
+        if (GunArchive.canUseCamo(stack, camo)) return camo;
+        // Observers can render this exact creative selection without granting the challenge.
+        CompoundTag color = colorTag(stack);
+        return color != null && camo.equals(color.getString(CREATIVE_CAMO)) ? camo : "";
     }
 
     static String storedCamo(ItemStack stack) {
@@ -80,20 +84,20 @@ public final class GunColorStorage {
 
     /** 设置/清除动态迷彩, 保留调色板。 */
     public static void setCamo(ItemStack stack, String camoId) {
+        setCamo(stack, camoId, null);
+    }
+
+    public static void setCamo(ItemStack stack, String camoId, Player player) {
         if (stack == null || stack.isEmpty()) return;
-        if (!GunArchive.canUseCamo(stack, camoId)) return;
-        String safe = camoId == null ? "" : camoId;
-        if (safe.length() > MAX_CAMO_LENGTH) {
-            safe = safe.substring(0, MAX_CAMO_LENGTH);
-        }
-        String camo = safe;
+        String camo = camoId == null ? "" : camoId;
+        if (camo.length() > MAX_CAMO_LENGTH || !GunArchive.canSelectCamo(stack, camo, player)) return;
+        boolean creative = player != null && player.isCreative() && !GunArchive.canUseCamo(stack, camo);
         ItemNbt.mutate(stack, tag -> {
             CompoundTag color = tag.getCompound(TAG_KEY);
-            if (camo.isEmpty()) {
-                color.remove(CAMO_KEY);
-            } else {
-                color.putString(CAMO_KEY, camo);
-            }
+            if (camo.isEmpty()) color.remove(CAMO_KEY);
+            else color.putString(CAMO_KEY, camo);
+            if (creative) color.putString(CREATIVE_CAMO, camo);
+            else color.remove(CREATIVE_CAMO);
             if (color.isEmpty()) {
                 tag.remove(TAG_KEY);
             } else {

@@ -73,7 +73,7 @@ public class ClientMessageGunColor {
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (message.slotId.isEmpty()) {
             GunColorStorage.set(gunStack, targets);
-            GunColorStorage.setCamo(gunStack, message.camo);
+            GunColorStorage.setCamo(gunStack, message.camo, player);
             if (message.cosmetics != null) message.cosmetics.save(gunStack);
         } else {
             ItemStack item;

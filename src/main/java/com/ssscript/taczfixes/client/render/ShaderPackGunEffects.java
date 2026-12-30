@@ -135,7 +135,7 @@ public final class ShaderPackGunEffects {
             batch.texture = texture;
             batch.surface = surface;
             // Attachment parts have a different rest frame. Use the same unprojected fallback as direct draws.
-            batch.project = surface.camo().challenge() && item == gun;
+            batch.project = surface.camo().projected() && item == gun;
             batch.ornaments = batch.project ? FinishOrnaments.create(surface.camo().motion(), context) : null;
             batch.style = style;
             batch.view.set(view);

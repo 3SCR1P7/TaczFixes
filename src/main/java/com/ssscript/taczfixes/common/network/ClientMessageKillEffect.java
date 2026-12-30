@@ -64,7 +64,7 @@ public record ClientMessageKillEffect(ResourceLocation gunId, int slot, KillEffe
             IGun gun = IGun.getIGunOrNull(stack);
             if (gun == null || !message.gunId.equals(gun.getGunId(stack))) return;
             int size = message.size == -1 ? GunArchive.effectSize(stack) : message.size;
-            GunArchive.selectEffect(stack, message.effect, size, message.targets);
+            GunArchive.selectEffect(player, stack, message.effect, size, message.targets);
             player.inventoryMenu.broadcastChanges();
         });
         context.setPacketHandled(true);

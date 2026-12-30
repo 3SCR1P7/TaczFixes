@@ -1,6 +1,8 @@
 // Projected finishes share a single clock with their floating ornaments.
 #define TACZFIXES_REACTIVE_FINISH
 uniform vec3 FinishActions; // normalized time since kill, reload and inspect
+uniform vec2 FinishDynamics; // charge, extra flow time in ticks
+vec3 rfViewPosition = vec3(0.0);
 const float rfTau = 6.2831853;
 
 vec3 rfEnvelope() {
@@ -620,6 +622,464 @@ vec4 rfCrown(vec2 q, float time, vec3 fx, float aa) {
     return vec4(tint * (1.15 + 0.35 * fx.x), shape);
 }
 
+// Fold a single notched petal into a five-petal blossom. The cut at the tip
+// stays visible on the large crest, while the small inlays lose it at distance.
+float rfSakuraFlower(vec2 p, float turn, float aa) {
+    float sector = rfTau / 5.0;
+    float angle = mod(atan(p.y, p.x + 0.00001) + turn, sector) - 0.5 * sector;
+    vec2 petal = length(p) * vec2(cos(angle), abs(sin(angle)));
+    float edge = length((petal - vec2(0.53, 0.0)) * vec2(1.0, 1.43)) - 0.46;
+    float notch = petal.x - 0.80 - 1.38 * petal.y;
+    return 1.0 - smoothstep(-aa, aa, max(edge, notch));
+}
+
+vec4 rfSakuraMoon(vec2 p, float time, vec3 fx, float aa, float fine) {
+    vec2 q = vec2(p.x + 3.8, -p.y - 1.35);
+    vec2 moon = q - vec2(0.0, 0.31 + 0.26 * fx.z);
+    float r = length(moon);
+    float radius = 1.55 - 0.22 * fx.y + 0.13 * fx.x;
+    float front = abs(q.x) + 0.44 * abs(q.y);
+    float surge = fx.x * exp(-0.98 * abs(front - 26.0 * FinishActions.x));
+    float glint = 0.5 + 0.5 * cos(0.88 * q.x - 2.0 * time - 0.81 * q.y);
+    vec3 gold = mix(vec3(0.83, 0.38, 0.11), vec3(1.0, 0.89, 0.55), glint);
+    vec3 ivory = vec3(1.0, 0.91, 0.82);
+    vec3 ink = vec3(0.043, 0.035, 0.115);
+    vec3 sky = mix(ink, vec3(0.55, 0.075, 0.23), exp(-0.44 * abs(q.y)));
+    sky += vec3(0.33, 0.04, 0.055) * exp(-1.45 * abs(r - radius));
+    float disk = 1.0 - smoothstep(radius - aa, radius + aa, r);
+    vec3 scarlet = mix(vec3(0.88, 0.025, 0.14), vec3(1.0, 0.72, 0.52), smoothstep(-1.4, 1.5, moon.y));
+    vec3 color = mix(sky, scarlet, disk);
+    float rim = rfLine(r - radius, 0.055, aa);
+    rim = max(rim, fine * rfLine(r - radius - 0.19 - 0.16 * fx.z, 0.027, aa));
+    color = mix(color, ivory, rim);
+
+    // Two ink ridges silhouette the lower edge of the moon. Gold follows the nearer crest.
+    float ridge = q.y + 0.48 + 0.55 * cos(0.62 * q.x) + 0.23 * sin(1.7 * q.x);
+    float distant = ridge - 0.42 + 0.42 * sin(1.12 * q.x + 0.8);
+    color = mix(vec3(0.39, 0.11, 0.28), color, smoothstep(-aa, aa, distant));
+    color = mix(ink + vec3(0.15, 0.016, 0.078) * exp(-1.4 * abs(ridge)), color, smoothstep(-aa, aa, ridge));
+    float crest = rfLine(ridge, 0.047, aa);
+    float glow = (rim * 0.75 + disk * 0.35) * smoothstep(-aa, aa, min(ridge, distant));
+
+    // Narrow bands of gilded mist drift across the landscape.
+    vec2 cloud = q + vec2(0.65 * sin(time + q.y) + 0.46 * fx.y, 0.0);
+    cloud.x += floor((cloud.y + 0.9) / 2.5) * 3.3;
+    cloud = mod(cloud + vec2(0.7, 0.9), vec2(8.1, 2.5)) - vec2(4.05, 1.25);
+    float curl = length(vec2(max(abs(cloud.x) - 1.21, 0.0), cloud.y)) - 0.17;
+    float mist = max(rfLine(curl, 0.039, aa), rfLine(rfBox(cloud + vec2(0.71, 0.17), vec2(1.95, 0.0)), 0.041, aa));
+    float foil = max(crest, mist * fine);
+    color = mix(color, gold, foil);
+    rfAlloy = foil;
+    glow += foil * (0.22 + 0.36 * glint);
+
+    // Sprays of blossoms follow the same meandering stem on long and short guns.
+    float stem = 1.03 + 0.71 * sin(q.x * 0.73) + 0.24 * cos(1.54 * q.x);
+    float branch = mod(q.y - stem + 2.7, 5.4) - 2.7;
+    float outside = smoothstep(1.20, 2.45, abs(q.x));
+    float wood = rfLine(branch, 0.084, aa) * outside;
+    color = mix(color, ink, wood);
+    color = mix(color, gold, rfLine(branch - 0.08, 0.028, aa) * outside * fine);
+    float bud = floor((q.x + 1.15) / 2.3);
+    float x = bud * 2.3;
+    float y = 1.03 + 0.71 * sin(x * 0.73) + 0.24 * cos(1.54 * x);
+    vec2 flower = vec2(q.x - x, mod(q.y - y + 2.7, 5.4) - 2.7);
+    if (abs(bud) > 0.5 && abs(flower.y) < 1.25 && fine > 0.0) {
+        float scale = (0.54 + 0.15 * sin(4.3 * bud)) * (1.0 + 0.50 * fx.z + 0.25 * surge);
+        vec2 petal = flower / scale;
+        float blossom = rfSakuraFlower(petal, bud * 2.4 + 0.21 * sin(time + bud), aa / scale) * fine;
+        float core = rfLine(length(petal), 0.18, aa / scale) * fine;
+        vec3 silk = mix(vec3(0.91, 0.08, 0.34), vec3(1.0, 0.86, 0.89), smoothstep(0.12, 0.86, length(petal)));
+        color = mix(color, silk, blossom);
+        color = mix(color, ivory, core);
+        glow += blossom * (0.27 + 0.50 * fx.z) + core;
+    }
+    color += vec3(0.90, 0.28, 0.19) * surge + vec3(0.22, 0.12, 0.04) * fx.y * disk;
+    return vec4(color, glow + surge + 0.42 * fx.y * disk);
+}
+
+vec4 rfSakuraCrest(vec2 q, float time, vec3 fx, float aa) {
+    float radius = 0.72 + 0.055 * fx.x - 0.09 * fx.y;
+    float outer = length(q) - radius;
+    float inner = length(q - vec2(0.29, 0.18)) - radius * 0.93;
+    float crescent = 1.0 - smoothstep(-aa, aa, max(outer, -inner));
+    float halo = rfLine(outer - 0.11, 0.017, aa) * smoothstep(-0.06, 0.12, inner);
+    vec2 bud = (q - vec2(0.22, 0.12)) / (0.44 + 0.21 * fx.z + 0.07 * fx.x);
+    float petals = rfSakuraFlower(bud, time + rfTau * FinishActions.y, 2.0 * aa);
+    float heart = rfLine(length(bud), 0.15, 2.0 * aa);
+    vec3 color = mix(vec3(1.0, 0.12, 0.21), vec3(1.0, 0.82, 0.41), smoothstep(-0.68, 0.54, q.y));
+    color = mix(color, vec3(1.0, 0.56, 0.75), petals);
+    color = mix(color, vec3(1.0, 0.96, 0.79), max(halo, heart));
+    return vec4(color, max(max(crescent, halo), max(petals, heart)));
+}
+
+// Midnight Clocktower. Polished brass over a skeleton movement and a midnight-blue glass vaulted gallery.
+vec3 rfBrass(float light) {
+    vec3 bronze = mix(vec3(0.26, 0.078, 0.022), vec3(0.98, 0.61, 0.18), smoothstep(0.09, 0.67, light));
+    return mix(bronze, vec3(1.0, 0.968, 0.73), smoothstep(0.60, 1.0, light));
+}
+
+vec4 rfEscapement(vec2 p, float angle, float teeth, float aa) {
+    float r = length(p);
+    float a = atan(p.y, p.x + 0.00001) + angle;
+    float tooth = smoothstep(-0.43, 0.39, cos(a * teeth));
+    float spokes = abs(sin(a * 3.0 + 0.62 * r)) * r * 0.34;
+    float cut = max(0.71 - r, r - 0.86 - 0.112 * tooth);
+    float d = min(cut, min(max(spokes - 0.037, r - 0.78), abs(r - 0.164) - 0.108));
+    float bevel = rfLine(d + 0.019, 0.017, aa);
+    float polish = 0.46 + 0.24 * sin(a * 2.0 + 1.48 * r) + 0.14 * cos(43.0 * r);
+    vec3 gold = rfBrass(polish + 0.38 * bevel + 0.22 * rfLine(r - 0.78, 0.011, aa));
+    return vec4(gold, 1.0 - smoothstep(-aa, aa, d));
+}
+
+float rfClockNeedle(vec2 p, float length, float width, float aa) {
+    float stem = rfBox(p - vec2(0.0, 0.40 * length), vec2(width * 0.39, length * 0.60));
+    float tip = abs(p.x) + 0.41 * abs(p.y - 0.72 * length) - width;
+    return 1.0 - smoothstep(-aa, aa, min(stem, tip));
+}
+
+vec4 rfClockwork(vec2 p, float time, vec3 fx, float aa, float fine) {
+    vec2 q = vec2(p.x + 3.8, -p.y - 1.35);
+    float drive = time + rfTau * (FinishActions.x - FinishActions.y);
+    float sweep = fx.x * exp(-0.94 * abs(length(q) - 19.0 * FinishActions.x));
+    float x = abs(q.x);
+    float glint = 0.5 + 0.5 * sin(x * 1.15 + q.y * 1.77 - 2.0 * drive);
+    vec3 gold = rfBrass(0.35 + 0.55 * glint + 0.5 * sweep);
+    vec3 star = vec3(0.41, 0.92, 1.0);
+    vec2 vault = vec2(mod(x + 0.54, 4.2) - 2.1, q.y);
+    float arch = length(vec2(abs(vault.x) + 0.93, max(0.0, vault.y + 0.86))) - 3.0;
+    float panes = 0.5 + 0.5 * cos(3.0 * vault.x - 1.2 * vault.y) * sin(2.6 * vault.y + time);
+    vec3 color = mix(vec3(0.011, 0.016, 0.061), vec3(0.047, 0.18, 0.42), panes);
+    float stars = rfStars(q * 1.67, time * 3.0, aa * 1.67) * fine;
+    color += star * stars;
+    // Meshed wheels recede behind the pierced upper bridge, in two different planes.
+    vec2 largeWheel = vec2(mod(x + 0.62, 7.4) - 3.7, q.y + 0.68);
+    vec2 pinion = vec2(mod(x - 1.83, 7.4) - 3.7, q.y - 0.51);
+    vec4 wheel = rfEscapement(largeWheel / 1.91, drive, 24.0, aa * 0.53);
+    vec4 gear = rfEscapement(pinion / 1.04, -drive * 2.0, 12.0, aa);
+    vec4 rear = rfEscapement(vec2(mod(x + 3.25, 7.4) - 3.7, q.y + 1.16) / 1.54, -drive, 20.0, aa * 0.65);
+    color = mix(color, rear.bgr * vec3(0.22, 0.41, 0.63), rear.a);
+    color = mix(color, wheel.rgb * (0.52 + 0.42 * glint), wheel.a);
+    color = mix(color, gear.rgb, gear.a);
+    float bridge = abs(arch + 0.105) - 0.14;
+    float sliver = rfLine(bridge, 0.035, aa);
+    float runner = abs(q.y + 0.29 * sin(0.86 * x)) - 1.82 - 0.38 * cos(1.49 * x);
+    float fillet = max(rfLine(runner, 0.059, aa), rfLine(runner - 0.19, 0.024, aa) * fine);
+    color = mix(color, vec3(0.064, 0.053, 0.105), 1.0 - smoothstep(-aa, aa, bridge));
+    color = mix(color, gold, max(sliver, fillet));
+    float light = rfLine(arch + 0.11, 0.021, aa) * fine;
+    color += light * star * (0.61 + glint + fx.z);
+    float glow = light + stars + 0.14 * (wheel.a + gear.a) + 0.27 * (sliver + fillet);
+    rfAlloy = max(max(gear.a, wheel.a), max(sliver, fillet));
+    // Rotating chapter ring, sunburst engraving, moon phase, minute divisions and blued hands.
+    float size = 2.03 + 0.29 * fx.z - 0.23 * fx.y;
+    vec2 d = q / size;
+    float r = length(d);
+    if (r < 1.31 + aa) {
+        float pixel = aa / size;
+        float a = atan(d.x, d.y + 0.00001);
+        float rays = 0.5 + 0.5 * sin(a * 36.0 - r * 4.0 + 2.0 * time);
+        float turn = a + 0.52 * fx.z + rfTau * FinishActions.y;
+        float mask = 1.0 - smoothstep(1.026 - pixel, 1.026 + pixel, r);
+        vec3 face = vec3(0.024, 0.041, 0.12) + vec3(0.062, 0.16, 0.27) * (rays * 0.61 + 0.77 * glint) * (1.0 - smoothstep(0.50, 0.69, r));
+        vec2 sky = d - vec2(0, 0.29);
+        float moon = max(length(sky) - 0.225, 0.198 - length(sky - vec2(0.14 + 0.079 * cos(time), 0.06)));
+        float crescent = 1.0 - smoothstep(-pixel, pixel, moon);
+        face += vec3(0.92, 0.81, 0.44) * crescent + star * (0.38 * exp(-10.0 * abs(moon)) + stars);
+        float bezel = abs(r - 0.954) - 0.065;
+        float band = max(rfLine(bezel, 0.014, pixel), rfLine(r - 0.616, 0.014, pixel));
+        float trim = max(rfLine(r - 0.939, 0.042, pixel), rfLine(r - 0.565, 0.009, pixel));
+        float ticks = rfLine(sin(turn * 30.0) * 0.026, 0.006, pixel) * rfLine(r - 0.848, 0.037, pixel);
+        vec2 numeral = vec2(sin(turn * 6.0) * 0.125, r - 0.741);
+        float hour = rfLine(abs(numeral.x) + 0.26 * abs(numeral.y), 0.026, pixel);
+        hour = max(hour, rfLine(abs(numeral.y) - 0.083, 0.008, pixel) * rfLine(numeral.x, 0.058, pixel));
+        float graduations = max(ticks * fine, hour);
+        vec3 brass = rfBrass(0.67 + 0.32 * cos(2.0 * a - 2.0 * time) + 0.21 * sin(85.0 * r));
+        face = mix(face, brass, max(trim, graduations));
+        face += vec3(1.0, 0.86, 0.50) * band;
+        float hands = max(rfClockNeedle(rfTurn(drive) * d, 0.78, 0.053, pixel),
+                          rfClockNeedle(rfTurn(2.09 - 2.09 * fx.z + 0.18 * sin(time)) * d, 0.53, 0.067, pixel));
+        float second = rfClockNeedle(rfTurn(floor(60.0 * time / rfTau) * rfTau * 0.1) * d, 0.88, 0.022, pixel);
+        face = mix(face, vec3(1.0, 0.36, 0.12), second * fine);
+        face = mix(face, vec3(0.78, 1.0, 1.0), hands);
+        face = mix(face, brass, rfLine(r, 0.091, pixel));
+        float orbit = rfLine(r - 1.14, 0.011, pixel) * smoothstep(0.1, 0.3, abs(cos(3.0 * a - time)));
+        float jewel = rfLine(rfStar(rfTurn(time) * d - vec2(1.14, 0)), 0.17, pixel * 2.0);
+        color = mix(color, face, mask) + star * (jewel + 0.8 * orbit);
+        glow = mix(glow, hands + 0.36 * graduations + 0.49 * crescent + 0.36 * band, mask) + jewel + orbit;
+        rfAlloy = mix(rfAlloy, max(max(trim, band), graduations), mask);
+    }
+    color += sweep * vec3(0.42, 0.81, 1.0) * (0.24 + rfAlloy);
+    return vec4(color, glow + sweep);
+}
+
+// Piecewise linear ridges keep fracture edges sharp at both scales.
+float rfRidge(float x, float seed) {
+    return mix(rfHash(vec2(floor(x), seed)), rfHash(vec2(floor(x) + 1.0, seed)), fract(x)) - 0.5;
+}
+
+// Distances to the closest two inclusions determine the shard, its chipped edge and fracture width.
+vec3 rfObsidian(vec2 p) {
+    vec2 tile = floor(p);
+    vec2 f = p - tile;
+    float first = 5.0, second = 5.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 cell = vec2(i, j);
+            float seed = rfHash(tile + cell);
+            vec2 pos = cell + 0.09 + 0.82 * vec2(seed, fract(seed * 71.73)) - f;
+            float d = dot(pos, pos);
+            if (d < first) {
+                second = first;
+                first = d;
+                id = seed;
+            } else second = min(d, second);
+        }
+    }
+    return vec3(sqrt(second) - sqrt(first), id, sqrt(first));
+}
+
+vec4 rfMoltenCore(vec2 p, float time, vec3 fx, float aa, float fine) {
+    vec2 q = vec2(p.x + 3.8, -p.y - 1.35);
+    // The crust stays in bind pose. The reservoir behind it shifts with the actual animated view ray.
+    vec2 sway = rfViewPosition.xy / max(0.32, length(rfViewPosition));
+    float speed = time + rfTau * (FinishDynamics.y / 200.0);
+    float reload = FinishActions.y;
+    float drain = smoothstep(0.02, 0.29, reload) * (1.0 - smoothstep(0.36, 0.70, reload));
+    float surge = smoothstep(0.44, 0.71, reload) * (1.0 - smoothstep(0.73, 1.0, reload));
+    float wake = smoothstep(0.05, 0.46, FinishActions.z - 0.012 * abs(q.x)) * (1.0 - smoothstep(0.63, 1.0, FinishActions.z));
+    float heat = max(FinishDynamics.x, fx.x) + 0.79 * wake + 1.12 * surge;
+    float x = q.x;
+    float path = rfRidge(x * 0.46, 11.0) * 1.37 + rfRidge(x * 1.45, 37.0) * 0.62
+               + rfRidge(x * 4.3, 18.0) * 0.27 + rfRidge(x * 12.6, 22.0) * 0.11;
+    vec2 grain = vec2(rfMist(q * 2.6), rfMist(q * 2.6 + 8.5)) - 0.5;
+    vec2 rock = q + 0.23 * grain + 0.066 * vec2(rfMist(q * 9.0), rfMist(q * 9.0 - 73.0));
+    vec3 shard = rfObsidian(rock * vec2(0.57, 0.79) + vec2(q.y * 0.19, 0.0));
+    float distanceToVein = abs(rock.y - path);
+    float width = 0.29 + 0.22 * rfRidge(x * 0.94, 31.0) + 0.14 * rfRidge(x * 2.45, 3.0);
+    float trunk = distanceToVein - width;
+    float soot = rfMist(q * 0.91 + 2.3);
+    float splits = 0.84 * shard.x - (0.018 + 0.079 * soot * soot + 0.043 * exp(-distanceToVein));
+    float crack = min(trunk, splits);
+    float rim = rfLine(crack - 0.032, 0.019, aa);
+    float wall = exp(-7.4 * abs(crack));
+    float facet = shard.y * 6.28 + 0.75 * rock.x - 0.83 * rock.y + dot(sway, vec2(1.5, 2.3));
+    float gloss = smoothstep(0.26, 1.0, cos(facet + shard.z * 1.1));
+    float flake = smoothstep(0.83, 1.0, sin(2.0 * facet + 3.8 * shard.z + grain.x * 0.83));
+    vec3 glass = mix(vec3(0.011, 0.008, 0.022), vec3(0.102, 0.077, 0.154), shard.z * 0.67 + 0.37 * soot);
+    glass += vec3(0.09, 0.095, 0.17) * (gloss + flake * (0.3 + shard.z)) * (0.5 + 0.46 * shard.y);
+    glass += vec3(0.41, 0.40, 0.57) * gloss * (0.31 * wall + 0.64 * rim) * fine;
+    // Domain-warped convection: different layers fold over one another under a rigid fracture mask.
+    vec2 liquid = q + sway * vec2(3.3, 2.62);
+    liquid.y += 0.67 * drain - 0.26 * surge - 0.16 * sin(liquid.x * 1.4 + speed * 2.0 + sway.x * 4.0);
+    vec2 eddy = vec2(cos(speed), sin(speed));
+    vec2 flow = liquid * vec2(0.82, 1.58);
+    vec2 curl = vec2(rfMist(flow + eddy), rfMist(flow * 1.36 - eddy.yx + 7.0));
+    vec2 fold = flow + 1.52 * curl + vec2(0.66 * cos(speed * 2.0), 0.96 * sin(speed * 2.0));
+    float churn = 0.62 * rfMist(fold) + 0.26 * rfMist(2.39 * fold + eddy) + 0.12 * rfMist(5.7 * flow - eddy);
+    float hot = smoothstep(0.31, 0.77, churn + 0.055 * heat);
+    float foam = exp(-31.0 * abs(churn - 0.57));
+    float ripple = sin(3.9 * liquid.x + 2.9 * liquid.y + 7.7 * churn - 2.0 * speed);
+    float wave = 0.057 * ripple + 0.043 * sin(1.7 * liquid.x - 2.0 * speed + sway.y * 5.0);
+    float surface = crack + 0.033 - 0.053 * heat + drain * (0.42 + 0.15 * sin(x * 0.61));
+    float level = 1.0 - smoothstep(-aa, aa, surface + wave * exp(-2.2 * distanceToVein));
+    float molten = level * (1.0 - drain * 0.95);
+    float core = smoothstep(0.0, 0.25, -trunk);
+    float light = 0.26 + 0.47 * hot + 0.17 * core + 0.18 * foam + 0.23 * heat + 0.081 * ripple;
+    vec3 lava = mix(vec3(0.49, 0.008, 0.002), vec3(1.0, 0.19, 0.004), smoothstep(0.10, 0.61, light));
+    lava = mix(lava, vec3(1.0, 0.78, 0.045), smoothstep(0.48, 0.89, light));
+    lava = mix(lava, vec3(1.0, 0.99, 0.66), smoothstep(0.88, 1.23, light));
+    float leakage = (0.36 + 0.46 * hot + 0.47 * heat) * (1.0 - 0.96 * drain);
+    vec3 color = glass * (1.0 - 0.81 * smoothstep(0.0, 0.08, -crack));
+    color += vec3(1.0, 0.125, 0.006) * leakage * (0.63 * wall + 0.30 * exp(-2.0 * distanceToVein));
+    color += vec3(1.0, 0.41, 0.077) * rim * leakage * fine;
+    color = mix(color, lava, molten);
+    rfAlloy = (0.26 + 0.59 * gloss) * (1.0 - molten);
+    return vec4(color, molten * light + leakage * (0.36 * wall + 0.29 * rim));
+}
+
+// Stormbreaker. Each fork shares the parent channel at its root. Coarse and fine leaders move at different rates.
+float rfLeader(float x, float time) {
+    return 0.99 * rfRidge(x * 0.77, 8.0) + 0.41 * rfRidge(x * 2.4, 3.0)
+         + 0.29 * rfRidge(x * 5.6 + 0.61 * sin(4.0 * time), 16.0)
+         + 0.17 * rfRidge(x * 13.0 + 1.36 * cos(time * 7.0), 1.0)
+         + 0.39 * sin(1.06 * x + 2.0 * time);
+}
+
+vec4 rfStorm(vec2 p, float time, vec3 fx, float aa, float fine) {
+    vec2 q = vec2(p.x + 3.8, -p.y - 1.35);
+    float span = abs(q.x);
+    float r = length(q);
+    float pulse = fx.x * exp(-0.91 * abs(span - 18.0 * FinishActions.x));
+    float draw = fx.y * exp(-0.74 * abs(span - 16.0 * (1.0 - FinishActions.y)));
+    float flicker = pow(max(0.0, cos(4.0 * time + 0.48 * sin(13.0 * time))), 14.0);
+    float strike = 0.18 + 0.47 * flicker + pulse + 0.68 * draw;
+    // Curl the anvil cloud into a cyclone over the receiver. Ripples light the underside of the cloud.
+    vec2 wind = vec2(cos(time), sin(time));
+    vec2 sky = rfTurn((2.75 + 0.42 * sin(time * 2.0) + fx.z) / (1.0 + 0.34 * r * r)) * q;
+    vec2 cloud = sky * vec2(0.32, 0.68) + 0.41 * wind;
+    float rolls = rfMist(cloud + 0.43 * wind.yx);
+    vec2 warp = cloud + vec2(rolls, rfMist(cloud.yx * 1.36 - wind)) * 0.83;
+    float vapor = 0.49 * rolls + 0.31 * rfMist(warp * 2.36) + 0.14 * rfMist(warp * 5.49 + wind) + 0.06 * rfMist(warp * 12.4);
+    float silver = exp(-17.0 * abs(vapor - 0.49));
+    float horizon = 0.5 + 0.5 * sin(0.57 * q.x + q.y * 1.7 + time);
+    vec3 blue = vec3(0.024, 0.46, 1.0), violet = vec3(0.41, 0.12, 0.96);
+    vec3 skyColor = mix(blue, violet, 0.82 * horizon);
+    vec3 color = vec3(0.011, 0.024, 0.086) + skyColor * (0.11 + 0.72 * smoothstep(0.35, 0.74, vapor));
+    color += vec3(0.12, 0.44, 0.64) * silver * (0.35 + strike);
+    // Two ranges with cold rim light, falling rain and electrical reflections in the valley.
+    float ridge = -1.38 + 1.32 * rfRidge(q.x * 0.53, 24.0) + 0.66 * rfRidge(q.x * 1.44, 5.0) + 0.32 * rfRidge(q.x * 4.3, 9.0);
+    float mountain = ridge - q.y;
+    float back = mountain + 0.34 + 1.2 * rfRidge(q.x * 0.85, 21.0);
+    color = mix(color, vec3(0.027, 0.095, 0.24), smoothstep(-aa, aa, back) * 0.78);
+    color = mix(color, vec3(0.009, 0.016, 0.065), smoothstep(-aa, aa, mountain));
+    float snow = max(rfLine(mountain, 0.024, aa), 0.49 * rfLine(back, 0.027, aa));
+    float rain = rfMist(vec2(16.1 * (q.x - q.y * 0.43), q.y * 1.6 + sin(time * 3.0)));
+    rain = smoothstep(0.76, 0.98, rain) * (0.44 + 0.43 * sin(q.y * 6.0 + time * 23.0)) * fine;
+    color += vec3(0.29, 0.75, 1.0) * (snow * (0.32 + strike) + rain * 0.66);
+    float channel = rfLeader(q.x, time);
+    float d = abs(q.y - channel);
+    float fork = 0.0, corona = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float dir = i == 0 ? 1.0 : -1.0;
+        float u = mod(q.x * dir + 1.72, 3.6);
+        float k = q.x - u * dir;
+        float split = dir * u * (0.58 + 0.31 * rfRidge(k, 6.0)) + min(1.0, u * 3.0) * (0.62 * rfRidge(u * 2.3, floor(k * 2.0)) + 0.24 * rfRidge(u * 7.8, 41.0));
+        float b = abs(q.y - mix(channel, rfLeader(k, time), smoothstep(0.0, 0.81, u)) - split);
+        float fade = 1.0 - smoothstep(0.41, 3.48, u);
+        fork += rfLine(b, 0.027 * fade, aa) * fade;
+        corona += exp(-6.0 * b) * fade;
+    }
+    float arc = rfLine(d, 0.033 + 0.052 * strike, aa) + 0.87 * fork * fine;
+    float aura = exp(-3.71 * d) * (0.76 + strike) + 0.48 * corona;
+    // A rotating, three-armed eye of plasma. The center opens during inspection and compresses on reload.
+    vec2 core = q / (1.08 + 0.38 * fx.z - 0.35 * fx.y + 0.18 * fx.x);
+    float len = length(core);
+    float phase = atan(core.y, core.x + 0.00001) * 3.0 + time * 4.0 + len * 5.7 + vapor * 3.0;
+    float field = exp(-1.67 * abs(len - 1.02)) * (0.19 + 0.81 * smoothstep(0.16, 1.0, cos(phase)));
+    float eye = length(core * vec2(0.67, 1.38));
+    float flare = exp(-3.9 * eye) + exp(-6.6 * abs(core.y) - 0.83 * abs(core.x)) * 0.55;
+    vec3 ion = mix(vec3(0.026, 0.48, 1.0), vec3(0.17, 0.95, 1.0), 0.51 + 0.49 * sin(span - 3.0 * time));
+    color += ion * aura + vec3(0.034, 0.62, 1.0) * (field + flare) * (1.2 + strike);
+    color += vec3(0.82, 0.98, 1.0) * (arc * (0.84 + strike) + flare + 0.37 * field * field);
+    rfAlloy = snow * 0.68;
+    return vec4(color, arc + aura * 0.47 + 0.19 * snow + field * 0.66 + flare + 0.23 * strike * silver);
+}
+
+// Chaos Gate. A staggered triangular lattice gives regular hexagons, including across seams.
+vec2 rfHoneycomb(vec2 p) {
+    const vec2 spacing = vec2(1.0, 1.7320508);
+    vec2 a = mod(p, spacing) - 0.5 * spacing;
+    vec2 b = mod(p + spacing * 0.5, spacing) - 0.5 * spacing;
+    vec2 cell = dot(a, a) < dot(b, b) ? a : b;
+    vec2 h = abs(cell);
+    return vec2(0.5 - max(h.x, dot(h, vec2(0.5, 0.8660254))), rfHash(floor(2.0 * (p - cell) + 0.5)));
+}
+
+// A distant body is lit on the side facing the disk and stretched into a tidal tail as it falls.
+vec4 rfInfall(vec2 p, float phase, float seed, float aa) {
+    float u = fract(phase + seed);
+    float radius = 1.02 + 10.4 * (1.0 - u * u);
+    float angle = 8.2 * seed + u * (2.7 + 4.6 * u);
+    vec2 orbit = vec2(cos(angle), sin(angle));
+    vec2 center = orbit * radius * vec2(1.0, 0.31);
+    vec2 tangent = normalize(vec2(-orbit.y, orbit.x * 0.31) - 0.32 * orbit);
+    vec2 delta = p - center;
+    float size = (0.14 + 0.27 * seed) * (1.0 - 0.67 * u * u);
+    float tail = max(0.0, -dot(delta, tangent));
+    float d = length(delta);
+    float wake = exp(-1.67 * tail - 12.0 * abs(dot(delta, vec2(-tangent.y, tangent.x)))) * step(0.0, -dot(delta, tangent));
+    vec2 uv = delta / size;
+    float z = sqrt(max(0.0, 1.0 - dot(uv, uv)));
+    float lit = clamp(0.27 * z - dot(uv, normalize(center)), 0.0, 1.0);
+    float rim = 1.0 - smoothstep(0.04, 0.58, z);
+    float surface = 0.76 + 0.24 * sin(uv.y * 14.0 + uv.x * 4.0 + seed);
+    vec3 tint = mix(vec3(0.19, 0.83, 1.0), vec3(1.0, 0.25, 0.73), seed);
+    vec3 planet = vec3(0.027, 0.012, 0.085) + tint * (surface * lit + 0.56 * rim) + 0.8 * lit * rim;
+    float body = 1.0 - smoothstep(size - aa, size + aa, d);
+    float fade = smoothstep(0.0, 0.11, u) * (1.0 - smoothstep(0.93, 1.0, u));
+    return vec4(mix(tint, planet, body), max(body, wake * (0.39 + u * 0.5)) * fade);
+}
+
+vec4 rfChaosGate(vec2 p, float time, vec3 fx, float aa, float fine) {
+    vec2 q = vec2(p.x + 3.8, -p.y - 1.35);
+    float growth = FinishDynamics.x;
+    float radius = 0.99 + 0.77 * growth + 0.09 * fx.z;
+    float power = 1.0 + 0.53 * growth + 0.65 * fx.x;
+    // The sync tear displaces all layers together. Its red and blue echoes split at the edges.
+    float field = floor(time * 20.0);
+    float row = floor(q.y * 8.0);
+    float line = rfHash(vec2(row, field));
+    float tear = smoothstep(0.923 - 0.10 * fx.x, 1.0, line);
+    q.x += (rfHash(vec2(row + 41.0, field)) - 0.5) * tear * (0.92 + 1.23 * fx.x);
+    vec2 plane = rfTurn(-0.135 + 0.055 * sin(time) + 0.23 * fx.z - 0.11 * fx.y) * q;
+    vec2 h = plane / radius;
+    float r = max(0.001, length(h));
+    float a = atan(h.y, h.x + 0.00001);
+    float lens = 1.0 / max(0.94, r * r);
+    vec2 sky = rfTurn(0.51 * lens) * q * (1.0 - 1.45 * lens);
+    vec2 drift = vec2(sin(time), cos(time));
+    vec2 cloudUV = sky * vec2(0.24, 0.57) + 0.42 * drift;
+    float fog = rfMist(cloudUV) * 0.64 + rfMist(2.75 * cloudUV - drift) * 0.36;
+    float hue = smoothstep(-0.8, 0.85, 0.52 * sky.y - 0.07 * sky.x + 0.51 * sin(0.64 * sky.x + time));
+    vec3 blue = vec3(0.035, 0.51, 1.0), rose = vec3(1.0, 0.045, 0.54);
+    vec3 tint = mix(blue, rose, hue);
+    vec3 color = vec3(0.032, 0.009, 0.084) + tint * smoothstep(0.24, 0.86, fog) * 0.63;
+    vec2 grid = sky * 0.47 + vec2(0.12, 0.29);
+    vec2 cell = rfHoneycomb(grid);
+    float split = 0.022 + tear * 0.073;
+    float edge = rfLine(cell.x - 0.037, 0.009, aa * 0.57);
+    float voltage = 0.5 + 0.5 * cos(cell.y * rfTau + time * 2.0 - 0.53 * r);
+    float signal = smoothstep(0.5, 1.0, voltage) + fx.y + fx.x;
+    vec3 ghosts = blue * rfLine(rfHoneycomb(grid + vec2(split, 0)).x - 0.037, 0.009, aa * 0.55)
+                + rose * rfLine(rfHoneycomb(grid - vec2(split, 0)).x - 0.037, 0.009, aa * 0.55);
+    color *= (0.29 + 0.7 * smoothstep(0.01, 0.075, cell.x)) * (0.51 + 0.78 * cell.y);
+    color += (ghosts * 0.67 + tint * edge) * (0.23 + signal) * fine + tint * signal * exp(-13.0 * cell.x) * 0.37;
+    float dust = rfStars(sky * 1.06, time * 3.0, aa) + 0.55 * rfStars(sky * 2.47, -time * 5.0, aa * 2.47);
+    color += vec3(0.69, 0.79, 1.0) * dust * fine;
+    float glow = (dust + 0.53 * signal * edge) * fine;
+    for (int i = 0; i < 4; i++) {
+        vec4 body = rfInfall(plane, time * (i < 2 ? 1.0 : 2.0) / rfTau, 0.12 + float(i) * 0.235, aa);
+        color = mix(color, body.rgb, body.a);
+        glow += body.a * 0.49;
+    }
+    // Background streamlines wind faster near the capture radius. The central shadow masks them.
+    vec2 rings = vec2(r - 0.14 * sin(3.0 * a - 2.0 * time), a + 2.7 * r - 3.0 * time);
+    float filaments = rfMist(vec2(9.0 * rings.x, 1.9 * sin(rings.y))) * rfMist(h * 3.1 + drift);
+    float spiral = exp(-0.47 * abs(r - 1.4)) * filaments;
+    float shadow = 1.0 - smoothstep(0.975 - aa, 0.98 + aa, r);
+    color = mix(color + vec3(0.49, 0.08, 1.0) * spiral * power, vec3(0.007, 0.001, 0.019), shadow);
+    glow *= 1.0 - shadow;
+    // Far half of the disk bends into two arcs. The near half passes in front of the shadow.
+    float stretch = mix(0.96, 0.74, smoothstep(-0.4, 0.7, h.y));
+    float bend = length(h * vec2(1.0, stretch)) - 1.10;
+    float lanes = 0.54 + 0.46 * sin(78.0 * bend + 3.0 * sin(3.0 * a - 4.0 * time));
+    float arc = exp(-10.0 * abs(bend)) * (0.41 + 0.66 * lanes) * (0.59 + 0.42 * sin(a));
+    float photon = rfLine(r - 0.992, 0.014, aa / radius) + 0.3 * exp(-23.0 * abs(r - 0.99));
+    float x = h.x;
+    float depth = 0.24 / (1.0 + x * x * 0.33);
+    float y = (h.y + depth + 0.026 * sin(2.3 * x - time * 2.0)) / (0.16 + 0.023 * abs(x));
+    float falloff = exp(-0.072 * x * x);
+    float streak = rfMist(vec2(1.2 * x + 2.9 * cos(time * 2.0), 6.2 * y + 1.3 * sin(time * 2.0)));
+    float lane = 0.5 + 0.5 * cos(y * 16.0 + 2.5 * sin(x * 1.6 - time * 4.0) + streak * 3.0);
+    float disk = exp(-1.65 * abs(y)) * (0.92 + lane + streak) * falloff;
+    float haze = exp(-0.53 * abs(y)) * (0.18 + 0.87 * streak) * exp(-0.24 * abs(x));
+    float flare = (arc + disk + photon * 0.56) * power;
+    float highlights = smoothstep(0.85, 2.2, flare) * (0.59 + 0.31 * lane);
+    color += vec3(0.51, 0.045, 1.0) * power * (haze + arc + 0.38 * exp(-3.6 * abs(bend)));
+    color += mix(vec3(0.83, 0.27, 1.0), vec3(0.37, 0.31, 1.0), smoothstep(-2.0, 1.0, h.x)) * flare;
+    color += vec3(1.0, 0.89, 1.0) * (highlights + photon * 0.56);
+    float scope = rfLine(r - 1.91 - 0.21 * fx.z, 0.008, aa) * smoothstep(0.12, 0.24, abs(sin(3.0 * a + time)));
+    float bits = tear * step(0.55, rfHash(vec2(floor(q.x * 1.75), row + field)));
+    vec2 stream = vec2(6.4 * sin(1.3 * log(1.0 + r) + 2.0 * time), sin(5.0 * a - r * 1.8 + time) * 7.0);
+    float speck = smoothstep(0.78, 0.98, rfMist(stream)) * exp(-0.28 * r) * (1.0 - shadow);
+    color += vec3(0.68, 0.47, 1.0) * speck * power * fine;
+    glow += speck * fine;
+    color += fine * (vec3(0.78, 0.76, 1.0) * scope * 0.71 + tint * bits * 0.83);
+    color *= 1.0 - fine * 0.10 * (0.5 + 0.5 * cos(q.y * 47.0 + time * 3.0));
+    rfAlloy = 0.42 * edge * (1.0 - shadow);
+    return vec4(color, glow + flare + haze * 0.45 + fine * (bits + 0.3 * scope));
+}
+
 vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
     if (p.x < -1000.0) return vec4(p0.rgb, 0.0);
     int style = int(p1.x);
@@ -633,7 +1093,12 @@ vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
     else if (style == 1) paint = rfFracture(p, time, fx, aa, fine, p0.rgb);
     else if (style == 2) paint = rfStage(p, time, fx, aa, fine, p0.rgb);
     else if (style == 3) paint = rfClash(p, time, fx, aa, fine);
-    else paint = rfRegalia(p, time, fx, aa, fine);
+    else if (style == 4) paint = rfRegalia(p, time, fx, aa, fine);
+    else if (style == 5) paint = rfSakuraMoon(p, time, fx, aa, fine);
+    else if (style == 6) paint = rfClockwork(p, time, fx, aa, fine);
+    else if (style == 7) paint = rfStorm(p, time, fx, aa, fine);
+    else if (style == 8) paint = rfChaosGate(p, time, fx, aa, fine);
+    else paint = rfMoltenCore(p, time, fx, aa, fine);
     float visible = 1.0 - smoothstep(0.42, 1.55, pixel);
     return mix(vec4(p0.rgb, 0.0), clamp(paint, 0.0, 1.0), visible);
 }
@@ -744,7 +1209,7 @@ vec4 reactiveOrnament(vec2 q, ivec2 sprite, float t) {
             tint = ice ? mix(vec3(0.03, 0.57, 1), vec3(0.85, 1, 1), step(0.0, spin.x))
                        : mix(vec3(1, 0.24, 0.01), vec3(1, 0.95, 0.32), 1.0 - shard);
         }
-    } else {
+    } else if (style == 4) {
         if (mainGlyph) return rfCrown(q, time, fx, aa);
         float phase = 2.0 * time - 0.85 * floor(float(sprite.y - 1) * 0.5);
         vec2 spark = q * vec2(1.0, 0.67);
@@ -752,6 +1217,50 @@ vec4 reactiveOrnament(vec2 q, ivec2 sprite, float t) {
         float diamond = rfLine(abs(spark.x) + abs(spark.y) - 0.5, 0.065, aa);
         shape = max(spike, diamond * max(fx.x, fx.z));
         tint = mix(vec3(1.0, 0.58, 0.035), vec3(1.0, 1.0, 0.77), 0.5 + 0.5 * sin(phase));
+    } else if (style == 5) {
+        if (mainGlyph) return rfSakuraCrest(q, time, fx, aa);
+        vec2 petal = rfTurn(seed + 2.0 * time + 0.74 * sin(seed + 3.0 * time)) * q;
+        petal.x *= 1.55 + 0.62 * sin(seed + 4.0 * time);
+        float edge = length(vec2(petal.x, petal.y * 0.71)) - 0.54 - 0.14 * petal.y;
+        float split = petal.y - 0.54 - 1.23 * abs(petal.x);
+        shape = 1.0 - smoothstep(-aa, aa, max(edge, split));
+        tint = mix(vec3(0.98, 0.12, 0.38), vec3(1.0, 0.91, 0.91), smoothstep(-0.64, 0.69, petal.y));
+    } else if (style == 6) {
+        if (mainGlyph) {
+            // Armillary sphere with a sun, two independently tilted rings and a small moon.
+            vec2 ring = rfTurn(time + 0.64 * fx.z) * q;
+            vec2 outer = rfTurn(-time * 2.0 + rfTau * FinishActions.y) * q;
+            float latitude = length(ring * vec2(1.0, 2.4 + 0.68 * sin(2.0 * time)));
+            float meridian = length(outer * vec2(2.3, 1.0));
+            float armillary = max(rfLine(latitude - 0.92, 0.033, 1.85 * aa), rfLine(meridian - 0.82, 0.038, 1.6 * aa));
+            float sun = rfLine(r, 0.197, aa) + rfLine(rfStar(ring), 0.49, 2.0 * aa);
+            float moon = rfLine(length(outer - vec2(0.0, 0.82)), 0.081, aa);
+            shape = max(max(armillary, moon), max(rfLine(r - 0.64, 0.021, aa), sun));
+            tint = mix(rfBrass(0.72 + 0.28 * sin(6.0 * ring.x + time)), vec3(0.61, 0.98, 1.0), max(moon, min(1.0, sun)));
+        } else {
+            vec2 shard = rfTurn(seed + time) * q;
+            shape = rfLine(abs(shard.x) + 0.48 * abs(shard.y), 0.36, aa);
+            tint = rfBrass(0.66 + 0.31 * sign(shard.x) * cos(time * 3.0 + seed));
+        }
+    } else if (style == 7) {
+        // U carries the local discharge strength, including the weaker return stroke.
+        float charge = clamp(q.x, 0.0, 1.0);
+        float h = abs(q.y);
+        float core = rfLine(h, 0.039 + 0.047 * charge, clamp(0.54 * fwidth(q.y), 0.012, 0.23));
+        float halo = exp(-h * (6.6 - 2.6 * charge));
+        shape = (core + halo * (0.43 + 0.40 * charge)) * smoothstep(0.0, 0.57, charge);
+        tint = mix(vec3(0.046, 0.28, 0.94), vec3(0.78, 0.98, 1.0), halo * (0.24 + 0.76 * charge));
+    } else if (style == 8) {
+        vec2 rot = rfTurn(seed - time * 2.0) * q;
+        float hex = max(abs(rot.x), dot(abs(rot), vec2(0.5, 0.8660254)));
+        shape = sprite.y % 4 == 0 ? rfLine(hex - 0.67, 0.073, aa) : rfLine(rfStar(rot), 0.75, aa * 1.7);
+        tint = mix(vec3(0.19, 0.78, 1.0), vec3(1.0, 0.15, 0.86), 0.5 + 0.5 * sin(3.0 * time + seed));
+        tint += 0.63 * exp(-3.6 * r);
+    } else {
+        vec2 ember = rfTurn(0.45 * sin(2.0 * time + seed)) * q;
+        float shard = max(abs(ember.x + 0.32 * ember.y), abs(ember.y) * 0.45) + 0.14 * abs(ember.y);
+        shape = rfLine(shard, 0.35, aa) + 0.28 * exp(-3.0 * r);
+        tint = mix(vec3(1.0, 0.12, 0.013), vec3(1.0, 0.92, 0.34), smoothstep(-0.47, 0.31, -ember.y + FinishDynamics.x * 0.3));
     }
-    return vec4(tint * (1.11 + 0.54 * fx.x + 0.21 * fx.z), shape);
+    return vec4(tint * (1.11 + 0.54 * fx.x + 0.21 * fx.z), min(1.0, shape));
 }

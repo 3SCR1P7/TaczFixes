@@ -180,7 +180,27 @@ public final class CamoPackScanner {
                 shaderSource,
                 clamp01(readFloat(root, "strength", 1.0f)),
                 clamp01(readFloat(root, "emissive", 0.0f)),
-                readParams(root)));
+                readParams(root),
+                "model".equalsIgnoreCase(readString(root, "projection"))
+                        ? DynamicCamo.Projection.MODEL : DynamicCamo.Projection.UV,
+                readRarity(root, id),
+                readMaterial(root, "metallic"),
+                readMaterial(root, "roughness")));
+    }
+
+    private static DynamicCamo.Rarity readRarity(JsonObject root, ResourceLocation id) {
+        String value = readString(root, "rarity");
+        if (value == null) return DynamicCamo.Rarity.NORMAL;
+        for (DynamicCamo.Rarity rarity : DynamicCamo.Rarity.values()) {
+            if (rarity.name().equalsIgnoreCase(value)) return rarity;
+        }
+        LOGGER.warn("taczfixes: camo {} has unknown rarity '{}', using normal", id, value);
+        return DynamicCamo.Rarity.NORMAL;
+    }
+
+    private static float readMaterial(JsonObject root, String key) {
+        float value = readFloat(root, key, Float.NaN);
+        return Float.isFinite(value) ? clamp01(value) : -1;
     }
 
     private static String readLocalizedName(PackReader reader, ResourceLocation id,
