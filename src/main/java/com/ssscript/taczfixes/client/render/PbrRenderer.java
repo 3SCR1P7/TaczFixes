@@ -74,7 +74,7 @@ public final class PbrRenderer {
     private static AbstractUniform uSceneSkyProjMat;
     private static AbstractUniform uViewRotX, uViewRotY, uViewRotZ;
     private static AbstractUniform uCameraPos;
-    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions, uFinishDynamics;
+    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions, uFinishDynamics, uFinishPlacement;
     private static AbstractUniform uCamoCombat, uCamoHandling;
     static double finishTick;
     private static AbstractUniform uCosmeticId;
@@ -295,8 +295,8 @@ public final class PbrRenderer {
     }
 
     record CamoUniforms(int index, float strength, float emissive, DynamicCamo.Projection projection,
-                        ReactiveFinish.Motion motion, GunStickers stickers) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY);
+                        ReactiveFinish.Motion motion, GunStickers stickers, FinishPlacement placement) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY, FinishPlacement.NONE);
 
         boolean visible() {
             return index > 0 || !stickers.layers().isEmpty();
@@ -1066,6 +1066,7 @@ public final class PbrRenderer {
         TYPES.clear();
         CAMO_TYPES.clear();
         StickerRenderer.release();
+        FinishGeometry.clear();
         com.ssscript.taczfixes.client.util.camo.DynamicCamo.clear();
         if (camoShader != null) {
             try {
@@ -1159,7 +1160,7 @@ public final class PbrRenderer {
         uViewRotX = uViewRotY = uViewRotZ = null;
         uCameraPos = null;
         uPackPass = uPbrLighting = null;
-        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = uFinishDynamics = null;
+        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = uFinishDynamics = uFinishPlacement = null;
         uCamoCombat = uCamoHandling = null;
         uCosmeticId = null;
         uBlurDirection = uCompositeStrength = uWideStrength = uHasScopeMask = null;
@@ -1224,6 +1225,7 @@ public final class PbrRenderer {
         uChallengeCamo = s.safeGetUniform("ChallengeCamo");
         uFinishActions = s.safeGetUniform("FinishActions");
         uFinishDynamics = s.safeGetUniform("FinishDynamics");
+        uFinishPlacement = s.safeGetUniform("FinishPlacement");
         uCamoCombat = s.safeGetUniform("CamoCombat");
         uCamoHandling = s.safeGetUniform("CamoHandling");
         uCosmeticId = s.safeGetUniform("CosmeticId");
@@ -1661,12 +1663,8 @@ public final class PbrRenderer {
         sceneDepthHeight = 0;
         sceneColorCaptured = false;
     }
-    static ReactiveFinish.Motion finishMotion(RenderType type) {
-        return type instanceof PbrType pbr ? pbr.camo.motion() : null;
-    }
-
-    static GunStickers stickers(RenderType type) {
-        return type instanceof PbrType pbr ? pbr.camo.stickers() : GunStickers.EMPTY;
+    static CamoUniforms finishUniforms(RenderType type) {
+        return type instanceof PbrType pbr ? pbr.camo : CamoUniforms.NONE;
     }
 
     public static boolean usesChallengeCamo(RenderType type) {
@@ -1794,7 +1792,7 @@ public final class PbrRenderer {
         DynamicCamo.Entry entry = camoShader == null ? null : DynamicCamo.appliedOn(camoOwner);
         if (entry == null) {
             return stickers.layers().isEmpty() ? CamoUniforms.NONE
-                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers);
+                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE);
         }
         ReactiveFinish finish = ReactiveFinish.find(entry.id());
         ReactiveFinish.Motion motion = null;
@@ -1803,7 +1801,8 @@ public final class PbrRenderer {
                     : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
             motion = ReactiveFinish.motion(finish, camoOwner, holder);
         }
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion, stickers);
+        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion, stickers,
+                FinishPlacement.resolve(camoOwner, entry));
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
@@ -1812,6 +1811,10 @@ public final class PbrRenderer {
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
         setUniform(uChallengeCamo, camo.projection().shaderMode);
+        FinishPlacement placement = camo.placement();
+        setUniform(uFinishPlacement, placement.length() + placement.side() * FinishPlacement.SKEW_Z,
+                placement.height() + placement.side() * FinishPlacement.SKEW_Y,
+                placement == FinishPlacement.NONE ? 0 : 1 / placement.scale());
         ReactiveFinish.Motion motion = camo.motion();
         if (motion == null) return;
         if (motion.finish() == null) {

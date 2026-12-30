@@ -17,24 +17,29 @@ final class FinishOrnaments {
     private static int drawnHands;
     private final int handBit;
     private final ReactiveFinish.Motion motion;
+    private final FinishPlacement placement;
+    private final float inverseScale;
     private final float visibility;
     private final Matrix4f anchor = new Matrix4f();
     private final ArcProfile arcProfile;
     private float best = Float.MAX_VALUE;
-    private float front = 0, rear = 0, top = 0;
+    private float front = Float.POSITIVE_INFINITY, rear = Float.NEGATIVE_INFINITY, top = Float.POSITIVE_INFINITY;
 
     static void beginFrame() {
         drawnHands = 0;
     }
 
-    private FinishOrnaments(ReactiveFinish.Motion motion, float visibility, int handBit) {
+    private FinishOrnaments(PbrRenderer.CamoUniforms camo, float visibility, int handBit) {
         this.handBit = handBit;
-        this.motion = motion;
+        this.motion = camo.motion();
+        this.placement = camo.placement();
+        this.inverseScale = 1 / placement.scale();
         this.visibility = visibility;
         this.arcProfile = motion.finish() == ReactiveFinish.STORM_BREAKER ? new ArcProfile() : null;
     }
 
-    static FinishOrnaments create(ReactiveFinish.Motion motion, ItemDisplayContext context) {
+    static FinishOrnaments create(PbrRenderer.CamoUniforms camo, ItemDisplayContext context) {
+        ReactiveFinish.Motion motion = camo.motion();
         if (motion == null || motion.finish() == null || !context.firstPerson() && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 && context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) return null;
         if (!PbrRenderer.canCaptureGunPart() || PbrBloom.isCapturingReticle()) return null;
@@ -44,7 +49,7 @@ final class FinishOrnaments {
             var holder = GunBarrelHeat.findRenderHolder(context);
             if (PbrRenderer.isHandGeometry() || (holder != null && holder == client.getCameraEntity()
                     && !client.gameRenderer.getMainCamera().isDetached())) return null;
-            return new FinishOrnaments(motion, 1, 0);
+            return new FinishOrnaments(camo, 1, 0);
         }
         int handBit = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND ? 1 : 2;
         if ((!PbrRenderer.isHandGeometry() && !ShaderPackGunEffects.isCollecting()) || (drawnHands & handBit) != 0) return null;
@@ -54,18 +59,24 @@ final class FinishOrnaments {
             aim = Math.max(ads, DualFocusAimState.getFrameProgress());
         }
         float visibility = Mth.clamp(1 - 2.5f * aim, 0, 1);
-        return visibility > 0 ? new FinishOrnaments(motion, visibility, handBit) : null;
+        return visibility > 0 ? new FinishOrnaments(camo, visibility, handBit) : null;
     }
 
     // Estimate the body axes from the part closest to the receiver, not a named bone.
     // A moving magazine or hand should not take the halo with it during a reload.
     void include(Matrix4f projection, float side, float height, float length) {
+        // Sample the outline in the same coordinate frame as the paint, then undo
+        // that transform once on the chosen anchor for all ornament vertices.
+        side = (side - placement.side()) * inverseScale;
+        height = (height - placement.height()) * inverseScale;
+        length = (length - placement.length()) * inverseScale;
         if (Math.abs(side) > 4 || height < -7 || height > 7 || Math.abs(length) > 60) return;
         front = Math.min(front, length);
         rear = Math.max(rear, length);
-        if (Math.abs(length + 3) < 7) top = Math.min(top, height);
+        if (Math.abs(length - placement.focusZ()) < 7) top = Math.min(top, height);
         if (arcProfile != null) arcProfile.include(side, height, length);
-        float score = Math.abs(length + 3) + Math.abs(height + 1.1f) * 2 + Math.abs(side) * 0.3f;
+        float score = Math.abs(length - placement.focusZ()) + Math.abs(height - placement.focusY()) * 2
+                + Math.abs(side) * 0.3f;
         if (score < best) {
             best = score;
             anchor.set(projection);
@@ -78,7 +89,9 @@ final class FinishOrnaments {
 
     void draw(VertexConsumer buffer, Matrix4f view, Matrix4f projection) {
         if (best == Float.MAX_VALUE || rear - front < 2) return;
+        if (!Float.isFinite(top)) top = placement.focusY();
         anchor.invertAffine();
+        placement.applyTo(anchor);
         if (!anchor.isFinite()) return;
         if ((drawnHands & handBit) != 0) return;
         double tick = PbrRenderer.finishTick;
@@ -102,7 +115,7 @@ final class FinishOrnaments {
         float inspect = Mth.sin(Mth.PI * inspectPhase);
         boolean stage = motion.finish() == ReactiveFinish.NEON;
         float scale = stage ? visibility : visibility * (1 + 0.42f * burst + 0.21f * inspect);
-        float center = Math.max(front * 0.46f, -4.5f);
+        float center = Mth.clamp(placement.focusZ(), front, rear);
         float length = Math.min(21, (rear - front) * 0.76f);
         float gather = reloadGather(charge);
         float impulse = killImpulse(kill);
@@ -112,7 +125,7 @@ final class FinishOrnaments {
             return;
         }
         float focus = switch (motion.finish()) {
-            case FROSTFIRE -> Math.max(front * 0.74f, -5.45f + 2.35f * Mth.sin(clock * 2) + 2.9f * gather);
+            case FROSTFIRE -> Mth.clamp(-5.45f + 2.35f * Mth.sin(clock * 2) + 2.9f * gather, front, rear);
             default -> center;
         };
         float bob = stage ? 0.09f * Mth.sin(clock * 2) : 0.22f * Mth.sin(time * Mth.PI);
@@ -244,7 +257,7 @@ final class FinishOrnaments {
         float slide = smoothStep(0.24f, 0.46f, phase) * (1 - smoothStep(0.51f, 0.83f, phase));
         float opening = Math.max(impulse, slide * (0.74f + 0.26f * reveal) * (1 - gather));
         float focus = -5.85f + 2.15f * Mth.sin(clock) + 0.92f * Mth.sin(2 * clock) + 1.25f * gather;
-        return new CrystalFrame(Math.max(front * 0.71f, focus), opening, impulse, gather, reveal);
+        return new CrystalFrame(Mth.clamp(focus, front, rear), opening, impulse, gather, reveal);
     }
 
     private static float shardPosition(CrystalFrame frame, int i, float seed, float span, Vector3f position) {
@@ -395,6 +408,7 @@ final class FinishOrnaments {
         float muzzle = Math.max(front * 0.95f, -28);
         float stock = Math.min(rear * 0.92f, handBit == 0 ? 13 : 6);
         float range = stock - muzzle;
+        if (range <= 0) return;
         Vector3f start = new Vector3f(), end = new Vector3f(), fork = new Vector3f();
         // Jitter each start inside a four-tick window. Short and long discharges can overlap or leave a gap.
         long window = (long) Math.floor(tick / 4);
