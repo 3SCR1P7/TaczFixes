@@ -46,11 +46,15 @@ public abstract class MixinMouseHandlerRefitViewInput {
                         || taczfixes$overWidget(screen, mx, my)) {
                     return;
                 }
+                var stickers = GunRecolorGuiState.stickerPanel();
+                if (stickers != null) stickers.press(mx, my);
                 RefitViewMode.beginDrag(mx, my);
                 ci.cancel();
             } else if (action == GLFW.GLFW_RELEASE) {
                 if (RefitViewMode.isDragging()) {
                     RefitViewMode.endDrag();
+                    var stickers = GunRecolorGuiState.stickerPanel();
+                    if (stickers != null) stickers.release(mx, my);
                     ci.cancel();
                 }
             }
@@ -59,6 +63,8 @@ public abstract class MixinMouseHandlerRefitViewInput {
                 if (taczfixes$passToScreen(mx, my) || taczfixes$overWidget(screen, mx, my)) {
                     return;
                 }
+                var stickers = GunRecolorGuiState.stickerPanel();
+                if (stickers != null) stickers.cancelHover();
                 RefitViewMode.beginPan(mx, my);
                 ci.cancel();
             } else if (action == GLFW.GLFW_RELEASE) {
@@ -118,7 +124,13 @@ public abstract class MixinMouseHandlerRefitViewInput {
         double gx = taczfixes$refitToGuiX(xpos);
         double gy = taczfixes$refitToGuiY(ypos);
         RefitViewMode.updateCursor(gx, gy);
+        var stickers = GunRecolorGuiState.stickerPanel();
+        if (stickers != null && !RefitViewMode.isDragging() && !RefitViewMode.isPanning()) {
+            if (taczfixes$overWidget(screen, gx, gy)) stickers.cancelHover();
+            else stickers.hover(gx, gy);
+        }
         if (RefitViewMode.isDragging() || RefitViewMode.isPanning()) {
+            if (stickers != null) stickers.move(gx, gy);
             RefitViewMode.dragTo(gx, gy);
             RefitViewMode.dragToPan(gx, gy);
             ci.cancel();

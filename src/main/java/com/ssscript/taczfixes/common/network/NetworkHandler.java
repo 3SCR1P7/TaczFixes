@@ -271,5 +271,8 @@ public class NetworkHandler {
         CHANNEL.registerMessage(52, ServerMessageBlindFire.class,
                 ServerMessageBlindFire::encode, ServerMessageBlindFire::decode, ServerMessageBlindFire::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(53, ClientMessageGunStickers.class,
+                ClientMessageGunStickers::encode, ClientMessageGunStickers::decode, ClientMessageGunStickers::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 }

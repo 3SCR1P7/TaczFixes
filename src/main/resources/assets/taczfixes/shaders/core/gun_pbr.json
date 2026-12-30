@@ -24,9 +24,15 @@
     { "name": "Sampler6" },
     { "name": "Sampler7" },
     { "name": "LaserScopeMask" },
-        { "name": "GunOpacityMask" }
+        { "name": "GunOpacityMask" },
+        { "name": "Decal0" }, { "name": "Decal1" }, { "name": "Decal2" }, { "name": "Decal3" }
   ],
   "uniforms": [
+        { "name": "DecalCount", "type": "int", "count": 1, "values": [0] },
+        { "name": "DecalFrame0", "type": "matrix4x4", "count": 16, "values": [0.0] },
+        { "name": "DecalFrame1", "type": "matrix4x4", "count": 16, "values": [0.0] },
+        { "name": "DecalFrame2", "type": "matrix4x4", "count": 16, "values": [0.0] },
+        { "name": "DecalFrame3", "type": "matrix4x4", "count": 16, "values": [0.0] },
         { "name": "PackPass", "type": "int", "count": 1, "values": [0] },
         { "name": "PbrLighting", "type": "int", "count": 1, "values": [1] },
         { "name": "OpacityPass", "type": "int", "count": 1, "values": [0] },

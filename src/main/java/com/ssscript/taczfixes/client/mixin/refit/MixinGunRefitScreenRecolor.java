@@ -20,6 +20,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GunRefitScreen.class)
 public abstract class MixinGunRefitScreenRecolor extends Screen {
 
+    @Override
+    public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
+        var stickers = GunRecolorGuiState.stickerPanel();
+        if (stickers != null && !paths.isEmpty()) stickers.importPng(paths.get(0));
+        else super.onFilesDrop(paths);
+    }
+
     protected MixinGunRefitScreenRecolor(LocalPlayer player) {
         super(Component.literal(""));
     }

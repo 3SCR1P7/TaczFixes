@@ -12,6 +12,9 @@ public final class GunPackHooks {
 
     public static void rememberActivePacks(List<?> packs) {
         activePacks = List.copyOf(packs);
+        // Replay after resolving pack priority, before TaCZ mounts a snapshot of each ZIP.
+        com.ssscript.taczfixes.common.util.GunDataOverrideStorage.applyAll();
+        com.ssscript.taczfixes.common.util.AttachmentDataOverrideStorage.applyAll();
     }
 
     public static List<?> activePacks(Path directory) throws ReflectiveOperationException {

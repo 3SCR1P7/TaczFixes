@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.mixin.compat.ar;
 
+import com.ssscript.taczfixes.client.render.StickerRenderer;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.client.util.ClientArGate;
 import com.ssscript.taczfixes.client.util.GunRecolorManager;
@@ -35,7 +36,8 @@ public abstract class MixinARCompatGate {
 
     private static boolean hasCamoOn(ItemStack stack) {
         try {
-            return stack != null && !stack.isEmpty() && DynamicCamo.appliedOn(stack) != null;
+            return stack != null && !stack.isEmpty() && (DynamicCamo.appliedOn(stack) != null
+                    || !StickerRenderer.get(stack).layers().isEmpty());
         } catch (Throwable ignored) {
             return false;
         }

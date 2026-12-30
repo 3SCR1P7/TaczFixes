@@ -41,6 +41,7 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
+import com.ssscript.taczfixes.common.util.GunStickers;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -137,11 +138,15 @@ public final class PbrRenderer {
     }
 
     record CamoUniforms(int index, float strength, float emissive, DynamicCamo.Projection projection,
-                        ReactiveFinish.Motion motion) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null);
+                        ReactiveFinish.Motion motion, GunStickers stickers) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY);
+
+        boolean visible() {
+            return index > 0 || !stickers.layers().isEmpty();
+        }
 
         boolean projected() {
-            return projection != DynamicCamo.Projection.UV;
+            return projection != DynamicCamo.Projection.UV || !stickers.layers().isEmpty();
         }
     }
 
@@ -1046,6 +1051,7 @@ public final class PbrRenderer {
         MATERIALS.clear();
         TYPES.clear();
         CAMO_TYPES.clear();
+        StickerRenderer.release();
         com.ssscript.taczfixes.client.util.camo.DynamicCamo.clear();
         if (camoShader != null) {
             try {
@@ -1643,6 +1649,10 @@ public final class PbrRenderer {
         return type instanceof PbrType pbr ? pbr.camo.motion() : null;
     }
 
+    static GunStickers stickers(RenderType type) {
+        return type instanceof PbrType pbr ? pbr.camo.stickers() : GunStickers.EMPTY;
+    }
+
     public static boolean usesChallengeCamo(RenderType type) {
         return type instanceof PbrType pbr && pbr.camo.projected();
     }
@@ -1669,8 +1679,8 @@ public final class PbrRenderer {
         // 动态迷彩/材质兜底抑制会改变结果, 这两类情况不走快路径。
         CamoUniforms camo = camoSuppression > 0 ? CamoUniforms.NONE : camoForCurrentItem();
         if (!lighting.pbr && !(lighting.hand && ssrEnabled()) && !Config.PBR_BLOOM.get()
-                && !Config.GUN_BARREL_HEAT.get() && !cosmetics.visible() && camo.index() == 0) return original;
-        if (!cosmetics.visible() && camo.index() == 0 && camoSuppression == 0 && materialFallbackSuppression == 0) {
+                && !Config.GUN_BARREL_HEAT.get() && !cosmetics.visible() && !camo.visible()) return original;
+        if (!cosmetics.visible() && !camo.visible() && camoSuppression == 0 && materialFallbackSuppression == 0) {
             if (lastResolveOriginal == original && lastResolveResult != null
                     && lastResolveLighting == lighting
                     && java.util.Objects.equals(lastResolveProfile, profile)) {
@@ -1688,7 +1698,7 @@ public final class PbrRenderer {
         if (materialFallbackSuppression > 0) {
             return resolveType(original, composite, false, camo, cosmetics, lighting, null);
         }
-        if (camo.index() > 0 || cosmetics.visible()) {
+        if (camo.visible() || cosmetics.visible()) {
             CamoKey key = new CamoKey(original, camo, cosmetics, lighting, profile);
             return CAMO_TYPES.computeIfAbsent(key,
                     k -> resolveType(k.original(), composite, true, k.camo(), k.cosmetics(),
@@ -1758,18 +1768,17 @@ public final class PbrRenderer {
     }
 
     private static CamoUniforms camoForCurrentItem(boolean hand) {
-        if (camoShader == null) {
-            return CamoUniforms.NONE;
-        }
+        GunStickers stickers = StickerRenderer.get(com.ssscript.taczfixes.client.util.GunRecolorManager.currentRenderItem());
         // 配件渲染时一律跟随它所属的枪的迷彩: 迷彩归属枪, 而不是单个配件(不再读配件自己的 NBT)。
         net.minecraft.world.item.ItemStack camoOwner =
                 com.ssscript.taczfixes.client.util.GunRecolorManager.currentCamoSource();
         if (camoOwner == null) {
             camoOwner = com.ssscript.taczfixes.client.util.GunRecolorManager.currentRenderItem();
         }
-        DynamicCamo.Entry entry = DynamicCamo.appliedOn(camoOwner);
+        DynamicCamo.Entry entry = camoShader == null ? null : DynamicCamo.appliedOn(camoOwner);
         if (entry == null) {
-            return CamoUniforms.NONE;
+            return stickers.layers().isEmpty() ? CamoUniforms.NONE
+                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers);
         }
         ReactiveFinish finish = ReactiveFinish.find(entry.id());
         ReactiveFinish.Motion motion = null;
@@ -1778,10 +1787,11 @@ public final class PbrRenderer {
                     : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
             motion = ReactiveFinish.motion(finish, camoOwner, holder);
         }
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion);
+        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion, stickers);
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
+        StickerRenderer.bind(shader, camo.stickers());
         setUniform(uCamoIndex, camo.index());
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
@@ -1801,7 +1811,7 @@ public final class PbrRenderer {
     record PackSurface(Material material, CamoUniforms camo, PbrMaterialProfile profile,
                        Lighting lighting) {
         boolean emitsLight() {
-            return material.emissive() || camo.emissive() > 0f;
+            return material.emissive() || camo.emissive() > 0f || camo.stickers().glowing();
         }
 
         void bind(int style) {
@@ -1990,7 +2000,7 @@ public final class PbrRenderer {
         @Override public Optional<RenderType> outline() { return original.outline(); }
 
         private boolean emitsLight() {
-            return material.emissive() || camo.emissive() > 0f || cosmetics.visible();
+            return material.emissive() || camo.emissive() > 0f || camo.stickers().glowing() || cosmetics.visible();
         }
 
         private void applyAppearance() {

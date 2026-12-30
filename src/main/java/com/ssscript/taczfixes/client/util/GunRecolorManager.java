@@ -417,6 +417,16 @@ public final class GunRecolorManager {
 
     // ---------------- 数据装载 ----------------
 
+    /** Skip transparent UV islands during refit picking. Never run color clustering for a hit test. */
+    public static boolean visibleTexel(ResourceLocation texture, float u, float v) {
+        if (texture == null) return true;
+        TextureData data = TEXTURES.get(texture + "@" + uiClusterCount);
+        if (data == null) return true;
+        int x = Math.floorMod((int) Math.floor(u * data.width), data.width);
+        int y = Math.floorMod((int) Math.floor(v * data.height), data.height);
+        return (data.argb[y * data.width + x] >>> 24) >= 26;
+    }
+
     private static TextureData textureData(ResourceLocation rl, int count) {
         // 按 (贴图, 分组数) 缓存: 枪械与配件使用各自的分组数, 互不影响。
         String key = rl + "@" + count;
