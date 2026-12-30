@@ -43,6 +43,7 @@ public final class CamoShaderBuilder {
     private static final Gson GSON = new Gson();
     private static final String BASE_SHADER = "gun_pbr";
     private static final String GENERATED_PREFIX = "gun_pbr_camo_";
+    private static final String CAMO_API = "//<<<TACZFIXES_CAMO_API>>>";
     private static final String CAMO_BEGIN = "//<<<TACZFIXES_CAMO_BEGIN>>>";
     private static final String CAMO_END = "//<<<TACZFIXES_CAMO_END>>>";
     private static final String FUNCTION_NAME = "taczfixesCamo";
@@ -76,13 +77,16 @@ public final class CamoShaderBuilder {
             LOGGER.warn("taczfixes: dynamic camo skipped, base gun_pbr shader resources are unavailable");
             return null;
         }
+        int api = baseFsh.indexOf(CAMO_API);
         int begin = baseFsh.indexOf(CAMO_BEGIN);
         int end = baseFsh.indexOf(CAMO_END);
-        if (begin < 0 || end < begin) {
+        if (api < 0 || begin < api || end < begin) {
             LOGGER.warn("taczfixes: dynamic camo skipped, camo section markers missing in gun_pbr.fsh");
             return null;
         }
 
+        // The standalone compiler must see the exact same pack API as the final shader.
+        String declarations = baseFsh.substring(api, begin);
         StringBuilder camoBlock = new StringBuilder();
         List<CamoDefinition> valid = new ArrayList<>();
         // 片段文件可以按内容复用: 多条声明指向同一个着色器时只编译一份, 各自传入自己的 params。
@@ -92,7 +96,7 @@ public final class CamoShaderBuilder {
         for (CamoDefinition definition : definitions) {
             Integer functionIndex = functionsBySource.get(definition.shaderSource());
             if (functionIndex == null) {
-                if (!validate(provider, definition)) {
+                if (!validate(provider, definition, declarations)) {
                     continue;
                 }
                 int index = functionsBySource.size() + 1;
@@ -114,11 +118,18 @@ public final class CamoShaderBuilder {
         camoBlock.append("\nvec4 ").append(FUNCTION_NAME).append("Dispatch(vec2 uv, float t) {\n");
         for (int i = 0; i < valid.size(); i++) {
             CamoDefinition definition = valid.get(i);
-            camoBlock.append("    if (CamoIndex == ").append(i + 1).append(") return taczfixesCamo_")
+            camoBlock.append("    if (CamoIndex == ").append(i + 1).append(") {\n");
+            if (definition.metallic() >= 0) {
+                camoBlock.append("        taczfixesMetallic = ").append(definition.metallic()).append(";\n");
+            }
+            if (definition.roughness() >= 0) {
+                camoBlock.append("        taczfixesRoughness = ").append(definition.roughness()).append(";\n");
+            }
+            camoBlock.append("        return taczfixesCamo_")
                     .append(functionIndices.get(i)).append("(uv, t, ")
                     .append(definition.paramLiteral(0)).append(", ")
                     .append(definition.paramLiteral(1)).append(", ")
-                    .append(definition.paramLiteral(2)).append(");\n");
+                    .append(definition.paramLiteral(2)).append(");\n    }\n");
         }
         camoBlock.append("    return vec4(0.0);\n}\n");
 
@@ -162,7 +173,8 @@ public final class CamoShaderBuilder {
         for (int i = 0; i < valid.size(); i++) {
             CamoDefinition definition = valid.get(i);
             entries.add(new DynamicCamo.Entry(i + 1, definition.id(), definition.nameKey(), definition.localizedName(),
-                    definition.strength(), definition.emissive()));
+                    definition.strength(), definition.emissive(), definition.projection(), definition.rarity(),
+                    definition.shaderSource().contains("taczfixesEvents")));
         }
         LOGGER.info("taczfixes: dynamic camo program built with {} entries ({} rejected snippet(s))",
                 entries.size(), definitions.size() - valid.size());
@@ -170,11 +182,11 @@ public final class CamoShaderBuilder {
     }
 
     /** 逐条预编译, 坏片段只丢这一条, 不拖垮整批迷彩。 */
-    private static boolean validate(ResourceProvider provider, CamoDefinition definition) {
+    private static boolean validate(ResourceProvider provider, CamoDefinition definition, String declarations) {
         int id = ++revision;
         String name = "camo_check_" + id;
         String fragment = "#version 150\nout vec4 fragColor;\n"
-                + definition.shaderSource() + "\n"
+                + declarations + definition.shaderSource() + "\n"
                 + "void main() { fragColor = " + FUNCTION_NAME
                 + "(vec2(0.5), 0.0, vec4(0.0), vec4(0.0), vec4(0.0)); }\n";
         String vertex = "#version 150\nin vec3 Position;\nvoid main() { gl_Position = vec4(Position, 1.0); }\n";

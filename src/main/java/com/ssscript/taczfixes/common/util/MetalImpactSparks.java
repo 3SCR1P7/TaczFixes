@@ -1,21 +1,22 @@
 package com.ssscript.taczfixes.common.util;
 
+import com.ssscript.taczfixes.TaczFixesMod;
 import com.tacz.guns.entity.EntityKineticBullet;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.server.level.ServerLevel;
 
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class MetalImpactSparks {
     private static final int MAX_SPARK_COUNT = 12;
     private static final double BUDGET_FOR_MAX_SPARKS = 8.0D;
+    private static final double DAMAGE_FOR_MAX_VOLUME = 50.0D;
 
     private MetalImpactSparks() {
     }
@@ -31,11 +32,10 @@ public final class MetalImpactSparks {
         Vec3 position = hit.getLocation().add(normal.scale(0.015D));
         ThreadLocalRandom random = ThreadLocalRandom.current();
         double damage = bullet.getDamage(hit.getLocation());
-        double soundChance = Double.isFinite(damage) ? Math.max(0.0D, Math.min(1.0D, damage / 50.0D)) : 0.0D;
-        if (random.nextDouble() < soundChance) {
-            level.playSound(null, position.x, position.y, position.z, SoundEvents.ANVIL_LAND,
-                    SoundSource.BLOCKS, 0.45F, 0.85F + random.nextFloat() * 0.3F);
-        }
+        double intensity = Double.isFinite(damage) ? Math.max(0.0D, Math.min(1.0D, damage / DAMAGE_FOR_MAX_VOLUME)) : 0.0D;
+        float volume = 0.3125F + 0.6875F * (float) intensity;
+        level.playSound(null, position.x, position.y, position.z, TaczFixesMod.BULLET_HIT_METAL.get(),
+                SoundSource.BLOCKS, volume, 0.96F + random.nextFloat() * 0.08F);
 
         double remainingBudget = BlockPenetrationLogic.getRemainingPenetrationBudget(bullet, position);
         double budgetFactor = Math.max(0.0D, Math.min(1.0D, remainingBudget / BUDGET_FOR_MAX_SPARKS));
@@ -58,7 +58,7 @@ public final class MetalImpactSparks {
             double speed = baseSpeed * random.nextDouble(0.85D, 1.15D);
             Vec3 velocity = direction.scale(speed);
 
-            level.sendParticles(com.ssscript.taczfixes.TaczFixesMod.METAL_SPARK_PARTICLE.get(),
+            level.sendParticles(TaczFixesMod.METAL_SPARK_PARTICLE.get(),
                     position.x, position.y, position.z, 0,
                     velocity.x, velocity.y, velocity.z, 1.0D);
         }

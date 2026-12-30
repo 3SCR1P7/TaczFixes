@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.util.camo;
 
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -17,12 +18,36 @@ import java.util.List;
  * 全部只在客户端使用。
  */
 public final class DynamicCamo {
+    public enum Rarity {
+        LEGEND(0xFFFFAA00), EPIC(0xFFC47BFF), RARE(0xFF559DFF), NORMAL(0xFFFFFFFF);
+
+        public final int color;
+
+        Rarity(int color) {
+            this.color = color;
+        }
+    }
+
+    // gun_pbr decodes rest-pose coordinates for both projected modes. Only rewards use alpha for polish.
+    public enum Projection {
+        UV(0), REWARD(1), MODEL(2);
+
+        public final int shaderMode;
+
+        Projection(int shaderMode) {
+            this.shaderMode = shaderMode;
+        }
+    }
+
     /** index 从 1 开始, 0 表示无迷彩。 */
     public record Entry(int index, ResourceLocation id, String nameKey, String localizedName,
-                        float strength, float emissive) {
+                        float strength, float emissive, Projection projection, Rarity rarity, boolean usesEvents) {
+        public Component displayName() {
+            return localizedName != null ? Component.literal(localizedName) : Component.translatable(nameKey);
+        }
+
         public boolean projected() {
-            return id.toString().startsWith(com.ssscript.taczfixes.common.util.GunArchive.REWARD_PREFIX)
-                    || ReactiveFinish.find(id) != null;
+            return projection != Projection.UV;
         }
     }
 

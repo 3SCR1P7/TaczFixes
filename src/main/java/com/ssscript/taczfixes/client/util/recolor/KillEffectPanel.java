@@ -32,7 +32,7 @@ public final class KillEffectPanel {
     public KillEffectPanel(ItemStack gun) {
         gunId = IGun.getIGunOrNull(gun).getGunId(gun);
         slot = Minecraft.getInstance().player.getInventory().selected;
-        selected = GunArchive.selectedEffect(gun);
+        selected = GunArchive.selectedEffect(gun, Minecraft.getInstance().player);
         size = GunArchive.effectSize(gun);
         savedSize = size;
         savedTargets = GunArchive.effectTargets(gun);
@@ -52,7 +52,7 @@ public final class KillEffectPanel {
         int top = y;
         for (KillEffect effect : KillEffect.values()) {
             var button = choice(x, top, width, row - 2, effect);
-            button.active = effect.unlocked(gun);
+            button.active = effect.canSelect(gun, Minecraft.getInstance().player);
             if (!button.active) {
                 button.setTooltip(Tooltip.create(Component.translatable("gui.taczfixes.kill_effect.requires",
                         effect.requirement.title()).append("\n").append(effect.requirement.description())));
@@ -88,12 +88,12 @@ public final class KillEffectPanel {
         ItemStack stack = GunRecolorGuiState.gun();
         IGun gun = IGun.getIGunOrNull(stack);
         if (player == null || player.getInventory().selected != slot || gun == null
-                || !gunId.equals(gun.getGunId(stack)) || !effect.unlocked(stack)) return;
+                || !gunId.equals(gun.getGunId(stack)) || !effect.canSelect(stack, player)) return;
         selected = effect;
         savedSize = size;
         savedTargets = targets;
         Set<EntityType<?>> changed = targetsChanged ? targets : null;
-        GunArchive.selectEffect(stack, effect, size, changed);
+        GunArchive.selectEffect(player, stack, effect, size, changed);
         NetworkHandler.CHANNEL.sendToServer(new ClientMessageKillEffect(gunId, slot, effect, size, changed));
     }
 

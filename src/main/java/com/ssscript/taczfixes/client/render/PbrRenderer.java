@@ -41,6 +41,7 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
+import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import net.minecraft.world.item.ItemDisplayContext;
 
@@ -76,7 +77,8 @@ public final class PbrRenderer {
     private static AbstractUniform uHasSeparateBloomDepth;
     private static AbstractUniform uCompositeScissorRect, uCompositeScissorFade, uCompositeHasScissor;
     private static AbstractUniform uSmoothAlpha;
-    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions;
+    private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions, uFinishDynamics;
+    private static AbstractUniform uCamoCombat, uCamoHandling;
     static double finishTick;
     private static AbstractUniform uCosmeticId;
     private static VertexBuffer mesh;
@@ -134,8 +136,13 @@ public final class PbrRenderer {
         }
     }
 
-    record CamoUniforms(int index, float strength, float emissive, boolean challenge, ReactiveFinish.Motion motion) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, false, null);
+    record CamoUniforms(int index, float strength, float emissive, DynamicCamo.Projection projection,
+                        ReactiveFinish.Motion motion) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null);
+
+        boolean projected() {
+            return projection != DynamicCamo.Projection.UV;
+        }
     }
 
     /** 镜片/分划之类"镜内可见"的部件: 渲染期间禁用动态迷彩(瞄具内部阶段)。 */
@@ -1137,7 +1144,8 @@ public final class PbrRenderer {
         uCompositeScissorRect = uCompositeScissorFade = uCompositeHasScissor = null;
         uSmoothAlpha = null;
         uPackPass = uPbrLighting = null;
-        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = null;
+        uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = uFinishDynamics = null;
+        uCamoCombat = uCamoHandling = null;
         uCosmeticId = null;
         for (int i = 0; i < LOCAL_LIGHT_SLOTS; i++) {
             uLocalLightPos[i] = null;
@@ -1196,6 +1204,9 @@ public final class PbrRenderer {
         uCamoEmissive = s.safeGetUniform("CamoEmissive");
         uChallengeCamo = s.safeGetUniform("ChallengeCamo");
         uFinishActions = s.safeGetUniform("FinishActions");
+        uFinishDynamics = s.safeGetUniform("FinishDynamics");
+        uCamoCombat = s.safeGetUniform("CamoCombat");
+        uCamoHandling = s.safeGetUniform("CamoHandling");
         uCosmeticId = s.safeGetUniform("CosmeticId");
     }
 
@@ -1633,7 +1644,7 @@ public final class PbrRenderer {
     }
 
     public static boolean usesChallengeCamo(RenderType type) {
-        return type instanceof PbrType pbr && pbr.camo.challenge();
+        return type instanceof PbrType pbr && pbr.camo.projected();
     }
 
     public static boolean isPbrType(RenderType type) {
@@ -1756,29 +1767,33 @@ public final class PbrRenderer {
         if (camoOwner == null) {
             camoOwner = com.ssscript.taczfixes.client.util.GunRecolorManager.currentRenderItem();
         }
-        com.ssscript.taczfixes.client.util.camo.DynamicCamo.Entry entry =
-                com.ssscript.taczfixes.client.util.camo.DynamicCamo.appliedOn(camoOwner);
+        DynamicCamo.Entry entry = DynamicCamo.appliedOn(camoOwner);
         if (entry == null) {
             return CamoUniforms.NONE;
         }
         ReactiveFinish finish = ReactiveFinish.find(entry.id());
         ReactiveFinish.Motion motion = null;
-        if (finish != null) {
+        if (finish != null || entry.usesEvents()) {
             var holder = GunBarrelHeat.findRenderHolder(hand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                     : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
-            motion = finish.motion(camoOwner, holder);
+            motion = ReactiveFinish.motion(finish, camoOwner, holder);
         }
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projected(), motion);
+        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion);
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
         setUniform(uCamoIndex, camo.index());
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
-        setUniform(uChallengeCamo, camo.challenge() ? 1 : 0);
+        setUniform(uChallengeCamo, camo.projection().shaderMode);
         ReactiveFinish.Motion motion = camo.motion();
-        if (motion != null) {
+        if (motion == null) return;
+        if (motion.finish() == null) {
+            setUniform(uCamoCombat, motion.killSignal(finishTick), motion.streakAt(finishTick), motion.fireSignal(finishTick));
+            setUniform(uCamoHandling, motion.reloadSignal(finishTick), motion.inspectSignal(finishTick));
+        } else {
             setUniform(uFinishActions, motion.killPhase(finishTick), motion.reloadPhase(finishTick), motion.inspectPhase(finishTick));
+            setUniform(uFinishDynamics, motion.pulse().strength(finishTick), motion.pulse().flowOffset(finishTick));
         }
     }
 

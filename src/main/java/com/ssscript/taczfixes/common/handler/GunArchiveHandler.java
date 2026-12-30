@@ -20,6 +20,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 public final class GunArchiveHandler {
     @SubscribeEvent
+    public void onPlayerTick(net.minecraftforge.event.TickEvent.PlayerTickEvent event) {
+        if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+            GunArchive.sampleMotion(player);
+        }
+    }
+
+    @SubscribeEvent
     public void onCraft(net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) GunArchive.manufacture(event.getCrafting(), player);
     }

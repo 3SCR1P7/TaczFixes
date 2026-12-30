@@ -6,6 +6,7 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.entity.shooter.ShooterDataHolder;
 import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
@@ -23,6 +24,10 @@ public final class ShotOrigin {
     private static final WeakHashMap<ShooterDataHolder, Aim> AIMING = new WeakHashMap<>();
     private final boolean aimed;
     private final boolean focused;
+    private final boolean lowHealth;
+    private final boolean blindFire;
+    private final boolean invisible;
+    private final double shooterY;
     private boolean lastRound;
     private UUID fullHealthTarget;
     private UUID alreadyDefeated;
@@ -46,6 +51,10 @@ public final class ShotOrigin {
         owner = shooter.getUUID();
         tick = shooter.level().getGameTime();
         snapshot = gun.copy();
+        lowHealth = shooter.getHealth() <= shooter.getMaxHealth() * 0.25f;
+        blindFire = BlindFire.isActive(shooter, gun);
+        invisible = shooter.hasEffect(MobEffects.INVISIBILITY);
+        shooterY = shooter.getY();
         ShooterDataHolder data = OffhandShooterManager.findOffhandData(shooter, gun);
         if (data == null) data = IGunOperator.fromLivingEntity(shooter).getDataHolder();
         aimed = data.isAiming || data.aimingProgress > 0;
@@ -68,6 +77,10 @@ public final class ShotOrigin {
 
     public boolean aimed() { return aimed; }
     public boolean focused() { return focused; }
+    public boolean lowHealth() { return lowHealth; }
+    public boolean blindFire() { return blindFire; }
+    public boolean invisible() { return invisible; }
+    public double shooterY() { return shooterY; }
     public boolean lastRound() { return lastRound; }
 
     // GunFireEvent 在扣弹之前，第一枚弹丸进入世界时再确认这一发是否打空。

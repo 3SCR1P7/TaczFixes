@@ -420,6 +420,20 @@ vec3 tintGlare(vec3 sum, vec3 albedo, float wet) {
 //   每条枪包迷彩的片段(#define 重命名) + taczfixesCamoDispatch()
 //   片段里用到的工具函数由枪包自己提供, 本模组不再内置。
 // 没有任何迷彩时保留这个空实现: 原版 gun_pbr 程序照样能编译, dispatch 永远返回 0。
+//<<<TACZFIXES_CAMO_API>>>
+uniform vec3 CamoCombat;
+uniform vec2 CamoHandling;
+struct TaczfixesCamoEvents {
+    float kill;
+    float streak;
+    float fire;
+    float reload;
+    float inspect;
+};
+TaczfixesCamoEvents taczfixesEvents;
+// Per-fragment defaults. A definition can supply either value, then its shader can override it.
+float taczfixesMetallic = -1.0;
+float taczfixesRoughness = -1.0;
 //<<<TACZFIXES_CAMO_BEGIN>>>
 vec4 taczfixesCamoDispatch(vec2 uv, float t) { return vec4(0.0); }
 //<<<TACZFIXES_CAMO_END>>>
@@ -550,12 +564,16 @@ void main() {
     vec3 camoGlow = vec3(0.0);
     vec3 camoFill = vec3(0.0);
     float finishPolish = 0.0;
+    float camoCoverage = 0.0;
 #ifdef TACZFIXES_CRYSTAL_INLAY
     float finishMetal = 0.0;
 #endif
-    if (ChallengeCamo != 0) {
+    if (ChallengeCamo == 1) {
         // Reward shaders return paint RGB and a separate, narrow luminous detail mask.
         bool projected = finishPosition.z > 0.5;
+#ifdef TACZFIXES_REACTIVE_FINISH
+        rfViewPosition = viewPosition;
+#endif
         vec4 paint = taczfixesCamoDispatch(projected ? finishPosition.xy : vec2(-1024.0), Time);
         float lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
         float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
@@ -577,12 +595,15 @@ void main() {
 #endif
         camoGlow = paint.rgb * finishPolish * CamoEmissive;
     } else if (CamoIndex > 0) {
+        taczfixesEvents = TaczfixesCamoEvents(CamoCombat.x, CamoCombat.y, CamoCombat.z, CamoHandling.x, CamoHandling.y);
         float camoLum = clamp(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-        // 贴图明暗同时推动迷彩相位: 凹槽/棱线处的图案被挤到一边, 像刻在金属上而不是盖在表面
-        vec2 camoUV = texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
+        // The model projection must stay continuous across UV islands and changes in albedo.
+        vec2 camoUV = ChallengeCamo == 2 && finishPosition.z > 0.5
+                ? finishPosition.xy : texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
         vec4 camoCol = taczfixesCamoDispatch(camoUV, Time);
         float camoW = clamp(camoCol.a * CamoStrength, 0.0, 1.0);
         if (camoW > 0.002) {
+            camoCoverage = camoW;
             // 与参考实现同款明暗模板: 暗部保底 0.45、亮部可到 1.35
             float camoShape = 0.45 + 0.90 * pow(camoLum, 0.86);
             vec3 pigment = camoCol.rgb * camoShape;
@@ -689,6 +710,14 @@ void main() {
         f0 = mix(f0, vec3(0.47, 0.56, 0.64), finishMetal);
     }
 #endif
+    if (taczfixesMetallic >= 0.0) {
+        float metal = min(taczfixesMetallic, 1.0);
+        metallic = mix(metallic, metal, camoCoverage);
+        f0 = mix(f0, mix(vec3(0.04), linearBase, metal), camoCoverage);
+    }
+    if (taczfixesRoughness >= 0.0) {
+        roughness = mix(roughness, clamp(taczfixesRoughness, 0.045, 1.0), camoCoverage);
+    }
     roughness = mix(roughness, max(roughness * 0.25, 0.05), wet);
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);

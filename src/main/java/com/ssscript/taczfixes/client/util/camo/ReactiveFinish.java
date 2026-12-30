@@ -2,9 +2,9 @@ package com.ssscript.taczfixes.client.util.camo;
 
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
+import com.ssscript.taczfixes.common.util.FinishPulse;
 import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.GunArchive.Challenge;
-import com.ssscript.taczfixes.common.util.GunColorStorage;
 import com.tacz.guns.api.client.animation.statemachine.AnimationStateMachine;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.client.Minecraft;
@@ -26,7 +26,12 @@ public enum ReactiveFinish {
     FRACTURE(Challenge.RIFT_SHOT, 0x041F50, 0.51f),
     NEON(Challenge.ENCORE, 0x260C46, 0.57f),
     FROSTFIRE(Challenge.POLAR_OPPOSITES, 0x37243C, 0.49f),
-    CONQUEROR(Challenge.TWILIGHT_OF_KINGS, 0xEDE5CC, 0.64f);
+    CONQUEROR(Challenge.TWILIGHT_OF_KINGS, 0xEDE5CC, 0.64f),
+    SAKURA_MOON(Challenge.LEGEND, 0x421530, 0.56f),
+    MIDNIGHT_CLOCK(Challenge.BEAT_THE_FUSE, 0x182040, 0.55f),
+    STORM_BREAKER(Challenge.BANK_ARTIST, 0x10264A, 0.61f),
+    CHAOS_GATE(Challenge.VOID_WALK, 0x200D42, 0.68f),
+    MOLTEN_CORE(Challenge.LAST_STAND, 0x271C24, 0.66f);
 
     private static final ReactiveFinish[] ALL = values();
     private static final Map<LivingEntity, EnumMap<InteractionHand, Action>> ACTIONS = new WeakHashMap<>();
@@ -48,7 +53,7 @@ public enum ReactiveFinish {
             float[][] params = {{(rgb >> 16) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1},
                     {finish.ordinal(), 0, 0, 0}};
             definitions.add(new CamoDefinition(finish.id, finish.nameKey, null,
-                    source, 0.88f, finish.emission, params));
+                    source, 0.88f, finish.emission, params, DynamicCamo.Projection.REWARD, DynamicCamo.Rarity.EPIC, -1, -1));
         }
     }
 
@@ -57,7 +62,18 @@ public enum ReactiveFinish {
         return null;
     }
 
-    private record Action(ResourceLocation gun, UUID stackId, int slot, boolean inspect, long tick) {
+    private static final class Action {
+        final ResourceLocation gun;
+        final UUID stackId;
+        final int slot;
+        long fire = -1, reload = -1, inspect = -1;
+
+        Action(ResourceLocation gun, UUID stackId, int slot) {
+            this.gun = gun;
+            this.stackId = stackId;
+            this.slot = slot;
+        }
+
         boolean matches(LivingEntity holder, InteractionHand hand, ItemStack stack) {
             IGun item = IGun.getIGunOrNull(stack);
             return item != null && gun.equals(item.getGunId(stack)) && slot == slotOf(holder, hand)
@@ -95,32 +111,72 @@ public enum ReactiveFinish {
         return InteractionHand.MAIN_HAND;
     }
 
-    public static void action(LivingEntity holder, InteractionHand hand, ItemStack stack,
-                              boolean reload, boolean inspect, boolean remote) {
-        var hands = ACTIONS.get(holder);
-        if (!reload && !inspect) {
-            if (hands != null) hands.remove(hand);
+    private static Action track(LivingEntity holder, InteractionHand hand, ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return null;
+        var hands = ACTIONS.computeIfAbsent(holder, ignored -> new EnumMap<>(InteractionHand.class));
+        Action action = hands.get(hand);
+        if (action == null || !action.matches(holder, hand, stack)) {
+            action = new Action(gun.getGunId(stack), DualWieldStackId.get(stack), slotOf(holder, hand));
+            hands.put(hand, action);
+        }
+        return action;
+    }
+
+    // This hook also sees predicted offhand shots and remote shots, independently of muzzle FX settings.
+    public static void onShoot(LivingEntity holder, ItemStack stack) {
+        var client = Minecraft.getInstance();
+        if (!client.isSameThread()) {
+            client.execute(() -> onShoot(holder, stack));
             return;
         }
-        if (!GunColorStorage.getCamo(stack).startsWith(GunArchive.REACTIVE_PREFIX)) return;
-        IGun gun = IGun.getIGunOrNull(stack);
-        if (gun == null) return;
-        if (hands == null) {
-            hands = new EnumMap<>(InteractionHand.class);
-            ACTIONS.put(holder, hands);
+        InteractionHand hand = heldHand(holder, stack);
+        ItemStack held = holder.getItemInHand(hand);
+        if (held != stack && !DualWieldStackId.matches(held, stack)) return;
+        DynamicCamo.Entry entry = DynamicCamo.appliedOn(held);
+        if (entry == null || !entry.usesEvents()) return;
+        Action action = track(holder, hand, held);
+        if (action != null) action.fire = holder.level().getGameTime();
+    }
+
+    public static void action(LivingEntity holder, InteractionHand hand, ItemStack stack,
+                              boolean reload, boolean inspect, boolean remote) {
+        if (!reload && !inspect) {
+            var hands = ACTIONS.get(holder);
+            Action action = hands == null ? null : hands.get(hand);
+            if (action != null) action.reload = action.inspect = -1;
+            return;
         }
-        Action previous = hands.get(hand);
+        DynamicCamo.Entry entry = DynamicCamo.appliedOn(stack);
+        if (entry == null || !entry.usesEvents() && find(entry.id()) == null) return;
+        Action action = track(holder, hand, stack);
+        if (action == null) return;
         long now = holder.level().getGameTime();
-        if (previous != null && previous.inspect == inspect && previous.matches(holder, hand, stack)
-                && (remote || previous.tick == now)) return;
-        hands.put(hand, new Action(gun.getGunId(stack), DualWieldStackId.get(stack), slotOf(holder, hand), inspect, now));
+        if (remote && (inspect ? action.inspect : action.reload) >= 0) return;
+        action.reload = reload ? now : -1;
+        action.inspect = inspect ? now : -1;
     }
 
     // Only transition timestamps enter the RenderType cache. Interpolate at draw time, including replays.
-    public record Motion(ReactiveFinish finish, long kill, long reload, long inspect) {
+    public record Motion(ReactiveFinish finish, long kill, long reload, long inspect, FinishPulse pulse,
+                         long fire, int streak) {
         public float killPhase(double tick) { return phase(tick, kill, 32); }
         public float reloadPhase(double tick) { return phase(tick, reload, 42); }
         public float inspectPhase(double tick) { return phase(tick, inspect, 70); }
+
+        public float streakAt(double tick) {
+            return kill >= 0 && kill <= tick + 5 && tick - kill <= GunArchive.FINISH_STREAK_TICKS ? streak : 0;
+        }
+
+        public float killSignal(double tick) { return signal(tick, kill, 32); }
+        public float fireSignal(double tick) { return signal(tick, fire, 6); }
+        public float reloadSignal(double tick) { return signal(tick, reload, 42); }
+        public float inspectSignal(double tick) { return signal(tick, inspect, 70); }
+
+        private static float signal(double tick, long start, int duration) {
+            if (start < 0 || start > tick + 5) return 0;
+            return Mth.clamp(1f - (float) (tick - start) / duration, 0f, 1f);
+        }
 
         private static float phase(double tick, long start, int duration) {
             if (start < 0 || start > tick + 5) return 0;
@@ -128,20 +184,21 @@ public enum ReactiveFinish {
         }
     }
 
-    public Motion motion(ItemStack stack, LivingEntity holder) {
-        long kill = GunArchive.lastFinishKill(stack);
+    public static Motion motion(ReactiveFinish finish, ItemStack stack, LivingEntity holder) {
+        var archive = GunArchive.get(stack);
+        long kill = GunArchive.lastFinishKill(archive);
+        FinishPulse pulse = FinishPulse.NONE;
+        if (finish == CHAOS_GATE) pulse = FinishPulse.gravity(archive);
+        if (finish == MOLTEN_CORE) pulse = FinishPulse.lava(archive);
         if (holder == null) {
             var player = Minecraft.getInstance().player;
             if (player != null && (player.getMainHandItem() == stack || player.getOffhandItem() == stack)) holder = player;
         }
         var hands = ACTIONS.get(holder);
-        if (hands != null) {
-            InteractionHand hand = heldHand(holder, stack);
-            Action action = hands.get(hand);
-            if (action != null && action.matches(holder, hand, stack)) {
-                return new Motion(this, kill, action.inspect ? -1 : action.tick, action.inspect ? action.tick : -1);
-            }
-        }
-        return new Motion(this, kill, -1, -1);
+        InteractionHand hand = hands == null ? null : heldHand(holder, stack);
+        Action action = hands == null ? null : hands.get(hand);
+        if (action != null && !action.matches(holder, hand, stack)) action = null;
+        return new Motion(finish, kill, action == null ? -1 : action.reload, action == null ? -1 : action.inspect,
+                pulse, action == null ? -1 : action.fire, GunArchive.finishStreak(archive));
     }
 }

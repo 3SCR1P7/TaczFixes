@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.mixin.refit;
 
 import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
 import com.ssscript.taczfixes.client.util.PosAlterGuiState;
+import com.ssscript.taczfixes.client.util.GunRecolorGuiState;
 import com.ssscript.taczfixes.client.util.refit.RefitViewMode;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.client.animation.screen.RefitTransform;
@@ -99,6 +100,10 @@ public abstract class MixinMouseHandlerRefitViewInput {
         if (taczfixes$pickerExpanded()) return;
         double mx = taczfixes$refitToGuiX(Minecraft.getInstance().mouseHandler.xpos());
         double my = taczfixes$refitToGuiY(Minecraft.getInstance().mouseHandler.ypos());
+        if (GunRecolorGuiState.scrollCamos(mx, my, yOffset)) {
+            ci.cancel();
+            return;
+        }
         if (PosAlterGuiState.isHoveringSlider(mx, my) || taczfixes$overWidget(screen, mx, my)) {
             return;
         }

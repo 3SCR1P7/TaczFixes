@@ -12,8 +12,11 @@ import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
@@ -21,6 +24,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -68,6 +72,7 @@ public final class GunArchive {
     private static final String FOCUSED_HITS = "FocusedHits";
     private static final String ONE_HIT_KILLS = "OneHitKills";
     private static final String STORM_KILLS = "ThunderKillsAt100";
+    private static final String SNOW_KILLS = "SnowyBiomeKills";
     private static final String ELYTRA_KILLS = "ElytraKills";
     private static final String FALLING_KILLS = "FastFallKills";
     private static final String LEG_DAMAGE = "LegDamage";
@@ -78,17 +83,32 @@ public final class GunArchive {
     private static final int RUSH_SECONDS = 6;
     private static final String STRAYS = "Strays";
     private static final String BLAZES = "Blazes";
+    private static final String FUSE_KILLS = "FusingCreeperKills";
+    private static final String SPEED_KILLS = "RelativeSpeedKills";
+    private static final String OLD_BANK_KILLS = "MonsterRicochetKills";
+    private static final double SPEED_THRESHOLD = 50.0 / 20.0; // blocks per tick
+    private static final java.util.WeakHashMap<ServerPlayer, Motion> PLAYER_MOTION = new java.util.WeakHashMap<>();
+    private static final String VOID_KILLS = "VoidKills";
+    private static final String BLIND_KILLS = "BlindMonsterKills";
+    private static final String HIGH_GROUND_KILLS = "HighGroundMonsterKills";
+    private static final String SUBMERGED_KILLS = "SubmergedMonsterKills";
+    private static final String INVISIBLE_KILLS = "InvisibleMonsterKills";
+    private static final String GHAST_KILLS = "GhastGunKills";
+    private static final String LAST_STAND_HEADSHOTS = "LowHealthMonsterHeadshots";
     private static final String BEST_SHOT = "MostKillsPerShot";
     public static final String REACTIVE_PREFIX = "taczfixes:reactive/";
     private static final String LAST_FINISH_KILL = "LastFinishKill";
+    private static final String FINISH_STREAK = "FinishStreak";
+    public static final int FINISH_STREAK_TICKS = 80;
     public static final String REWARD_PREFIX = "taczfixes:mastery/";
     private static final String LAST_USER = "LastUser";
 
     private GunArchive() {}
 
     public enum Challenge {
-        ROOKIE("rookie", null, 20),
+        ROOKIE("rookie", null, 25),
         EXPERT("expert", null, 50),
+        BATTLE_HARDENED("battle_hardened", null, 75),
         TIMELESS("timeless", null, 100),
         MARKSMAN("marksman", HEADSHOTS, 10),
         LONG_SHOT("long_shot", DISTANCE, 200),
@@ -107,17 +127,27 @@ public final class GunArchive {
         JUDGMENT_DAY("judgment_day", FALLING_KILLS, 1),
         LEG_MASTER("leg_master", LEG_DAMAGE, 1000),
         VETERAN("veteran", KILLS, 100),
+        WINTER_OFFENSIVE("winter_offensive", SNOW_KILLS, 100),
+        BLIND_SPOT("blind_spot", BLIND_KILLS, 8),
+        HIGH_GROUND("high_ground", HIGH_GROUND_KILLS, 10),
+        BELOW_THE_SURFACE("below_the_surface", SUBMERGED_KILLS, 12),
+        VANISHING_ACT("vanishing_act", INVISIBLE_KILLS, 8),
+        SILENT_NETHER("silent_nether", GHAST_KILLS, 5),
         STARGAZER("stargazer", NIGHT_HEADSHOTS, 20, "stars"),
         RIFT_SHOT("rift_shot", WALL_HEADSHOTS, 15, "dimensional_fracture"),
         ENCORE("encore", BEST_RUSH, 8, "neon_stage"),
         TWILIGHT_OF_KINGS("twilight_of_kings", "BossHunt", 3, "world_vanquisher",
             DRAGONS, WITHERS, WARDENS, ELDER_GUARDIANS),
         POLAR_OPPOSITES("polar_opposites", "IceAndFire", 25, "frostfire", STRAYS, BLAZES),
+        BEAT_THE_FUSE("beat_the_fuse", FUSE_KILLS, 10, "midnight_clock"),
+        BANK_ARTIST("bank_artist", SPEED_KILLS, 1, "storm_breaker"),
+        VOID_WALK("void_walk", VOID_KILLS, 1, "entrance_chaos"),
+        LAST_STAND("last_stand", LAST_STAND_HEADSHOTS, 15, "molten_fission"),
         DRAGON_SLAYER("dragon_slayer", DRAGONS, 1),
         WITHER_HUNTER("wither_hunter", WITHERS, 1),
         DEEP_DARK("deep_dark", WARDENS, 1),
         POSEIDON("poseidon", ELDER_GUARDIANS, 3),
-        LEGEND("legend", null, 0);
+        LEGEND("legend", null, 0, "sakura_moon");
 
         private final String id;
         private final String stat;
@@ -141,6 +171,8 @@ public final class GunArchive {
         }
 
         public String camoId() {
+            // Keep Gilded's original ID on saved guns and in refit codes.
+            if (this == BATTLE_HARDENED) return REWARD_PREFIX + "legend";
             return finish == null ? REWARD_PREFIX + id : REACTIVE_PREFIX + finish;
         }
 
@@ -185,6 +217,19 @@ public final class GunArchive {
             return data.contains(GRANTED) && data.getCompound(GRANTED).getBoolean(id);
         }
 
+        // Keep Chaos Gate unlocked for guns that completed the former High Seas challenge.
+        private static boolean completedSeaHunt(CompoundTag data) {
+            if (data.contains(GRANTED) && data.getCompound(GRANTED).getBoolean("high_seas")) return true;
+            long drowned = data.getLong("Drowned");
+            long guardians = data.getLong("Guardians");
+            if (drowned < 20 || guardians < 20) return false;
+            if (!data.contains(RESTARTED)) return true;
+            CompoundTag restarted = data.getCompound(RESTARTED);
+            if (!restarted.contains("SeaHunt")) return true;
+            CompoundTag baseline = restarted.getCompound("SeaHunt");
+            return drowned - baseline.getLong("Drowned") >= 20 && guardians - baseline.getLong("Guardians") >= 20;
+        }
+
         private int targetCount(CompoundTag data, String target) {
             long count = data.getLong(target);
             if (data.contains(RESTARTED)) {
@@ -219,6 +264,11 @@ public final class GunArchive {
                 if (stat != null && restarted.contains(stat)) return (int) Math.min(goal, restarted.getDouble(stat));
                 if (stat == null && restarted.contains(id)) return 0;
             }
+            if (this == BANK_ARTIST && data.getLong(OLD_BANK_KILLS) >= 12) {
+                CompoundTag retry = data.getCompound(RESTARTED);
+                if (!retry.contains(OLD_BANK_KILLS) || retry.getLong(OLD_BANK_KILLS) >= 12) return goal;
+            }
+            if (this == VOID_WALK && completedSeaHunt(data)) return goal;
             if (this == LEGEND) {
                 int completed = 0;
                 for (Challenge other : CHALLENGES) {
@@ -250,16 +300,17 @@ public final class GunArchive {
             return Component.translatable("gui.taczfixes.kill_effect." + id);
         }
 
-        public boolean unlocked(ItemStack stack) {
-            return requirement == null || requirement.progress(get(stack), level(stack)) == requirement.goal;
+        public boolean canSelect(ItemStack stack, Player player) {
+            return requirement == null || (player != null && player.isCreative())
+                    || requirement.progress(get(stack), level(stack)) == requirement.goal;
         }
     }
 
-    public static KillEffect selectedEffect(ItemStack stack) {
+    public static KillEffect selectedEffect(ItemStack stack, Player player) {
         String id = get(stack).getString(KILL_EFFECT);
         if (!id.isEmpty()) {
             for (KillEffect effect : KillEffect.values()) {
-                if (effect.id.equals(id) && effect.unlocked(stack)) return effect;
+                if (effect.id.equals(id) && effect.canSelect(stack, player)) return effect;
             }
         }
         return KillEffect.NONE;
@@ -281,9 +332,9 @@ public final class GunArchive {
         return Set.copyOf(targets);
     }
 
-    public static void selectEffect(ItemStack stack, KillEffect effect, int size, Set<EntityType<?>> targets) {
+    public static void selectEffect(Player player, ItemStack stack, KillEffect effect, int size, Set<EntityType<?>> targets) {
         if (size < MIN_EFFECT_SIZE || size > MAX_EFFECT_SIZE) return;
-        if (IGun.getIGunOrNull(stack) == null || !effect.unlocked(stack)) return;
+        if (IGun.getIGunOrNull(stack) == null || !effect.canSelect(stack, player)) return;
         update(stack, data -> {
             if (effect == KillEffect.NONE) data.remove(KILL_EFFECT);
             else data.putString(KILL_EFFECT, effect.id);
@@ -342,7 +393,7 @@ public final class GunArchive {
         });
         if (!grant) {
             if (!canUseCamo(gun, GunColorStorage.storedCamo(gun))) GunColorStorage.setCamo(gun, "");
-            if (data.contains(KILL_EFFECT) && selectedEffect(gun) == KillEffect.NONE) {
+            if (data.contains(KILL_EFFECT) && selectedEffect(gun, null) == KillEffect.NONE) {
                 update(gun, archive -> archive.remove(KILL_EFFECT));
             }
         }
@@ -354,9 +405,17 @@ public final class GunArchive {
         return gun == null ? 0 : GunLevelFormula.levelForXp(gun.getExp(stack));
     }
 
+    public static Challenge camoRequirement(String id) {
+        return CAMO_REQUIREMENTS.get(id);
+    }
+
+    public static boolean canSelectCamo(ItemStack gun, String id, Player player) {
+        return canUseCamo(gun, id) || (player != null && player.isCreative() && camoRequirement(id) != null);
+    }
+
     public static boolean canUseCamo(ItemStack gun, String id) {
         if (id == null || id.isEmpty()) return true;
-        Challenge required = CAMO_REQUIREMENTS.get(id);
+        Challenge required = camoRequirement(id);
         if (required == null) return !id.startsWith(REWARD_PREFIX);
         if (gun == null || gun.isEmpty()) return false;
         return required.progress(get(gun), required.stat == null ? level(gun) : 0) == required.goal;
@@ -413,6 +472,10 @@ public final class GunArchive {
                 data.putUUID(LAST_USER, player.getUUID());
             }
             increment(data, SHOTS);
+            if (Challenge.LAST_STAND.camoId().equals(GunColorStorage.storedCamo(gun)) && gun.getItem() instanceof IGun item) {
+                long delay = CeaseFireTiming.delay(player, gun, item, player.getMainHandItem() == gun);
+                FinishPulse.fire(data, player.level().getGameTime(), (int) ((delay + 49) / 50));
+            }
         });
     }
 
@@ -460,13 +523,14 @@ public final class GunArchive {
         if (IGun.getIGunOrNull(gun) == null) return;
         record(gun, player, data -> {
             increment(data, MELEE_KILLS);
-            recordAirborneKill(data, player);
-            recordTarget(data, gun, target);
+            recordKillPosition(data, player);
+            recordTarget(data, gun, player, target);
         });
         playEffect(gun, player, target);
     }
 
-    private static void recordAirborneKill(CompoundTag data, ServerPlayer player) {
+    private static void recordKillPosition(CompoundTag data, ServerPlayer player) {
+        if (player.level().dimension() == Level.END && player.getY() <= 0.0) increment(data, VOID_KILLS);
         if (player.isFallFlying()) {
             increment(data, ELYTRA_KILLS);
         } else if (!player.onGround() && !player.isPassenger() && !player.getAbilities().flying
@@ -504,14 +568,56 @@ public final class GunArchive {
     }
 
     public static long lastFinishKill(ItemStack gun) {
-        CompoundTag data = get(gun);
+        return lastFinishKill(get(gun));
+    }
+
+    public static long lastFinishKill(CompoundTag data) {
         return data.contains(LAST_FINISH_KILL) ? data.getLong(LAST_FINISH_KILL) : -1;
     }
 
-    // The inventory/equipment sync carries this cue to the shooter and nearby observers.
-    private static void recordTarget(CompoundTag data, ItemStack gun, LivingEntity target) {
-        if (GunColorStorage.getCamo(gun).startsWith(REACTIVE_PREFIX)) {
-            data.putLong(LAST_FINISH_KILL, target.level().getGameTime());
+    public static int finishStreak(CompoundTag data) {
+        return data.getInt(FINISH_STREAK);
+    }
+
+    private record Motion(Vec3 position, Vec3 velocity, int tick, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {}
+
+    // Movement packets update player positions without setting horizontal delta movement.
+    public static void sampleMotion(ServerPlayer player) {
+        Motion last = PLAYER_MOTION.get(player);
+        Vec3 position = player.position();
+        var dimension = player.level().dimension();
+        Vec3 velocity = last != null && last.tick + 1 == player.tickCount && last.dimension == dimension
+                ? position.subtract(last.position) : Vec3.ZERO;
+        PLAYER_MOTION.put(player, new Motion(position, velocity, player.tickCount, dimension));
+    }
+
+    private static Vec3 velocity(LivingEntity entity) {
+        if (entity instanceof ServerPlayer player) {
+            Motion motion = PLAYER_MOTION.get(player);
+            if (motion != null && motion.dimension == player.level().dimension()) return motion.velocity;
+        }
+        return entity.position().subtract(entity.xo, entity.yo, entity.zo);
+    }
+
+    private static void recordTarget(CompoundTag data, ItemStack gun, ServerPlayer player, LivingEntity target) {
+        var position = target.blockPosition();
+        if (target.level().getBiome(position).value().getPrecipitationAt(position) == Biome.Precipitation.SNOW) {
+            increment(data, SNOW_KILLS);
+        }
+        if (velocity(player).distanceToSqr(velocity(target)) >= SPEED_THRESHOLD * SPEED_THRESHOLD) {
+            increment(data, SPEED_KILLS);
+        }
+
+        String finish = GunColorStorage.getCamo(gun);
+        // Pack shaders are client resources. Keep the kill snapshot on the actual gun for every observer.
+        if (!finish.isEmpty() && !finish.startsWith(REWARD_PREFIX)) {
+            long now = target.level().getGameTime();
+            long last = lastFinishKill(data);
+            int previous = last >= 0 && last <= now && now - last <= FINISH_STREAK_TICKS ? finishStreak(data) : 0;
+            data.putInt(FINISH_STREAK, previous + 1);
+            data.putLong(LAST_FINISH_KILL, now);
+            if (Challenge.VOID_WALK.camoId().equals(finish)) FinishPulse.accrete(data, now);
+            if (Challenge.LAST_STAND.camoId().equals(finish)) FinishPulse.ignite(data, now);
         }
         String stat = specialTarget(target);
         if (stat != null) increment(data, stat);
@@ -525,7 +631,7 @@ public final class GunArchive {
                 ? data.getCompound(KILL_EFFECT_TARGETS).getBoolean(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString())
                 : DEFAULT_EFFECT_TARGETS.contains(type);
         if (!allowed) return;
-        KillEffect effect = selectedEffect(gun);
+        KillEffect effect = selectedEffect(gun, player);
         if (effect != KillEffect.NONE) ServerMessageKillEffect.broadcast(player, target, effect, effectSize(gun) / 100f);
     }
 
@@ -568,16 +674,25 @@ public final class GunArchive {
             if (shot.lastRound()) increment(data, LAST_ROUND_KILLS);
             if (shot.wasFullHealth(target)) increment(data, ONE_HIT_KILLS);
             increment(data, KILLS);
-            recordAirborneKill(data, player);
+            recordKillPosition(data, player);
             recordMaximum(data, BEST_SHOT, killsThisShot);
-            recordTarget(data, gun, target);
+            recordTarget(data, gun, player, target);
             if (headshot) increment(data, HEADSHOTS);
             if (throughWall) increment(data, PENETRATIONS);
             if (ricochet) increment(data, RICOCHETS);
             boolean monster = target.getType().getCategory() == MobCategory.MONSTER;
             if (monster) {
                 recordRush(data, target.level().getGameTime());
+                if (shot.blindFire()) increment(data, BLIND_KILLS);
+                if (shot.shooterY() - target.getY() >= 20.0) increment(data, HIGH_GROUND_KILLS);
+                if (target.isEyeInFluid(FluidTags.WATER)) increment(data, SUBMERGED_KILLS);
+                if (shot.invisible()) increment(data, INVISIBLE_KILLS);
+                if (target.getType() == EntityType.GHAST) increment(data, GHAST_KILLS);
                 if (throughWall && headshot) increment(data, WALL_HEADSHOTS);
+                if (headshot && shot.lowHealth()) increment(data, LAST_STAND_HEADSHOTS);
+                if (target instanceof Creeper creeper && (creeper.getSwellDir() > 0 || creeper.isIgnited())) {
+                    increment(data, FUSE_KILLS);
+                }
             }
             if (start != null) {
                 double distance = start.distanceTo(target.getBoundingBox().getCenter());

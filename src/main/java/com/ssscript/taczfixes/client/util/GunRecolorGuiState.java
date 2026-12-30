@@ -2,6 +2,7 @@ package com.ssscript.taczfixes.client.util;
 
 import com.ssscript.taczfixes.client.util.recolor.RecolorActionButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorCamoButton;
+import com.ssscript.taczfixes.client.util.recolor.RecolorCamoList;
 import com.ssscript.taczfixes.client.util.recolor.RecolorClusterButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorEffectsPanel;
 import com.ssscript.taczfixes.client.util.recolor.KillEffectPanel;
@@ -42,7 +43,7 @@ import java.util.function.Consumer;
 public final class GunRecolorGuiState {
     private static final int X = 6;
     private static final int W = 164;
-    private enum Page { COLOR, OUTLINE, PARTICLES, KILL }
+    private enum Page { COLOR, OUTLINE, PARTICLES, KILL, CAMO }
 
     private static boolean open;
     private static Page page = Page.COLOR;
@@ -60,9 +61,7 @@ public final class GunRecolorGuiState {
     private static Component selectionLabel = Component.empty();
     private static String selectedHex;
     private static int swatchRowHeight;
-    private static RecolorCamoButton camoLabel;
-    private static List<DynamicCamo.Entry> camoEntries = List.of();
-    private static int camoIndex;
+    private static RecolorCamoList camoList;
 
     private GunRecolorGuiState() {
     }
@@ -110,6 +109,7 @@ public final class GunRecolorGuiState {
 
     public static void open() {
         open = true;
+        camoList = null;
         killEffectPage = null;
         page = Page.COLOR;
         changedCosmetics = null;
@@ -176,9 +176,11 @@ public final class GunRecolorGuiState {
         clusters = List.of();
         targets = new int[0];
         resetGroup = null;
-        camoLabel = null;
-        camoEntries = List.of();
-        camoIndex = 0;
+        camoList = null;
+    }
+
+    public static boolean scrollCamos(double x, double y, double delta) {
+        return camoList != null && camoList.scroll(x, y, delta);
     }
 
     private static void done(Runnable rebuild) {
@@ -228,6 +230,7 @@ public final class GunRecolorGuiState {
     public static void buildPanel(Screen screen, Consumer<AbstractWidget> adder, Runnable rebuild) {
         PANEL.clear();
         CLUSTER_ROWS.clear();
+        camoList = null;
         Consumer<AbstractWidget> add = widget -> {
             PANEL.add(widget);
             adder.accept(widget);
@@ -247,8 +250,15 @@ public final class GunRecolorGuiState {
             int start = i * W / count;
             add.accept(tabButton(X + start, y, (i + 1) * W / count - start, tab, rebuild));
         }
-        if (page == Page.COLOR) {
-            buildColors(left, top, width, contentHeight, footer, add);
+        if (page == Page.CAMO) {
+            camoList = new RecolorCamoList(left, top, width, contentHeight, add, GunRecolorGuiState::send);
+            add.accept(new RecolorActionButton(left, footer, width - 48, 19,
+                    Component.translatable("gui.taczfixes.recolor.effects.back"), button -> {
+                        page = Page.COLOR;
+                        rebuild.run();
+                    }));
+        } else if (page == Page.COLOR) {
+            buildColors(left, top, width, contentHeight, footer, add, rebuild);
         } else if (page == Page.KILL) {
             if (killEffectPage == null) killEffectPage = new KillEffectPanel(gun());
             killEffectPage.build(left, top, width, contentHeight, footer, add, rebuild);
@@ -285,7 +295,7 @@ public final class GunRecolorGuiState {
         }) {
             @Override
             public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
-                boolean current = page == tab;
+                boolean current = page == tab || (page == Page.CAMO && tab == Page.COLOR);
                 var font = Minecraft.getInstance().font;
                 int background = current ? BASE : isHoveredOrFocused() ? HOVER : 0xFF101214;
                 graphics.fill(x, y, x + getWidth(), y + 22, background);
@@ -297,11 +307,9 @@ public final class GunRecolorGuiState {
         };
     }
 
-    private static void buildColors(int x, int y, int w, int height, int footer, Consumer<AbstractWidget> add) {
-        reloadCamoList();
-        camoIndex = camoIndexOfCurrent();
-        camoLabel = null;
-        boolean camo = !camoEntries.isEmpty() && targetSlot == null;
+    private static void buildColors(int x, int y, int w, int height, int footer, Consumer<AbstractWidget> add,
+                                    Runnable rebuild) {
+        boolean camo = !DynamicCamo.entries().isEmpty() && targetSlot == null;
         int row = height / 8;
         int range = GunRecolorManager.MAX_CLUSTERS - GunRecolorManager.MIN_CLUSTERS;
         RecolorSlider count = new RecolorSlider(x, y, w, row,
@@ -344,12 +352,12 @@ public final class GunRecolorGuiState {
             writeBack();
         }, GunRecolorGuiState::send);
         if (camo) {
-            int cy = y + height - 20;
-            add.accept(new RecolorActionButton(x, cy, 18, 18, Component.literal("<"), button -> cycleCamo(-1)));
-            camoLabel = new RecolorCamoButton(x + 21, cy, w - 42, 18, button -> cycleCamo(1));
-            camoLabel.setMessage(camoLabelText());
-            add.accept(camoLabel);
-            add.accept(new RecolorActionButton(x + w - 18, cy, 18, 18, Component.literal(">"), button -> cycleCamo(1)));
+            var button = new RecolorCamoButton(x, y + height - 20, w, 18, true, b -> {
+                page = Page.CAMO;
+                rebuild.run();
+            });
+            button.display(DynamicCamo.byId(GunColorStorage.getCamo(target())), false, null);
+            add.accept(button);
         }
         resetGroup = new RecolorActionButton(x, footer, 40, 19,
                 Component.translatable("gui.taczfixes.recolor.reset_group"), button -> resetSelected());
@@ -380,46 +388,6 @@ public final class GunRecolorGuiState {
         }
         if (selected >= count || selected < 0) selected = count == 0 ? -1 : 0;
         select(selected);
-    }
-
-    private static void reloadCamoList() {
-        ItemStack stack = target();
-        camoEntries = DynamicCamo.entries().stream()
-                .filter(entry -> com.ssscript.taczfixes.common.util.GunArchive.canUseCamo(stack, entry.id().toString()))
-                .toList();
-    }
-
-    private static int camoIndexOfCurrent() {
-        DynamicCamo.Entry entry = DynamicCamo.byId(GunColorStorage.getCamo(target()));
-        return entry == null ? 0 : camoEntries.indexOf(entry) + 1;
-    }
-
-    private static Component camoLabelText() {
-        String name;
-        if (camoIndex <= 0) {
-            name = Component.translatable("gui.taczfixes.recolor.camo_none").getString();
-        } else {
-            DynamicCamo.Entry entry = camoEntries.get(camoIndex - 1);
-            name = entry == null ? String.valueOf(camoIndex)
-                    : entry.localizedName() != null ? entry.localizedName()
-                    : Component.translatable(entry.nameKey()).getString();
-        }
-        return Component.translatable("gui.taczfixes.recolor.camo", name);
-    }
-
-    private static void cycleCamo(int delta) {
-        int count = camoEntries.size() + 1;
-        if (count <= 1) {
-            return;
-        }
-        camoIndex = ((camoIndex + delta) % count + count) % count;
-        DynamicCamo.Entry entry = camoIndex <= 0 ? null : camoEntries.get(camoIndex - 1);
-        GunColorStorage.setCamo(target(), entry == null ? "" : entry.id().toString());
-        writeBack();
-        if (camoLabel != null) {
-            camoLabel.setMessage(camoLabelText());
-        }
-        send();
     }
 
     private static int clusterCountOf(double value) {
@@ -484,8 +452,6 @@ public final class GunRecolorGuiState {
             return;
         }
         GunRecolorManager.resetAll(target);
-        camoIndex = camoIndexOfCurrent();
-        if (camoLabel != null) camoLabel.setMessage(camoLabelText());
         writeBack();
         refreshColors();
         send();
