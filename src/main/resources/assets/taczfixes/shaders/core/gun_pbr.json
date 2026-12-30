@@ -54,6 +54,7 @@
     { "name": "Time", "type": "float", "count": 1, "values": [0.0] },
     { "name": "CamoIndex", "type": "int", "count": 1, "values": [0] },
     { "name": "FinishActions", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "FinishPlacement", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
     { "name": "FinishDynamics", "type": "float", "count": 2, "values": [0.0, 0.0] },
     { "name": "CamoCombat", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
     { "name": "CamoHandling", "type": "float", "count": 2, "values": [0.0, 0.0] },

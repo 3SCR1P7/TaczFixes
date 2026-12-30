@@ -135,7 +135,7 @@ public final class ShaderPackGunEffects {
             batch.surface = surface;
             // Attachment parts have a different rest frame. Use the same unprojected fallback as direct draws.
             batch.project = surface.camo().projected() && item == gun;
-            batch.ornaments = batch.project ? FinishOrnaments.create(surface.camo().motion(), context) : null;
+            batch.ornaments = batch.project ? FinishOrnaments.create(surface.camo(), context) : null;
             batch.style = style;
             batch.view.set(view);
             batch.projection.set(projection);
@@ -173,7 +173,7 @@ public final class ShaderPackGunEffects {
             for (int i = 0; i < batchCount; i++) {
                 Batch batch = batches.get(i);
                 buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
-                ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments, batch.surface.camo().stickers()) : null;
+                ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments, batch.surface.camo()) : null;
                 for (; first < batch.end; first++) {
                     Part part = parts.get(first);
                     if (projected != null) projected.prepare(part.model, part.pose);

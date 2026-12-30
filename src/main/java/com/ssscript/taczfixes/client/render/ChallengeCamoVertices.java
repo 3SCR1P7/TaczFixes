@@ -39,21 +39,30 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     private final Matrix4f projection = new Matrix4f();
     private final Matrix4f inversePose = new Matrix4f();
     private boolean valid;
+    private boolean includeInOutline;
 
     private final FinishOrnaments ornaments;
     private final GunStickers stickers;
+    private final float skewZ, skewY;
     private final Vector3f faceNormal = new Vector3f();
     private final Matrix3f restNormals = new Matrix3f();
     private final Matrix3f inverseNormals = new Matrix3f();
 
     public ChallengeCamoVertices(VertexConsumer parent, ItemDisplayContext context, RenderType type) {
-        this(parent, FinishOrnaments.create(PbrRenderer.finishMotion(type), context), PbrRenderer.stickers(type));
+        this(parent, context, PbrRenderer.finishUniforms(type));
     }
 
-    ChallengeCamoVertices(VertexConsumer parent, FinishOrnaments ornaments, GunStickers stickers) {
+    private ChallengeCamoVertices(VertexConsumer parent, ItemDisplayContext context, PbrRenderer.CamoUniforms camo) {
+        this(parent, FinishOrnaments.create(camo, context), camo);
+    }
+
+    ChallengeCamoVertices(VertexConsumer parent, FinishOrnaments ornaments, PbrRenderer.CamoUniforms camo) {
         super(parent);
         this.ornaments = ornaments;
-        this.stickers = stickers;
+        this.stickers = camo.stickers();
+        boolean centered = camo.placement() != FinishPlacement.NONE;
+        this.skewZ = centered ? FinishPlacement.SKEW_Z : 0.36f;
+        this.skewY = centered ? FinishPlacement.SKEW_Y : 0.68f;
     }
 
     public boolean hasStickers() {
@@ -86,6 +95,7 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
         // Bedrock cube vertices arrive in blocks, while pivots are in model pixels.
         pose.pose().invertAffine(inversePose);
         if (!restPose(projection, part)) return;
+        includeInOutline = ornaments != null && FinishGeometry.canAnchor(part);
         if (hasStickers()) {
             // Normals have their own inverse-transpose path under non-uniform scale.
             // Undo exactly the matrix that BedrockCube applied before the vertex reached us.
@@ -136,7 +146,7 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
         float side = projection.m00() * x + projection.m10() * y + projection.m20() * z + projection.m30();
         float height = projection.m01() * x + projection.m11() * y + projection.m21() * z + projection.m31();
         float length = projection.m02() * x + projection.m12() * y + projection.m22() * z + projection.m32();
-        if (ornaments != null) ornaments.include(projection, side, height, length);
+        if (includeInOutline) ornaments.include(projection, side, height, length);
         if (hasStickers()) {
             // All faces share one position encoding, including the back. Reject opposite
             // faces per sticker in the shader, after the actual fold angle is known.
@@ -147,8 +157,8 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
             return pack(position, lighting);
         }
         // A slight oblique projection carries the pattern across top and end faces as well.
-        int u = encode(length + side * 0.36f);
-        int v = encode(height + side * 0.68f);
+        int u = encode(length + side * skewZ);
+        int v = encode(height + side * skewY);
         return pack((overlay & 0x000F000F) | (u << 4) | (v << 20), light);
     }
 

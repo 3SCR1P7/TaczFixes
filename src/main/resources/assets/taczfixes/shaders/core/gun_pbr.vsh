@@ -23,6 +23,7 @@ out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
 uniform int ChallengeCamo;
+uniform vec3 FinishPlacement;
 uniform int PackPass;
 out vec3 finishPosition;
 uniform int DecalCount;
@@ -61,7 +62,8 @@ void main() {
     if (decalFace != 0) {
         int lengthBits = ((UV2.x >> 12) & 15) | (((UV2.y >> 8) & 255) << 4);
         decalPosition = (vec3(packedUV, lengthBits) - 2048.0) / vec3(64.0, 32.0, 24.0);
-        finishPosition = vec3(decalPosition.zy + decalPosition.x * vec2(0.36, 0.68), 1.0);
+        vec2 skew = FinishPlacement.z > 0.0 ? vec2(0.18, 0.15) : vec2(0.36, 0.68);
+        finishPosition = vec3(decalPosition.zy + decalPosition.x * skew, 1.0);
     } else if (ChallengeCamo != 0) {
         if (packedUV.x == 0 && packedUV.y >= 1024 && packedUV.y < 1024 + 10 * 32) {
             int sprite = packedUV.y - 1024;
@@ -69,6 +71,10 @@ void main() {
         } else if (all(greaterThan(packedUV, ivec2(0)))) {
             finishPosition = vec3((vec2(packedUV) - 2048.0) / 24.0, 1.0);
         }
+    }
+    // Transform paint only. The other encodings hold sprite IDs or unprojected geometry.
+    if (finishPosition.z == 1.0 && FinishPlacement.z > 0.0) {
+        finishPosition.xy = (finishPosition.xy - FinishPlacement.xy) * FinishPlacement.z;
     }
     // NO_OVERLAY is neutral even if the entity pass did not bind Sampler1.
     overlayColor = PackPass != 0 || all(equal(overlay, ivec2(0, 10))) ? vec4(0.0, 0.0, 0.0, 1.0)
