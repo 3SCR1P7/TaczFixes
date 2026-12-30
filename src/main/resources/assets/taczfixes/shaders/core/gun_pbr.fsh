@@ -98,6 +98,11 @@ in vec4 overlayColor;
 in vec2 texCoord0;
 uniform int ChallengeCamo;
 in vec3 finishPosition;
+in vec3 decalPosition;
+flat in int decalFace;
+uniform int DecalCount;
+uniform sampler2D Decal0, Decal1, Decal2, Decal3;
+uniform mat4 DecalFrame0, DecalFrame1, DecalFrame2, DecalFrame3;
 in float skyExposure;
 in vec3 viewPosition;
 in vec3 viewNormal;
@@ -496,6 +501,36 @@ void writeSurface(vec3 color, float alpha, vec3 glow, float fog, float depth) {
     fragEmissionDepth = taczfixesPackDepth(depth);
 }
 
+// Project in rest space, before lighting, directly onto the existing surface fragments.
+// Unfold a neighboring face about the intersection of its plane with the placement plane.
+// At a right angle, a millimeter on the side consumes a millimeter of the same artwork.
+void applyDecal(sampler2D image, mat4 frame, vec3 face, inout vec3 pigment, inout vec3 scene,
+                inout vec3 glow, inout vec3 fill) {
+    vec3 delta = decalPosition - frame[0].xyz;
+    float alignment = clamp(dot(face, frame[3].xyz), -1.0, 1.0);
+    // A bevel can turn beyond 90 degrees. Reject opposing surfaces, not the entire
+    // far half of the fold. Keep the projection shallow on separate parallel plates.
+    if (alignment < -0.7072) return;
+    float depth = dot(delta, frame[3].xyz);
+    float radius = frame[2].w;
+    float reach = radius * sqrt(max(0.0, 1.0 - alignment * alignment));
+    if (abs(depth) > reach + min(0.18, radius * 0.18) + 0.03) return;
+    delta -= face * (depth / (1.0 + alignment));
+    vec2 local = vec2(dot(delta, frame[1].xyz), dot(delta, frame[2].xyz));
+    if (any(greaterThan(abs(local), vec2(0.5)))) return;
+    vec2 border = 0.5 / vec2(textureSize(image, 0));
+    vec4 ink = textureLod(image, clamp(local + 0.5, border, 1.0 - border), 0.0);
+    float opacity = ink.a * frame[0].w;
+    float emission = frame[1].w;
+    if (PackPass != 0) {
+        scene = packPigment(scene, pigment, ink.rgb, opacity);
+        scene = mix(scene, ink.rgb, opacity * emission);
+    }
+    pigment = mix(pigment, ink.rgb, opacity);
+    glow = mix(glow, ink.rgb * emission * 1.6, opacity);
+    fill = mix(fill, ink.rgb * max(vec3(emission) - lightMapColor.rgb, vec3(0.0)), opacity);
+}
+
 void main() {
     float surfaceDepth = gl_FragCoord.z;
     if (PackPass != 0) {
@@ -612,6 +647,23 @@ void main() {
             // 只有"亮带"才发光(亮带扫到哪亮到哪)
             float camoEmi = smoothstep(0.42, 1.05, max(camoCol.r, max(camoCol.g, camoCol.b)));
             camoGlow = camoCol.rgb * camoW * CamoEmissive * camoEmi;
+        }
+    }
+    if (DecalCount > 0) {
+        // The dominant axis is authored in model space, independent of camera, mirrored
+        // hands and the cursor's position relative to the crease. Keep axis faces exact.
+        vec3 plane = cross(dFdx(decalPosition), dFdy(decalPosition));
+        if (decalFace != 0) {
+            int axis = ((decalFace - 1) % 6) / 2;
+            vec3 face = vec3(0.0);
+            face[axis] = (decalFace & 1) == 1 ? 1.0 : -1.0;
+            if (decalFace > 6 && dot(plane, plane) > 1e-24) {
+                face = normalize(plane) * (dot(plane, face) < 0.0 ? -1.0 : 1.0);
+            }
+            applyDecal(Decal0, DecalFrame0, face, base.rgb, packColor, camoGlow, camoFill);
+            if (DecalCount > 1) applyDecal(Decal1, DecalFrame1, face, base.rgb, packColor, camoGlow, camoFill);
+            if (DecalCount > 2) applyDecal(Decal2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
+            if (DecalCount > 3) applyDecal(Decal3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
         }
     }
     vec4 specular = HasSpecular != 0 ? texture(Sampler3, texCoord0) : vec4(0.0, 0.0, 0.0, 1.0);

@@ -168,7 +168,6 @@ public class TaczFixesMod {
         PARTICLE_TYPES.register(modBus);
         SOUND_EVENTS.register(modBus);
         modBus.addListener(this::onEntityAttributeModification);
-        modBus.addListener(this::onCommonSetup);
         if (net.neoforged.fml.loading.FMLLoader.getDist().isClient()) {
             try {
                 Class.forName("com.ssscript.taczfixes.client.ClientModEvents")
@@ -178,12 +177,6 @@ public class TaczFixesMod {
                 LOGGER.error("Failed to initialize client events", t);
             }
         }
-    }
-
-    /** 启动时应用 gun data 覆盖(zip/目录枪包重写需在包被读取前)。 */
-    private void onCommonSetup(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) {
-        com.ssscript.taczfixes.common.util.GunDataOverrideStorage.applyAll();
-        com.ssscript.taczfixes.common.util.AttachmentDataOverrideStorage.applyAll();
     }
 
     private void onEntityAttributeModification(net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent event) {

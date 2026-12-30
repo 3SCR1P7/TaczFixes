@@ -11,6 +11,7 @@ import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.metadata.MetadataSectionSerializer;
 import net.minecraft.server.packs.resources.IoSupplier;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -62,13 +63,15 @@ public class GunPackResources implements PackResources {
             if (!Files.isRegularFile(iconPath)) {
                 return null;
             }
-            ZipFile zip = new ZipFile(iconPath.toFile(), StandardCharsets.UTF_8);
-            ZipEntry entry = GunPackInfoScanner.findEntry(zip, relative);
-            if (entry == null) {
-                zip.close();
-                return null;
+            // The icon supplier can outlive the menu. Retain the small icon, never the gun pack handle.
+            try (ZipFile zip = new ZipFile(iconPath.toFile(), StandardCharsets.UTF_8)) {
+                ZipEntry entry = GunPackInfoScanner.findEntry(zip, relative);
+                if (entry == null) return null;
+                try (InputStream input = zip.getInputStream(entry)) {
+                    byte[] image = input.readAllBytes();
+                    return () -> new ByteArrayInputStream(image);
+                }
             }
-            return IoSupplier.create(zip, entry);
         } catch (Throwable ignored) {
             return null;
         }

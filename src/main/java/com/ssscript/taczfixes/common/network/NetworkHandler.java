@@ -270,5 +270,8 @@ public class NetworkHandler {
         CHANNEL.registerMessage(52, ServerMessageBlindFire.class,
                 ServerMessageBlindFire::encode, ServerMessageBlindFire::decode, ServerMessageBlindFire::handle,
                 false);
+        CHANNEL.registerMessage(53, ClientMessageGunStickers.class,
+                ClientMessageGunStickers::encode, ClientMessageGunStickers::decode, ClientMessageGunStickers::handle,
+                true);
     }
 }

@@ -6,10 +6,14 @@ import com.ssscript.taczfixes.client.util.recolor.RecolorCamoList;
 import com.ssscript.taczfixes.client.util.recolor.RecolorClusterButton;
 import com.ssscript.taczfixes.client.util.recolor.RecolorEffectsPanel;
 import com.ssscript.taczfixes.client.util.recolor.KillEffectPanel;
+import com.ssscript.taczfixes.client.util.recolor.StickerPanel;
+import com.ssscript.taczfixes.client.render.StickerPicker;
+import com.ssscript.taczfixes.common.util.GunStickers;
 import com.ssscript.taczfixes.client.util.recolor.RecolorPanelBackground;
 import com.ssscript.taczfixes.client.util.recolor.RecolorHsv;
 import com.ssscript.taczfixes.client.util.recolor.RecolorSlider;
 import com.ssscript.taczfixes.client.util.refit.CustomSlotGuiState;
+import com.ssscript.taczfixes.client.util.refit.RefitViewMode;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.common.util.GunColorStorage;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
@@ -43,11 +47,12 @@ import java.util.function.Consumer;
 public final class GunRecolorGuiState {
     private static final int X = 6;
     private static final int W = 164;
-    private enum Page { COLOR, OUTLINE, PARTICLES, KILL, CAMO }
+    private enum Page { COLOR, OUTLINE, PARTICLES, KILL, STICKER, CAMO }
 
     private static boolean open;
     private static Page page = Page.COLOR;
     private static KillEffectPanel killEffectPage;
+    private static StickerPanel stickerPage;
     private static GunCosmetics changedCosmetics;
     private static int selected = -1;
     private static String targetSlot;
@@ -68,6 +73,14 @@ public final class GunRecolorGuiState {
 
     public static boolean isOpen() {
         return open;
+    }
+
+    public static StickerPanel stickerPanel() {
+        return open && page == Page.STICKER ? stickerPage : null;
+    }
+
+    public static GunStickers stickerPreview(ItemStack stack) {
+        return stickerPage == null ? null : stickerPage.preview(stack);
     }
 
     public static int selected() {
@@ -108,6 +121,7 @@ public final class GunRecolorGuiState {
     }
 
     public static void open() {
+        stickerPage = null;
         open = true;
         camoList = null;
         killEffectPage = null;
@@ -157,12 +171,15 @@ public final class GunRecolorGuiState {
             return;
         }
         if (killEffectPage != null) killEffectPage.commit();
+        if (stickerPage != null) stickerPage.commit();
         send();
         close();
     }
 
     /** 直接关闭并重置状态(不发送)。用于安装涂装模块后强制让位。 */
     public static void close() {
+        stickerPage = null;
+        StickerPicker.finish();
         open = false;
         killEffectPage = null;
         page = Page.COLOR;
@@ -224,14 +241,14 @@ public final class GunRecolorGuiState {
         };
         boolean weapon = targetSlot == null && IGun.getIGunOrNull(target()) != null;
         boolean effects = weapon || (targetSlot == null && LrWeapons.supports(target()));
-        if (!effects || (!weapon && page == Page.KILL)) page = Page.COLOR;
+        if (!effects || (!weapon && (page == Page.KILL || page == Page.STICKER))) page = Page.COLOR;
         int height = Math.min(300, screen.height - 8);
         int y = Math.min(11, (screen.height - height) / 2);
         int left = X + 8, width = W - 16;
         int top = y + 27, contentHeight = height - 60;
         int footer = y + height - 25;
         add.accept(new RecolorPanelBackground(X, y, W, height));
-        int count = weapon ? 4 : effects ? 3 : 1;
+        int count = weapon ? 5 : effects ? 3 : 1;
         for (int i = 0; i < count; i++) {
             Page tab = Page.values()[i];
             int start = i * W / count;
@@ -246,6 +263,9 @@ public final class GunRecolorGuiState {
                     }));
         } else if (page == Page.COLOR) {
             buildColors(left, top, width, contentHeight, footer, add, rebuild);
+        } else if (page == Page.STICKER) {
+            if (stickerPage == null) stickerPage = new StickerPanel(gun());
+            stickerPage.build(left, top, width, contentHeight, footer, add, rebuild);
         } else if (page == Page.KILL) {
             if (killEffectPage == null) killEffectPage = new KillEffectPanel(gun());
             killEffectPage.build(left, top, width, contentHeight, footer, add, rebuild);
@@ -274,6 +294,8 @@ public final class GunRecolorGuiState {
         Component name = Component.translatable("gui.taczfixes.recolor.tab." + tab.name().toLowerCase(Locale.ROOT));
         return new RecolorActionButton(x, y, width, 22, name, button -> {
             if (page == tab) return;
+            if (stickerPage != null) stickerPage.commit();
+            StickerPicker.finish();
             if (killEffectPage != null) killEffectPage.commit();
             killEffectPage = null;
             send();
@@ -385,6 +407,18 @@ public final class GunRecolorGuiState {
 
     /** 打开调色面板时移除其它所有界面控件, 只保留面板控件。 */
     public static void sweep(Screen screen) {
+        if (stickerPanel() != null) {
+            stickerPage.finishPick();
+            if (!RefitViewMode.isDragging() && !RefitViewMode.isPanning()) {
+                Minecraft mc = Minecraft.getInstance();
+                var window = mc.getWindow();
+                double x = mc.mouseHandler.xpos() * screen.width / window.getScreenWidth();
+                double y = mc.mouseHandler.ypos() * screen.height / window.getScreenHeight();
+                boolean overPanel = PANEL.stream().anyMatch(widget -> widget.isMouseOver(x, y));
+                if (overPanel || x < 0 || y < 0 || x >= screen.width || y >= screen.height) stickerPage.cancelHover();
+                else stickerPage.hover(x, y);
+            }
+        }
         List<? extends GuiEventListener> children = screen.children();
         for (Renderable renderable : new ArrayList<>(screen.renderables)) {
             if (renderable instanceof AbstractWidget widget && !PANEL.contains(widget)) {

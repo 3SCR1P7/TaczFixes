@@ -121,7 +121,7 @@ public final class ShaderPackGunEffects {
         }
         if (texture == null) return;
         boolean glowing = illuminated || heat != 0 || surface.emitsLight() || style != 0;
-        if (!surface.lighting().pbr && !(captureSsr && context.firstPerson()) && surface.camo().index() == 0
+        if (!surface.lighting().pbr && !(captureSsr && context.firstPerson()) && !surface.camo().visible()
                 && heat == 0 && style == 0 && !(captureBloom && glowing)) return;
         hasEmission |= glowing;
 
@@ -174,7 +174,7 @@ public final class ShaderPackGunEffects {
             for (int i = 0; i < batchCount; i++) {
                 Batch batch = batches.get(i);
                 var buffer = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
-                ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments) : null;
+                ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments, batch.surface.camo().stickers()) : null;
                 for (; first < batch.end; first++) {
                     Part part = parts.get(first);
                     if (projected != null) projected.prepare(part.model, part.pose);
