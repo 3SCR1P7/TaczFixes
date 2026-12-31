@@ -40,6 +40,7 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.ssscript.taczfixes.common.util.GunStickers;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
@@ -1796,7 +1797,7 @@ public final class PbrRenderer {
                 : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
         if (finish != null && finish.legendary()
                 && holder instanceof net.minecraft.world.entity.player.Player playerHolder
-                && !playerHolder.isCreative()) {
+                && !GunArchive.canSelectCamo(camoOwner, entry.id().toString(), playerHolder)) {
             return stickers.layers().isEmpty() ? CamoUniforms.NONE
                     : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE, null);
         }
