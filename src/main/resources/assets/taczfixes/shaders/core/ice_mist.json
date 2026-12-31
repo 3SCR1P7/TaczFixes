@@ -1,0 +1,13 @@
+{
+  "vertex": "taczfixes:ice_mist",
+  "fragment": "taczfixes:ice_mist",
+  "attributes": ["Position"],
+  "samplers": [],
+  "uniforms": [
+    {"name": "GunToView", "type": "matrix4x4", "count": 16, "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+    {"name": "Projection", "type": "matrix4x4", "count": 16, "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+    {"name": "Barrel", "type": "float", "count": 4, "values": [-12, 2, 0, 1]},
+    {"name": "Mist", "type": "float", "count": 4, "values": [0, 0, 1, 0]}
+  ],
+  "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha", "srcalpha": "0", "dstalpha": "1" }
+}

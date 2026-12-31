@@ -216,6 +216,7 @@
     "gui.taczfixes.recolor.camo": "Camo: %s",
     "gui.taczfixes.recolor.camo_none": "No camo",
     "gui.taczfixes.recolor.camo_list": "Camo list",
+    "gui.taczfixes.recolor.creative_only": "Creative mode only",
 
     "gui.taczfixes.recolor.effects.open": "Outline and Particles",
     "gui.taczfixes.recolor.effects.back": "Back to Colors",
@@ -251,6 +252,10 @@
     "gui.taczfixes.finish.storm_breaker": "Stormbreaker",
     "gui.taczfixes.finish.entrance_chaos": "Entrance to the Chaos",
     "gui.taczfixes.finish.molten_fission": "Molten Fission",
+    "gui.taczfixes.finish.orbital_verdict": "Orbital Verdict",
+    "gui.taczfixes.finish.cherry_soda": "Cherry Soda",
+    "gui.taczfixes.finish.ice_age": "Ice Age",
+    "gui.taczfixes.finish.starry_night": "The Starry Night",
 
     "gui.taczfixes.kill_effect.back": "Back to Kills",
     "gui.taczfixes.kill_effect.open": "Kill Effects",

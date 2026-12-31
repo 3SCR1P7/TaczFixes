@@ -39,7 +39,7 @@ public abstract class MixinAnimationStateMachineTrigger implements WeaponGaze.In
             if (state == taczfixes$inspection) taczfixes$inspection = null;
             if ("inspect".equals(input)) taczfixes$inspection = next;
             if (context instanceof GunAnimationStateContext gun && ("inspect".equals(input)
-                    || "reload".equals(input) || "cancel_reload".equals(input))) {
+                    || "reload".equals(input) || "cancel_reload".equals(input) || "draw".equals(input))) {
                 var stack = ((MixinGunAnimationStateContextAccessor) gun).taczfixes$getCurrentGunItem();
                 ReactiveFinish.input((AnimationStateMachine<?>) (Object) this, stack, input);
             }

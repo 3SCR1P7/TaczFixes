@@ -138,8 +138,8 @@ public final class PbrRenderer {
     }
 
     record CamoUniforms(int index, float strength, float emissive, DynamicCamo.Projection projection,
-                        ReactiveFinish.Motion motion, GunStickers stickers, FinishPlacement placement) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY, FinishPlacement.NONE);
+                        ReactiveFinish.Motion motion, GunStickers stickers, FinishPlacement placement, StarryMoon moon) {
+        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY, FinishPlacement.NONE, null);
 
         boolean visible() {
             return index > 0 || !stickers.layers().isEmpty();
@@ -147,6 +147,10 @@ public final class PbrRenderer {
 
         boolean projected() {
             return projection != DynamicCamo.Projection.UV || !stickers.layers().isEmpty();
+        }
+
+        boolean volumetric() {
+            return motion != null && motion.finish() == ReactiveFinish.ICE_AGE;
         }
     }
 
@@ -332,6 +336,7 @@ public final class PbrRenderer {
         resetDrawUniforms();
         GunBarrelHeat.beginFrame();
         GunEffectPalette.beginFrame();
+        StarryMoon.beginFrame();
         frameEmission = false;
         shaderPackActive = IrisShaderCompat.isShaderPackInUse();
         pollEmissionProbe();
@@ -547,11 +552,7 @@ public final class PbrRenderer {
         if (level == null || shader == null) return;
         finishTick = level.getGameTime() + (double) partialTick;
         setUniform(uTime, (float) (finishTick / 20.0));
-        if (!Config.PBR_ENABLED.get() && !ssrEnabled()) return;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        var origin = camera.getPosition();
-        // 视线在水下(相机位于水中)时, 手持枪械也应算作被水浸湿。
-        boolean underwater = camera.getFluidInCamera() == FogType.WATER;
         // 世界->视角空间的旋转必须来自相机本身。手持枪械的 ModelViewMat 还包含枪械
         // 模型自身的变换, 直接取它的旋转会让太阳/火把方向整体偏转, 于是斜对光源的
         // 面在正确角度上却看不到反光。
@@ -561,9 +562,14 @@ public final class PbrRenderer {
         setUniform(uViewRotX, -left.x(), up.x(), -look.x());
         setUniform(uViewRotY, -left.y(), up.y(), -look.y());
         setUniform(uViewRotZ, -left.z(), up.z(), -look.z());
+        // Starry Night also uses the camera basis with both lighting effects disabled.
+        boolean recentLightUse = System.currentTimeMillis() - lastLightingDrawAt <= 500L;
+        if (!recentLightUse && !Config.PBR_ENABLED.get() && !ssrEnabled()) return;
+        var origin = camera.getPosition();
+        boolean underwater = camera.getFluidInCamera() == FogType.WATER;
         setUniform(uCameraPos, (float) origin.x, (float) origin.y, (float) origin.z);
         float dt = frameDelta();
-        if (System.currentTimeMillis() - lastPbrDrawAt <= 500L) {
+        if (recentLightUse) {
             updateLocalLights(level, origin, dt);
         } else {
             decayLocalLights(dt);
@@ -836,9 +842,10 @@ public final class PbrRenderer {
     private static Vec3 lastLocalLightScanOrigin = Vec3.ZERO;
     private static net.minecraft.world.level.Level lastLocalLightScanLevel;
     private static int lastLocalLightBlockLight = -1;
-    private static long lastPbrDrawAt = 0L;
+    private static long lastLightingDrawAt = 0L;
 
     public static void clearWorld() {
+        lastLightingDrawAt = 0L;
         lastSsrConsumerAt = 0L;
         sceneColorCaptured = false;
         skyVisibilityLevel = null;
@@ -1045,6 +1052,9 @@ public final class PbrRenderer {
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
         GunOpacity.release();
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "ice_mist"), DefaultVertexFormat.POSITION),
+                s -> IceMist.shader = s);
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_opacity"), DefaultVertexFormat.POSITION_TEX),
                 s -> GunOpacity.composite = s);
@@ -1292,6 +1302,12 @@ public final class PbrRenderer {
         boundGlare = glare;
     }
 
+    private static void requestSceneLights() {
+        if (usedLighting) return;
+        lastLightingDrawAt = System.currentTimeMillis();
+        usedLighting = true;
+    }
+
     private static void applySceneTextures(Lighting lighting, boolean firstDraw) {
         boolean ssr = lighting.hand && frameSsrStrength > 0f && sceneColorCaptured
                 && sceneColorTexture != 0 && sceneDepthTexture != 0 && !isEmissionReplay()
@@ -1300,10 +1316,7 @@ public final class PbrRenderer {
             setUniform(uSSRStrength, ssr ? frameSsrStrength : 0f);
             boundSsr = ssr;
         }
-        if ((lighting.pbr || ssr) && !usedLighting) {
-            lastPbrDrawAt = System.currentTimeMillis();
-            usedLighting = true;
-        }
+        if (lighting.pbr || ssr) requestSceneLights();
         if (!ssr) return;
         if (!usedSsr) {
             lastSsrConsumerAt = System.currentTimeMillis();
@@ -1776,17 +1789,23 @@ public final class PbrRenderer {
         DynamicCamo.Entry entry = camoShader == null ? null : DynamicCamo.appliedOn(camoOwner);
         if (entry == null) {
             return stickers.layers().isEmpty() ? CamoUniforms.NONE
-                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE);
+                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE, null);
         }
         ReactiveFinish finish = ReactiveFinish.find(entry.id());
+        var holder = GunBarrelHeat.findRenderHolder(hand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        if (finish != null && finish.legendary()
+                && holder instanceof net.minecraft.world.entity.player.Player playerHolder
+                && !playerHolder.isCreative()) {
+            return stickers.layers().isEmpty() ? CamoUniforms.NONE
+                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE, null);
+        }
         ReactiveFinish.Motion motion = null;
         if (finish != null || entry.usesEvents()) {
-            var holder = GunBarrelHeat.findRenderHolder(hand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
-                    : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
             motion = ReactiveFinish.motion(finish, camoOwner, holder);
         }
         return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion, stickers,
-                FinishPlacement.resolve(camoOwner, entry));
+                FinishPlacement.resolve(camoOwner, entry), finish == ReactiveFinish.STARRY_NIGHT ? StarryMoon.acquire() : null);
     }
 
     private static void applyCamoUniforms(CamoUniforms camo) {
@@ -1794,19 +1813,33 @@ public final class PbrRenderer {
         setUniform(uCamoIndex, camo.index());
         setUniform(uCamoStrength, camo.strength());
         setUniform(uCamoEmissive, camo.emissive());
-        setUniform(uChallengeCamo, camo.projection().shaderMode);
+        // Mode 3 shares the sticker vertex layout, with XYZ coordinates in the rest pose.
+        setUniform(uChallengeCamo, camo.volumetric() ? 3 : camo.projection().shaderMode);
         FinishPlacement placement = camo.placement();
-        setUniform(uFinishPlacement, placement.length() + placement.side() * FinishPlacement.SKEW_Z,
-                placement.height() + placement.side() * FinishPlacement.SKEW_Y,
-                placement == FinishPlacement.NONE ? 0 : 1 / placement.scale());
+        if (uFinishPlacement != null) {
+            uFinishPlacement.set(placement.side(), placement.height(), placement.length(),
+                    placement == FinishPlacement.NONE ? 0 : 1 / placement.scale());
+        }
         ReactiveFinish.Motion motion = camo.motion();
         if (motion == null) return;
+        if (motion.finish() == ReactiveFinish.CHERRY_SODA || motion.finish() == ReactiveFinish.ICE_AGE) requestSceneLights();
         if (motion.finish() == null) {
             setUniform(uCamoCombat, motion.killSignal(finishTick), motion.streakAt(finishTick), motion.fireSignal(finishTick));
             setUniform(uCamoHandling, motion.reloadSignal(finishTick), motion.inspectSignal(finishTick));
         } else {
             setUniform(uFinishActions, motion.killPhase(finishTick), motion.reloadPhase(finishTick), motion.inspectPhase(finishTick));
-            setUniform(uFinishDynamics, motion.pulse().strength(finishTick), motion.pulse().flowOffset(finishTick));
+            if (motion.finish().legendary()) {
+                setUniform(uCamoCombat, motion.fireSignal(finishTick), motion.evolution(finishTick), motion.chargeAt(finishTick));
+                if (motion.finish() == ReactiveFinish.STARRY_NIGHT) {
+                    setUniform(uFinishDynamics, motion.daylight(finishTick), 0f);
+                    shader.safeGetUniform("MoonFrame").set(camo.moon().frame);
+                } else if (motion.finish() == ReactiveFinish.ICE_AGE) {
+                    float draw = motion.ice() == null ? 1f : motion.ice().drawPhase(finishTick);
+                    setUniform(uFinishDynamics, motion.daylight(finishTick), draw);
+                }
+            } else {
+                setUniform(uFinishDynamics, motion.pulse().strength(finishTick), motion.pulse().flowOffset(finishTick));
+            }
         }
     }
 

@@ -16,6 +16,11 @@ public abstract class MixinBedrockPartPbr {
             "compile(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;"
             + "Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V";
 
+    @ModifyVariable(method = COMPILE, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
+    private PoseStack.Pose taczfixes$projectFinish(PoseStack.Pose pose, PoseStack.Pose original, VertexConsumer consumer) {
+        return consumer instanceof ChallengeCamoVertices finish ? finish.prepare((BedrockPart) (Object) this, pose) : pose;
+    }
+
     /**
      * 原版(非加速)渲染路径: 给 {@code *_illuminated} 骨骼及其子部件的打包光照置最低位,
      * 着色器用 {@code UV2.x & 1} 识别发光组。
@@ -24,10 +29,7 @@ public abstract class MixinBedrockPartPbr {
      * {@link MixinUnshadedVertexConsumerPbr} 写进网格几何的哨兵法线。</p>
      */
     @ModifyVariable(method = COMPILE, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
-    private int taczfixes$pbrMarkIlluminated(int packedLight, PoseStack.Pose pose, VertexConsumer consumer) {
-        if (consumer instanceof ChallengeCamoVertices finish) {
-            finish.prepare((BedrockPart) (Object) this, pose);
-        }
+    private int taczfixes$pbrMarkIlluminated(int packedLight) {
         if (!PbrRenderer.enabled()) return packedLight;
         packedLight = GunBarrelHeat.packedLight((BedrockPart) (Object) this, packedLight);
         for (BedrockPart part = (BedrockPart) (Object) this; part != null; part = part.getParent()) {

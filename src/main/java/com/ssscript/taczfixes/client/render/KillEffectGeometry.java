@@ -37,6 +37,44 @@ final class KillEffectGeometry {
         vertex.put(p.x, p.y, p.z, -surface, (float) detail);
     }
 
+    // Three closed pieces share the same oblique cuts until the shatter. UV0.x identifies
+    // the moving piece, UV0.y runs across each facet and is negative on the cut faces.
+    void iceAge() {
+        Vector3f[][] rings = new Vector3f[4][6];
+        Vector3f tip = point(.14, 1, -.10);
+        for (int i = 0; i < 6; i++) {
+            double x = cos(TURN * i / 6), z = sin(TURN * i / 6);
+            rings[0][i] = point(.78 * x, 0, .78 * z);
+            rings[1][i] = point(x, .31 + .09 * x + .035 * z, z);
+            rings[2][i] = point(.83 * x, .74 - .07 * x + .065 * z, .83 * z);
+            rings[3][i] = tip;
+        }
+        for (int crystal = 0; crystal < 12; crystal++) {
+            for (int part = 0; part < 3; part++) {
+                int piece = 1 + crystal * 3 + part;
+                Vector3f[] base = rings[part], top = rings[part + 1];
+                for (int i = 0; i < 6; i++) {
+                    int next = (i + 1) % 6;
+                    emit(piece, base[i], 0);
+                    emit(piece, base[next], 1);
+                    emit(piece, top[next], 1);
+                    emit(piece, top[i], 0);
+                }
+                iceCap(piece, base);
+                if (part < 2) iceCap(piece, top);
+            }
+        }
+    }
+
+    private void iceCap(int piece, Vector3f[] ring) {
+        for (int i = 1; i <= 3; i += 2) {
+            emit(piece, ring[0], -1);
+            emit(piece, ring[i], -1);
+            emit(piece, ring[i + 1], -1);
+            emit(piece, ring[i + 2], -1);
+        }
+    }
+
     private void quad(int surface, Vector3f a, Vector3f b, Vector3f c, Vector3f d) {
         emit(surface, a, 0);
         emit(surface, b, 0);

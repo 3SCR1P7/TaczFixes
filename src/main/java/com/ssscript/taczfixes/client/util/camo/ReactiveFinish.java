@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.camo;
 
+import com.ssscript.taczfixes.client.render.IceAgeEffects;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.ssscript.taczfixes.common.util.FinishPulse;
@@ -8,11 +9,13 @@ import com.ssscript.taczfixes.common.util.GunArchive.Challenge;
 import com.tacz.guns.api.client.animation.statemachine.AnimationStateMachine;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LightLayer;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -31,7 +34,11 @@ public enum ReactiveFinish {
     MIDNIGHT_CLOCK(Challenge.BEAT_THE_FUSE, 0x182040, 0.55f),
     STORM_BREAKER(Challenge.BANK_ARTIST, 0x10264A, 0.61f),
     CHAOS_GATE(Challenge.VOID_WALK, 0x200D42, 0.68f),
-    MOLTEN_CORE(Challenge.LAST_STAND, 0x271C24, 0.66f);
+    MOLTEN_CORE(Challenge.LAST_STAND, 0x271C24, 0.66f),
+    ORBITAL_VERDICT(GunArchive.ORBITAL_VERDICT, 0xC9D6DF, 0.76f),
+    CHERRY_SODA(GunArchive.CHERRY_SODA, 0xF487DB, 0.65f),
+    STARRY_NIGHT(GunArchive.STARRY_NIGHT, 0x214894, 0.78f),
+    ICE_AGE(GunArchive.ICE_AGE, 0x82BAD5, 0.56f);
 
     private static final ReactiveFinish[] ALL = values();
     private static final Map<LivingEntity, EnumMap<InteractionHand, Action>> ACTIONS = new WeakHashMap<>();
@@ -39,12 +46,22 @@ public enum ReactiveFinish {
     private final String nameKey;
     private final int base;
     private final float emission;
+    private final boolean legendary;
 
     ReactiveFinish(Challenge challenge, int base, float emission) {
-        this.id = ResourceLocation.tryParse(challenge.camoId());
-        this.nameKey = challenge.rewardKey();
+        this(challenge.camoId(), base, emission);
+    }
+
+    ReactiveFinish(String camoId, int base, float emission) {
+        this.id = ResourceLocation.tryParse(camoId);
+        this.nameKey = "gui.taczfixes.finish." + camoId.substring(GunArchive.REACTIVE_PREFIX.length());
         this.base = base;
         this.emission = emission;
+        this.legendary = GunArchive.isCreativeFinish(camoId);
+    }
+
+    public boolean legendary() {
+        return legendary;
     }
 
     static void appendTo(List<CamoDefinition> definitions, String source) {
@@ -53,7 +70,8 @@ public enum ReactiveFinish {
             float[][] params = {{(rgb >> 16) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1},
                     {finish.ordinal(), 0, 0, 0}};
             definitions.add(new CamoDefinition(finish.id, finish.nameKey, null,
-                    source, 0.88f, finish.emission, params, DynamicCamo.Projection.REWARD, DynamicCamo.Rarity.EPIC, -1, -1));
+                    source, finish.legendary() ? 0.98f : 0.88f, finish.emission, params, DynamicCamo.Projection.REWARD,
+                    finish.legendary() ? DynamicCamo.Rarity.LEGEND : DynamicCamo.Rarity.EPIC, -1, -1));
         }
     }
 
@@ -67,6 +85,8 @@ public enum ReactiveFinish {
         final UUID stackId;
         final int slot;
         long fire = -1, reload = -1, inspect = -1;
+        float charge;
+        IceAgeEffects ice;
 
         Action(ResourceLocation gun, UUID stackId, int slot) {
             this.gun = gun;
@@ -100,6 +120,14 @@ public enum ReactiveFinish {
                 ? InteractionHand.OFF_HAND : heldHand(player, stack);
         ItemStack held = player.getItemInHand(hand);
         if (held != stack && !DualWieldStackId.matches(held, stack)) return;
+        if ("draw".equals(input)) {
+            var entry = DynamicCamo.appliedOn(held);
+            if (entry != null && ICE_AGE.id.equals(entry.id())) {
+                Action action = track(player, hand, held);
+                if (action != null) action.ice = new IceAgeEffects(player.level().getGameTime());
+            }
+            return;
+        }
         action(player, hand, held, "reload".equals(input), "inspect".equals(input), false);
     }
 
@@ -134,9 +162,16 @@ public enum ReactiveFinish {
         ItemStack held = holder.getItemInHand(hand);
         if (held != stack && !DualWieldStackId.matches(held, stack)) return;
         DynamicCamo.Entry entry = DynamicCamo.appliedOn(held);
-        if (entry == null || !entry.usesEvents()) return;
+        if (entry == null) return;
+        ReactiveFinish finish = find(entry.id());
+        if (!entry.usesEvents() && (finish == null || !finish.legendary())) return;
         Action action = track(holder, hand, held);
-        if (action != null) action.fire = holder.level().getGameTime();
+        if (action == null) return;
+        long now = holder.level().getGameTime();
+        if (finish != null && finish.legendary()) {
+            action.charge = Math.min(1, action.charge * retainedCharge(action.fire, now) + 0.14f);
+        }
+        action.fire = now;
     }
 
     public static void action(LivingEntity holder, InteractionHand hand, ItemStack stack,
@@ -157,15 +192,70 @@ public enum ReactiveFinish {
         action.inspect = inspect ? now : -1;
     }
 
-    // Only transition timestamps enter the RenderType cache. Interpolate at draw time, including replays.
+    private static float retainedCharge(long shot, double tick) {
+        if (shot < 0 || tick < shot - 5) return 0;
+        return 1 - smooth((float) (tick - shot - 4) / 24);
+    }
+
+    private static float smooth(float value) {
+        float t = Mth.clamp(value, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    // Reuse the same sample across both hands, attachments and deferred shader-pack draws.
+    // The value never holds a reference back to its weak key.
+    private static final Map<LivingEntity, Exposure> EXPOSURES = new WeakHashMap<>();
+
+    private static final class Exposure {
+        private long tick = -1;
+        private float previous, current;
+
+        void sample(LivingEntity holder) {
+            long now = holder.level().getGameTime();
+            if (now == tick) return;
+            // Use the client's live light-map sky factor, including night and weather.
+            var level = Minecraft.getInstance().level;
+            if (level == null) return;
+            BlockPos pos = BlockPos.containing(holder.getEyePosition());
+            float sky = level.getBrightness(LightLayer.SKY, pos) * level.getSkyDarken(1f);
+            float light = Math.max(sky, level.getBrightness(LightLayer.BLOCK, pos));
+            float target = Mth.clamp((light - 5) / 7f, 0, 1);
+            long elapsed = now - tick;
+            if (tick < 0 || elapsed < 0 || elapsed > 20) {
+                previous = current = target;
+            } else {
+                previous = current;
+                current = Mth.lerp(1 - (float) Math.exp(-elapsed / 3.5), current, target);
+                if (Math.abs(current - target) < 0.001f) current = target;
+            }
+            tick = now;
+        }
+
+        float at(double frame) {
+            return Mth.lerp(Mth.clamp((float) (frame - tick), 0, 1), previous, current);
+        }
+    }
+
+    // Interpolate at draw time, including replays.
     public record Motion(ReactiveFinish finish, long kill, long reload, long inspect, FinishPulse pulse,
-                         long fire, int streak) {
+                         long fire, int streak, float charge, Exposure exposure, IceAgeEffects ice) {
+        public float daylight(double tick) { return exposure == null ? 1 : exposure.at(tick); }
         public float killPhase(double tick) { return phase(tick, kill, 32); }
         public float reloadPhase(double tick) { return phase(tick, reload, 42); }
         public float inspectPhase(double tick) { return phase(tick, inspect, 70); }
 
         public float streakAt(double tick) {
             return kill >= 0 && kill <= tick + 5 && tick - kill <= GunArchive.FINISH_STREAK_TICKS ? streak : 0;
+        }
+
+        public float chargeAt(double tick) { return charge * retainedCharge(fire, tick); }
+
+        // The same 1 / 3 / 5 milestones drive both the projected paint and the floating parts.
+        public float evolution(double tick) {
+            if (kill < 0 || streak <= 0 || kill > tick + 5) return 0;
+            float age = (float) (tick - kill);
+            float level = Math.min(5, streak - 1 + smooth(age / 7));
+            return level * (1 - smooth((age - GunArchive.FINISH_STREAK_TICKS) / 36));
         }
 
         public float killSignal(double tick) { return signal(tick, kill, 32); }
@@ -198,7 +288,25 @@ public enum ReactiveFinish {
         InteractionHand hand = hands == null ? null : heldHand(holder, stack);
         Action action = hands == null ? null : hands.get(hand);
         if (action != null && !action.matches(holder, hand, stack)) action = null;
+        IceAgeEffects ice = null;
+        if (finish == ICE_AGE && holder != null) {
+            // Third-person models may never receive a local draw input.
+            if (action == null) action = track(holder, heldHand(holder, stack), stack);
+            if (action != null) {
+                if (action.ice == null) action.ice = new IceAgeEffects(holder.level().getGameTime());
+                ice = action.ice;
+            }
+        }
+        Exposure exposure = null;
+        if (finish == STARRY_NIGHT || finish == ICE_AGE) {
+            LivingEntity viewer = holder != null ? holder : Minecraft.getInstance().player;
+            if (viewer != null) {
+                exposure = EXPOSURES.computeIfAbsent(viewer, ignored -> new Exposure());
+                exposure.sample(viewer);
+            }
+        }
         return new Motion(finish, kill, action == null ? -1 : action.reload, action == null ? -1 : action.inspect,
-                pulse, action == null ? -1 : action.fire, GunArchive.finishStreak(archive));
+                pulse, action == null ? -1 : action.fire, GunArchive.finishStreak(archive),
+                action == null ? 0 : action.charge, exposure, ice);
     }
 }

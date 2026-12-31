@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
+import com.tacz.guns.client.model.bedrock.BedrockPart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -14,12 +15,14 @@ import org.joml.Vector4f;
 
 /** Ornaments submitted with the gun, sharing its depth test and emission pass. */
 final class FinishOrnaments {
+    private static final float AIM_CLEAR = 0.82f;
     private static int drawnHands;
     private final int handBit;
     private final ReactiveFinish.Motion motion;
     private final FinishPlacement placement;
+    private final FinishGeometry.Mount mount;
     private final float inverseScale;
-    private final float visibility;
+    private final float retract;
     private final Matrix4f anchor = new Matrix4f();
     private final ArcProfile arcProfile;
     private float best = Float.MAX_VALUE;
@@ -29,12 +32,13 @@ final class FinishOrnaments {
         drawnHands = 0;
     }
 
-    private FinishOrnaments(PbrRenderer.CamoUniforms camo, float visibility, int handBit) {
+    private FinishOrnaments(PbrRenderer.CamoUniforms camo, float retract, int handBit) {
         this.handBit = handBit;
         this.motion = camo.motion();
         this.placement = camo.placement();
+        this.mount = motion.finish().legendary() ? placement.mount() : null;
         this.inverseScale = 1 / placement.scale();
-        this.visibility = visibility;
+        this.retract = retract;
         this.arcProfile = motion.finish() == ReactiveFinish.STORM_BREAKER ? new ArcProfile() : null;
     }
 
@@ -49,21 +53,34 @@ final class FinishOrnaments {
             var holder = GunBarrelHeat.findRenderHolder(context);
             if (PbrRenderer.isHandGeometry() || (holder != null && holder == client.getCameraEntity()
                     && !client.gameRenderer.getMainCamera().isDetached())) return null;
-            return new FinishOrnaments(camo, 1, 0);
+            return new FinishOrnaments(camo, 0, 0);
         }
         int handBit = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND ? 1 : 2;
         if ((!PbrRenderer.isHandGeometry() && !ShaderPackGunEffects.isCollecting()) || (drawnHands & handBit) != 0) return null;
-        float aim = 0;
-        if (client.player != null) {
-            float ads = IClientPlayerGunOperator.fromLocalPlayer(client.player).getClientAimingProgress(client.getFrameTime());
-            aim = Math.max(ads, DualFocusAimState.getFrameProgress());
-        }
-        float visibility = Mth.clamp(1 - 2.5f * aim, 0, 1);
-        return visibility > 0 ? new FinishOrnaments(camo, visibility, handBit) : null;
+        boolean blocksSight = switch (motion.finish()) {
+            case STARS, NEON, FROSTFIRE, CONQUEROR, SAKURA_MOON, MIDNIGHT_CLOCK, ICE_AGE -> true;
+            default -> false;
+        };
+        if (!blocksSight || client.player == null) return new FinishOrnaments(camo, 0, handBit);
+
+        // Drive both directions from the interpolated pose, including interrupted and dual-focus ADS.
+        float ads = IClientPlayerGunOperator.fromLocalPlayer(client.player).getClientAimingProgress(client.getFrameTime());
+        float aim = Math.max(ads, DualFocusAimState.getFrameProgress());
+        return aim >= AIM_CLEAR ? null : new FinishOrnaments(camo, aim / AIM_CLEAR, handBit);
     }
 
-    // Estimate the body axes from the part closest to the receiver, not a named bone.
-    // A moving magazine or hand should not take the halo with it during a reload.
+    // Rotated cubes are anonymous children of their named Bedrock bone.
+    boolean samplePart(BedrockPart part, Matrix4f projection) {
+        if (best < 0 || !FinishGeometry.canAnchor(part)) return false;
+        if (mount == null || mount.receiver() == null) return true;
+        if (part.name == null && part.getParent() != null) part = part.getParent();
+        if (!mount.receiver().equals(part.name)) return true;
+        anchor.set(projection);
+        best = -1;
+        return false;
+    }
+
+    // Other ornaments and LOD models without a matching bone use the closest visible body part.
     void include(Matrix4f projection, float side, float height, float length) {
         // Sample the outline in the same coordinate frame as the paint, then undo
         // that transform once on the chosen anchor for all ornament vertices.
@@ -88,7 +105,7 @@ final class FinishOrnaments {
     }
 
     void draw(VertexConsumer buffer, Matrix4f view, Matrix4f projection) {
-        if (best == Float.MAX_VALUE || rear - front < 2) return;
+        if (best == Float.MAX_VALUE || (mount == null && rear - front < 2)) return;
         if (!Float.isFinite(top)) top = placement.focusY();
         anchor.invertAffine();
         placement.applyTo(anchor);
@@ -97,11 +114,40 @@ final class FinishOrnaments {
         double tick = PbrRenderer.finishTick;
         float time = (float) ((tick % 200) / 20);
         float clock = time * Mth.TWO_PI * 0.1f;
+        if (motion.finish() == ReactiveFinish.ORBITAL_VERDICT) {
+            drawnHands |= handBit;
+            FinishGeometry.Mount frame = mount != null ? mount :
+                    new FinishGeometry.Mount(null, 1.35f, rear, 0, Math.min(-2.8f, front));
+            LegendOrnaments.draw(buffer, anchor, frame, 1, clock,
+                    motion.inspectPhase(tick), motion.reloadPhase(tick), motion.killPhase(tick),
+                    motion.fireSignal(tick), motion.chargeAt(tick), motion.evolution(tick));
+            return;
+        }
         float pixel = anchor.transformDirection(1, 0, 0, new Vector3f()).length();
         Matrix4f camera = view.invertAffine(new Matrix4f());
         Vector3f right = camera.transformDirection(1, 0, 0, new Vector3f()).normalize(pixel);
         Vector3f up = camera.transformDirection(0, 1, 0, new Vector3f()).normalize(pixel);
         if (!right.isFinite() || !up.isFinite() || pixel <= 0) return;
+        if (motion.finish() == ReactiveFinish.ICE_AGE) {
+            drawnHands |= handBit;
+            if (motion.ice() != null) {
+                float visibility = 1 - smoothStep(0, 1, retract);
+                motion.ice().draw(buffer, anchor, view, mount, front, right, up, handBit != 0,
+                        visibility, tick, motion);
+                IceMist.queue(anchor, view, projection, mount, front, rear, visibility, motion);
+            }
+            return;
+        }
+        if (motion.finish() == ReactiveFinish.STARRY_NIGHT) {
+            drawnHands |= handBit;
+            drawStarryNight(new ProjectedRibbon(buffer, view, projection, right, up, motion.finish()), clock, tick);
+            return;
+        }
+        if (motion.finish() == ReactiveFinish.CHERRY_SODA) {
+            drawnHands |= handBit;
+            drawCherrySoda(buffer, right, up, clock, tick);
+            return;
+        }
         if (motion.finish() == ReactiveFinish.FRACTURE) {
             drawnHands |= handBit;
             drawCrystalShards(buffer, right, up, clock, tick);
@@ -114,7 +160,7 @@ final class FinishOrnaments {
         float reload = Mth.sin(Mth.PI * charge);
         float inspect = Mth.sin(Mth.PI * inspectPhase);
         boolean stage = motion.finish() == ReactiveFinish.NEON;
-        float scale = stage ? visibility : visibility * (1 + 0.42f * burst + 0.21f * inspect);
+        float scale = stage ? 1 : 1 + 0.42f * burst + 0.21f * inspect;
         float center = Mth.clamp(placement.focusZ(), front, rear);
         float length = Math.min(21, (rear - front) * 0.76f);
         float gather = reloadGather(charge);
@@ -130,6 +176,8 @@ final class FinishOrnaments {
         };
         float bob = stage ? 0.09f * Mth.sin(clock * 2) : 0.22f * Mth.sin(time * Mth.PI);
         float height = top - 1.65f - bob - inspect * 0.6f;
+        float dock = smoothStep(0.18f, 1, retract);
+        float glyphY = Mth.lerp(dock, height, top + 0.48f);
         // Cull the whole cluster before claiming this hand. A near-camera auxiliary
         // model can otherwise leave an enlarged partial glyph and debris at the screen edge.
         Vector4f origin = new Vector4f(0, height, focus, 1);
@@ -137,7 +185,7 @@ final class FinishOrnaments {
         if (origin.w <= 0 || origin.z < -origin.w || Math.abs(origin.y) > origin.w || Math.abs(origin.x) > origin.w) return;
         drawnHands |= handBit;
         if (arcProfile != null) {
-            drawLightning(new LightningRibbon(buffer, view, projection, right, up), tick, impulse, gather, inspect);
+            drawLightning(new ProjectedRibbon(buffer, view, projection, right, up, motion.finish()), tick, impulse, gather, inspect);
             return;
         }
         int style = motion.finish().ordinal();
@@ -152,16 +200,17 @@ final class FinishOrnaments {
         for (int i = vortex || molten ? 1 : 0; i <= count; i++) {
             float z, side, y, radius;
             int sprite = i;
+            float stow = retract;
             if (i == 0) {
                 z = focus;
                 side = 0;
-                y = height;
+                y = glyphY;
                 radius = switch (motion.finish()) {
                     case STARS, FRACTURE, CONQUEROR -> 1.40f;
                     case NEON -> 1.93f + 0.23f * inspect;
                     case FROSTFIRE -> 1.55f;
                     case MIDNIGHT_CLOCK -> 1.44f;
-                    case STORM_BREAKER, CHAOS_GATE, MOLTEN_CORE -> 0;
+                    case STORM_BREAKER, CHAOS_GATE, MOLTEN_CORE, ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE -> 0;
                     case SAKURA_MOON -> 1.30f;
                 };
             } else if (stage) {
@@ -175,16 +224,21 @@ final class FinishOrnaments {
                 side = 0.82f * Mth.sin(i * 2.4f) + 0.12f * Mth.cos(drift);
                 y = top - 0.28f - 0.13f * Mth.sin(drift);
                 radius = 0.29f + 0.035f * Mth.cos(drift);
+                // Switch off the light banks from the two ends towards the heart.
+                float delay = 0.48f * (1 - Math.abs(2f * (i - 0.5f) / count - 1));
+                stow = smoothStep(delay, delay + 0.48f, retract);
+                y += 0.94f * stow;
             } else {
                 float seed = Mth.frac(i * 0.618034f);
                 float orbit = i * 2.4f + clock * 2 + inspect * 1.5f;
                 float direction = i % 2 == 0 ? 1 : -1;
+                if (retract > 0) stow = smoothStep(0.2f * seed, 0.78f + 0.2f * seed, retract);
                 if (motion.finish() == ReactiveFinish.MIDNIGHT_CLOCK) {
-                    float turn = direction * (clock + Mth.TWO_PI * charge) + (i / 2) * Mth.PI / 4;
+                    float turn = direction * (clock + Mth.TWO_PI * charge + Mth.PI * stow) + (i / 2) * Mth.PI / 4;
                     float reach = (1 - 0.61f * gather) * (1 + 0.26f * impulse + 0.14f * inspect);
-                    z = focus + 0.43f * length * reach * Mth.cos(turn);
-                    side = direction * (1.5f + Mth.sin(turn)) * reach;
-                    y = height + 0.84f * Mth.sin(2 * turn) * reach + 0.62f;
+                    z = focus + 0.43f * length * reach * Mth.cos(turn) * (1 - stow);
+                    side = direction * (1.5f + Mth.sin(turn)) * reach * (1 - stow);
+                    y = Mth.lerp(stow, height + 0.84f * Mth.sin(2 * turn) * reach + 0.62f, glyphY);
                     radius = 0.15f + 0.13f * seed;
                 } else if (vortex) {
                     float life = Mth.frac(seed + time * (0.2f + 0.1f * (i % 3)));
@@ -209,6 +263,11 @@ final class FinishOrnaments {
                     side = direction * (1.28f + 0.77f * Mth.cos(orbit) + 1.25f * impulse) * span;
                     y = height + (fall * 5.5f - 2.1f + flutter * 0.47f) * span - impulse * 0.8f;
                     radius = (0.23f + 0.13f * seed) * Mth.sin(Mth.PI * fall);
+                    // Peel the petals off the crest in two tumbling fans.
+                    float gust = Mth.sin(Mth.PI * stow);
+                    side += direction * (2.1f + seed) * gust;
+                    y += 4.1f * stow * stow - 0.74f * gust;
+                    z -= stow * (1.5f + 2.4f * seed);
                 } else if (motion.finish() == ReactiveFinish.FROSTFIRE) {
                     // Shards and embers collide over the moving contact line on the receiver.
                     float phase = Mth.frac(0.3f * time - 0.095f * seed);
@@ -218,20 +277,137 @@ final class FinishOrnaments {
                     y = top - 0.54f - (1.0f + 1.65f * Mth.cos(orbit)) * (spread + 0.48f * impulse);
                     side = Mth.sin(orbit) * (1.85f + inspect) * spread;
                     radius = (0.23f + 0.21f * seed) * spread;
+                    // Ice and embers meet at the crest, then pour down opposite sides.
+                    float collide = smoothStep(0, 0.46f, stow);
+                    float split = smoothStep(0.42f, 1, stow);
+                    z = Mth.lerp(collide, z, focus) - (1.2f + 4 * seed) * split;
+                    side = side * (1 - collide) + direction * (2.1f + seed) * split;
+                    y = Mth.lerp(collide, y, glyphY) + 1.7f * split;
+                    radius = Math.max(radius, 0.29f * Mth.sin(Mth.PI * stow));
                 } else {
                     float life = Mth.frac(seed + time * (0.5f + (i % 3) * 0.1f));
-                    z = center + ((i - 0.5f) / count - 0.5f) * length * (1 - 0.54f * reload);
-                    side = Mth.cos(orbit) * (2.25f + 1.6f * burst);
-                    y = top + 1.35f - life * (3.5f + burst * 1.4f) + Mth.sin(orbit) * 1.1f;
+                    orbit += 4.2f * stow;
+                    float lane = ((i - 0.5f) / count - 0.5f) * length * (1 - 0.54f * reload);
+                    z = center + (lane + (life - 0.5f) * (2 + 5 * burst)) * (1 - stow);
+                    side = Mth.cos(orbit) * (2.25f + 1.6f * burst) * (1 - stow);
+                    float rise = top + 1.35f - life * (3.5f + burst * 1.4f) + Mth.sin(orbit) * 1.1f;
+                    y = Mth.lerp(stow, rise, glyphY);
                     radius = (0.23f + 0.06f * (i % 4)) * Mth.sin(Mth.PI * life);
-                    if (motion.finish() == ReactiveFinish.STARS) z += (life - 0.5f) * (2 + 5 * burst);
                 }
             }
-            if (radius < 0.045f) continue;
+            if (radius < 0.045f || stow >= 1) continue;
             anchor.transformPosition(side, y, z, position);
             // x == 0 cannot be produced by the rest-pose encoder. The second short selects a sprite.
             int overlay = (1024 + 32 * style + sprite) << 20 | 0x000A0000;
-            ChallengeCamoVertices.sprite(buffer, position, right, up, radius * scale, overlay);
+            ChallengeCamoVertices.sprite(buffer, position, right, up, radius * scale, overlay, stow);
+        }
+    }
+
+    // S-shaped currents emerge from the receiver, one towards the muzzle and
+    // another towards the stock. The same path carries the little sparks of paint.
+    private void drawStarryNight(ProjectedRibbon ribbon, float clock, double tick) {
+        float width = mount == null ? 1.2f : mount.halfWidth();
+        float nose = Math.max(-17, mount == null ? front : mount.muzzleZ() * 0.92f);
+        float tail = Math.min(7, mount == null ? rear : mount.rear());
+        float muzzleY = mount == null ? 0 : mount.muzzleY() * nose / mount.muzzleZ();
+        float inspect = Mth.sin(Mth.PI * motion.inspectPhase(tick));
+        float gather = reloadGather(motion.reloadPhase(tick));
+        float power = killImpulse(motion.killPhase(tick)) + 0.26f * motion.fireSignal(tick);
+        float lift = (1 + 0.52f * inspect + 0.38f * power) * (1 - 0.82f * gather);
+        int base = 1024 + 32 * motion.finish().ordinal();
+        Vector3f star = new Vector3f();
+        for (int side = -1; side <= 1; side += 2) {
+            for (int path = 0; path < 2; path++) {
+                boolean fore = path == 0;
+                float start = fore ? -0.86f : 1.87f;
+                float end = fore ? nose : tail;
+                if (Math.abs(end - start) < 1.4f) continue;
+                float phase = side * 0.63f + path * Mth.PI;
+                int steps = fore ? 24 : 14;
+                for (int i = 0; i <= steps; i++) {
+                    float u = i / (float) steps;
+                    float bow = Mth.sin(Mth.PI * u);
+                    float wave = Mth.sin(u * (fore ? 7.6f : 5.2f) + phase + 0.62f * Mth.sin(clock));
+                    float ripple = Mth.sin(u * 11.3f - 2 * clock + phase);
+                    float z = Mth.lerp(u, start, end);
+                    float x = width * (0.87f - (fore ? 0.56f : 0.04f) * u) + lift * bow * (0.88f + 0.29f * ripple);
+                    float y = Mth.lerp(u, fore ? 0.58f : -1.39f, fore ? muzzleY : -0.6f);
+                    y += lift * (0.77f * wave + 0.20f * ripple) - 0.49f * bow;
+                    anchor.transformPosition(side * x, y, z, ribbon.point);
+                    float radius = (fore ? 0.22f : 0.16f) * (0.75f + 0.21f * ripple) * lift;
+                    ribbon.add(i == 0, radius, u);
+                    if (i % 5 != 3 || bow < 0.18f) continue;
+                    float flash = 0.55f + 0.45f * Mth.sin(clock * 3 + i + phase);
+                    float size = lift * bow * (0.10f + 0.22f * flash);
+                    if (size < 0.035f) continue;
+                    anchor.transformPosition(side * (x + 0.18f * lift), y - (0.33f + 0.45f * flash) * lift, z, star);
+                    int overlay = (base + 1 + i / 5 + path * 5) << 20 | 0x000A0000;
+                    ChallengeCamoVertices.sprite(ribbon.buffer, star, ribbon.right, ribbon.up, size, overlay);
+                }
+            }
+        }
+    }
+
+    private void drawCherrySoda(VertexConsumer buffer, Vector3f right, Vector3f up, float clock, double tick) {
+        int base = 1024 + 32 * motion.finish().ordinal();
+        float width = mount == null ? 1.2f : mount.halfWidth();
+        float nose = Math.max(-14, mount == null ? front : mount.muzzleZ() * 0.83f);
+        float tail = Math.min(5, mount == null ? rear : mount.rear());
+        float inspect = Mth.sin(Mth.PI * motion.inspectPhase(tick));
+        float reload = reloadGather(motion.reloadPhase(tick));
+        float kill = killImpulse(motion.killPhase(tick));
+        float fire = motion.fireSignal(tick);
+        float pressure = motion.chargeAt(tick);
+        float streak = motion.evolution(tick) * 0.2f;
+        float swing = 0.10f * Mth.sin(5 * clock) + 0.36f * fire * Mth.sin(5.8f * (1 - fire))
+                + 0.43f * inspect * Mth.sin(7 * clock) - 0.29f * reload;
+        Vector3f pin = new Vector3f(), fruit = new Vector3f(), axis = new Vector3f(), vertex = new Vector3f();
+        for (int sign = -1; sign <= 1; sign += 2) {
+            float x = sign * (width + 0.09f);
+            anchor.transformPosition(x, -0.59f, 0.21f, pin);
+            for (int i = 0; i < 2; i++) {
+                float angle = swing + (i == 0 ? -0.41f : 0.45f) * (1 + 0.42f * kill);
+                float drop = 1.31f + 0.29f * i;
+                float lift = 0.25f + 0.36f * i + 0.39f * inspect + 0.22f * kill;
+                anchor.transformPosition(x + sign * lift, -0.59f + drop * Mth.cos(angle),
+                        0.21f + drop * Mth.sin(angle), fruit);
+                // Both stems terminate at the actual fruit centres, even in a rear view.
+                fruit.sub(pin, vertex);
+                float dx = vertex.dot(right), dy = vertex.dot(up);
+                float span = Mth.sqrt(dx * dx + dy * dy);
+                if (span > 1e-10f) {
+                    axis.set(up).mul(dx).fma(-dy, right).mul(0.045f / span);
+                    ornamentStrip(buffer, pin, fruit, axis, vertex, 0, 1, (base + 1) << 20 | 0x000A0000);
+                }
+                float size = 0.49f + 0.06f * i + 0.068f * streak + 0.065f * kill;
+                ChallengeCamoVertices.sprite(buffer, fruit, right, up, size, (base + 2 + i) << 20 | 0x000A0000);
+            }
+            ChallengeCamoVertices.sprite(buffer, pin, right, up, 0.54f, base << 20 | 0x000A0000);
+        }
+
+        // Bubbles rise along both sides. A separate, short spray expands only on kills.
+        for (int i = 0; i < 28; i++) {
+            boolean spray = i >= 20;
+            if (spray && kill <= 0) break;
+            float seed = Mth.frac(i * 0.618034f + 0.23f);
+            float life = spray ? motion.killPhase(tick) : Mth.frac(seed + clock * (4 + i % 4) / Mth.TWO_PI);
+            float pop = smoothStep(0.72f, 1, life);
+            float strength = i < 10 || spray ? 1 : Math.max(pressure, Math.max(inspect, streak));
+            float size = (0.11f + 0.16f * seed + 0.09f * pressure + 0.10f * pop) * strength;
+            size *= smoothStep(0, 0.16f, life) * (1 - pop) * (1 - 0.82f * reload);
+            if (size < 0.035f) continue;
+            float angle = i * 2.4f + clock * 2;
+            float z = Mth.lerp(Mth.frac(i * 0.382f + 0.55f), nose, tail);
+            float y = -0.35f - life * (2.1f + 1.58f * seed + inspect + pressure);
+            float side = width + 0.12f + 0.24f * Mth.sin(angle) + life * (0.52f + 0.88f * kill);
+            if (spray) {
+                float spread = Mth.sqrt(life);
+                z = (seed - 0.5f) * 10 * spread;
+                side += spread * 2.25f;
+                y = -0.58f - (3 + seed * 3) * spread + 4.3f * life * life;
+            }
+            anchor.transformPosition((i % 2 == 0 ? -side : side), y, z, fruit);
+            ChallengeCamoVertices.sprite(buffer, fruit, right, up, size, (base + 4 + i) << 20 | 0x000A0000);
         }
     }
 
@@ -271,7 +447,7 @@ final class FinishOrnaments {
         }
     }
 
-    private void drawLightning(LightningRibbon ribbon, double tick, float impulse, float gather, float inspect) {
+    private void drawLightning(ProjectedRibbon ribbon, double tick, float impulse, float gather, float inspect) {
         float muzzle = Math.max(front * 0.95f, -28);
         float stock = Math.min(rear * 0.92f, handBit == 0 ? 13 : 6);
         float range = stock - muzzle;
@@ -295,7 +471,7 @@ final class FinishOrnaments {
             arcProfile.contact(reverse ? z : z + span, to, end);
             float angle = 0.5f * (from + to);
             float reach = 1.09f + 0.42f * arcNoise(seed + 7) + 0.26f * inspect + 0.31f * impulse;
-            float width = visibility * (0.22f + 0.07f * impulse);
+            float width = 0.22f + 0.07f * impulse;
             float phase = age / life;
             drawArc(ribbon, start, end, fork, seed, angle, reach, width, phase);
             if (arcNoise(seed + 8) < -0.26f + 0.52f * impulse && phase > 0.11f && phase < 0.72f) {
@@ -307,7 +483,7 @@ final class FinishOrnaments {
         }
     }
 
-    private void drawArc(LightningRibbon ribbon, Vector3f start, Vector3f end, Vector3f fork,
+    private void drawArc(ProjectedRibbon ribbon, Vector3f start, Vector3f end, Vector3f fork,
                          int seed, float angle, float reach, float width, float phase) {
         int segments = fork == null ? 6 : 12;
         float echo = 0.46f + 0.07f * arcNoise(seed + 11);
@@ -336,8 +512,8 @@ final class FinishOrnaments {
     }
 
     // Reuse the projection and scratch vectors for all channels and their forks.
-    private static final class LightningRibbon {
-        private static final int OVERLAY = (1024 + 32 * ReactiveFinish.STORM_BREAKER.ordinal()) << 20 | 0x000A0000;
+    private static final class ProjectedRibbon {
+        private final int overlay;
         private final VertexConsumer buffer;
         private final Matrix4f clipTransform;
         private final Matrix4f projection;
@@ -345,9 +521,11 @@ final class FinishOrnaments {
         private final Vector3f point = new Vector3f(), previous = new Vector3f(), vertex = new Vector3f();
         private final Vector4f clip = new Vector4f(), lastClip = new Vector4f();
         private final Vector3f offset = new Vector3f(), lastOffset = new Vector3f();
-        private float lastX, lastY, lastLight;
+        private float lastX, lastY, lastU;
 
-        LightningRibbon(VertexConsumer buffer, Matrix4f view, Matrix4f projection, Vector3f right, Vector3f up) {
+        ProjectedRibbon(VertexConsumer buffer, Matrix4f view, Matrix4f projection, Vector3f right, Vector3f up,
+                        ReactiveFinish finish) {
+            this.overlay = (1024 + 32 * finish.ordinal()) << 20 | 0x000A0000;
             this.buffer = buffer;
             this.projection = projection;
             this.clipTransform = projection.mul(view, new Matrix4f());
@@ -355,7 +533,7 @@ final class FinishOrnaments {
             this.up = up;
         }
 
-        void add(boolean first, float width, float light) {
+        void add(boolean first, float width, float u) {
             clip.set(point, 1).mul(clipTransform);
             if (first) {
                 lastX = lastY = 0;
@@ -370,8 +548,8 @@ final class FinishOrnaments {
                     ny /= magnitude;
                     offset.set(right).mul(nx).fma(ny, up).mul(width);
                     float turn = lastX * ny - lastY * nx;
-                    lightningCorner(buffer, previous, lastOffset, offset, vertex, turn, lastLight, OVERLAY);
-                    ornamentStrip(buffer, previous, point, offset, vertex, lastLight, light, OVERLAY);
+                    ribbonCorner(buffer, previous, lastOffset, offset, vertex, turn, lastU, overlay);
+                    ornamentStrip(buffer, previous, point, offset, vertex, lastU, u, overlay);
                     lastOffset.set(offset);
                     lastX = nx;
                     lastY = ny;
@@ -379,12 +557,12 @@ final class FinishOrnaments {
             }
             previous.set(point);
             lastClip.set(clip);
-            lastLight = light;
+            lastU = u;
         }
     }
 
     // Only the outside of a bend needs a bevel. Repeat the center vertex for the quad buffer.
-    private static void lightningCorner(VertexConsumer buffer, Vector3f center, Vector3f incoming,
+    private static void ribbonCorner(VertexConsumer buffer, Vector3f center, Vector3f incoming,
                                         Vector3f outgoing, Vector3f vertex, float turn, float u, int overlay) {
         if (turn == 0) return;
         float edge = turn > 0 ? -1 : 1;
@@ -402,21 +580,26 @@ final class FinishOrnaments {
         float width = Math.min(4.65f, 2.65f + length * 0.12f);
         float spread = 1 + 0.42f * impulse + 0.24f * inspect - 0.15f * gather;
         float height = top - 1.79f - 0.10f * Mth.sin(clock * 2) - 0.27f * inspect;
+        height = Mth.lerp(smoothStep(0.24f, 1, retract), height, top + 0.45f);
         Vector3f position = anchor.transformPosition(0, height, center, new Vector3f());
         // The winged halo occupies a wide, shallow rectangle above the receiver.
         ChallengeCamoVertices.sprite(buffer, position, right, new Vector3f(up).mul(0.5f),
-                width * spread * visibility, base << 20 | 0x000A0000);
+                width * spread, base << 20 | 0x000A0000, retract);
         for (int i = 1; i <= 12; i++) {
             int pair = (i - 1) / 2;
+            float delay = (5 - pair) * 0.065f;
+            float fold = smoothStep(delay, delay + 0.66f, retract);
+            if (fold >= 1) continue;
             float direction = i % 2 == 0 ? 1 : -1;
             float phase = clock * 2 - pair * 0.85f;
             float distance = (0.18f + 0.066f * pair) * length;
             float z = center + direction * distance * (1 + 0.23f * impulse - 0.62f * gather);
             float side = direction * (1.13f + 0.37f * Mth.sin(phase) + inspect);
             float y = top - 0.31f - 0.17f * Mth.cos(phase) - (0.11f + 0.29f * impulse) * pair;
-            float radius = (0.22f + 0.095f * Mth.sin(phase) + 0.21f * impulse + 0.11f * inspect) * visibility;
-            anchor.transformPosition(side, y, z, position);
-            ChallengeCamoVertices.sprite(buffer, position, right, up, radius, (base + i) << 20 | 0x000A0000);
+            float radius = 0.22f + 0.095f * Mth.sin(phase) + 0.21f * impulse + 0.11f * inspect;
+            side += direction * 0.85f * Mth.sin(Mth.PI * fold);
+            anchor.transformPosition(side * (1 - fold), Mth.lerp(fold, y, height), Mth.lerp(fold, z, center), position);
+            ChallengeCamoVertices.sprite(buffer, position, right, up, radius, (base + i) << 20 | 0x000A0000, fold);
         }
     }
 
@@ -472,7 +655,7 @@ final class FinishOrnaments {
             float seed = Mth.frac(i * 0.618034f + 0.13f);
             float life = Mth.frac(i * 0.413f + clock * (3 + i % 3) / Mth.TWO_PI);
             float flash = Mth.sin(Mth.PI * life);
-            float radius = flash * flash * visibility * span
+            float radius = flash * flash * span
                     * (0.27f + 0.22f * seed + 0.23f * frame.impulse + 0.14f * frame.reveal);
             if (radius < 0.055f) continue;
             float drift = (i % 2 == 0 ? -1 : 1) * (0.5f + 5.6f * seed + 2.4f * life + 2.1f * frame.impulse);
@@ -502,7 +685,7 @@ final class FinishOrnaments {
         for (int i = 0; i < 8; i++) {
             float seed = Mth.frac(i * 0.618034f + 0.21f);
             float amount = shardPosition(frame, i, seed, span, end);
-            float scale = visibility * amount * span;
+            float scale = amount * span;
             if (scale < 0.045f) continue;
             float direction = i % 2 == 0 ? -1 : 1;
             float side = end.x, y = end.y, z = end.z;

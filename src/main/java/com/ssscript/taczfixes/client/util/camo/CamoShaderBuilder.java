@@ -147,7 +147,6 @@ public final class CamoShaderBuilder {
         }
         root.addProperty("vertex", "taczfixes:" + name);
         root.addProperty("fragment", "taczfixes:" + name);
-
         Map<ResourceLocation, byte[]> generated = new LinkedHashMap<>();
         generated.put(resource("shaders/core/" + name + ".json"),
                 GSON.toJson(root).getBytes(StandardCharsets.UTF_8));

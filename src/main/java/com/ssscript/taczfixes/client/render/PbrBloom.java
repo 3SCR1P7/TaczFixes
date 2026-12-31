@@ -91,6 +91,7 @@ public final class PbrBloom {
 
     public static void beginFrame() {
         PbrRenderer.beginFrame();
+        IceMist.beginFrame();
         active = true;
         dirty = false;
         scopeMaskValid = false;
@@ -388,6 +389,9 @@ public final class PbrBloom {
         // Iris renders both hands inside the level pass. Vanilla clears their shared depth here.
         if (thirdPerson || shaderPackEffects) {
             endFrame();
+        } else {
+            // Remote guns must use the world depth before it is cleared for the hands.
+            IceMist.flush();
         }
     }
 
@@ -401,6 +405,7 @@ public final class PbrBloom {
                 }
             }
             composite();
+            IceMist.flush();
         } finally {
             active = false;
             dirty = false;
@@ -899,6 +904,7 @@ public final class PbrBloom {
 
     public static void release() {
         ShaderPackGunEffects.release();
+        IceMist.release();
         GunEffectPalette.release();
         releaseTargets();
         releaseScopeMask();

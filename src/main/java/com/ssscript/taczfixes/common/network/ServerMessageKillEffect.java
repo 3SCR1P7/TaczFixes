@@ -24,17 +24,21 @@ public record ServerMessageKillEffect(KillEffect effect, Vec3 position, float sc
     }
 
     public static void encode(ServerMessageKillEffect message, FriendlyByteBuf buf) {
-        buf.writeEnum(message.effect);
+        // Older clients decode the original payload as NONE and skip the trailing finish effect.
+        buf.writeEnum(message.effect.followsFinish() ? KillEffect.NONE : message.effect);
         buf.writeDouble(message.position.x);
         buf.writeDouble(message.position.y);
         buf.writeDouble(message.position.z);
         buf.writeFloat(message.scale);
+        if (message.effect.followsFinish()) buf.writeEnum(message.effect);
     }
 
     public static ServerMessageKillEffect decode(FriendlyByteBuf buf) {
         KillEffect effect = buf.readEnum(KillEffect.class);
         Vec3 position = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
-        return new ServerMessageKillEffect(effect, position, buf.readFloat());
+        float scale = buf.readFloat();
+        if (effect == KillEffect.NONE && buf.isReadable()) effect = buf.readEnum(KillEffect.class);
+        return new ServerMessageKillEffect(effect, position, scale);
     }
 
     public static void handle(ServerMessageKillEffect message, Supplier<NetworkEvent.Context> supplier) {

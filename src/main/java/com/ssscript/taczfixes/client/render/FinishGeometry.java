@@ -19,7 +19,9 @@ import java.util.Optional;
 import java.util.WeakHashMap;
 
 /** A stable display area on the gun's side, measured in rest-pose model pixels. */
-record FinishGeometry(float side, float height, float length, float scale) {
+record FinishGeometry(float side, float height, float length, float scale, Mount mount) {
+    record Mount(String receiver, float halfWidth, float rear, float muzzleY, float muzzleZ) {}
+
     private static final Map<BedrockModel, Optional<FinishGeometry>> CACHE = new WeakHashMap<>();
     private static final Map<BedrockPart, Boolean> BODY_PARTS = new WeakHashMap<>();
     private static final int RESOLUTION = 4;
@@ -38,7 +40,7 @@ record FinishGeometry(float side, float height, float length, float scale) {
         for (BedrockPart root : model.getShouldRender()) {
             if (!silhouette.collect(root, 0)) return Optional.empty();
         }
-        return Optional.ofNullable(silhouette.locate());
+        return Optional.ofNullable(silhouette.locate(model));
     }
 
     // The actual draw can be an offhand copy or a LOD model with different part instances.
@@ -64,7 +66,7 @@ record FinishGeometry(float side, float height, float length, float scale) {
         };
     }
 
-    private record Box(Matrix4f inverse, Vector3f min, Vector3f max, Vector3f low, Vector3f high) {}
+    private record Box(String part, Matrix4f inverse, Vector3f min, Vector3f max, Vector3f low, Vector3f high) {}
 
     private static final class Silhouette {
         private final List<Box> boxes = new ArrayList<>();
@@ -83,12 +85,14 @@ record FinishGeometry(float side, float height, float length, float scale) {
                 if (!ChallengeCamoVertices.restPose(frame, part)) return false;
                 frame.scale(1f / 16);
                 Matrix4f inverse = frame.invertAffine(new Matrix4f());
+                String name = part.name;
+                if (name == null && part.getParent() != null) name = part.getParent().name;
                 for (BedrockCube cube : part.cubes) {
                     if (boxes.size() >= 32768) return false;
                     if (cube instanceof BedrockCubeBox box) {
-                        add(frame, inverse, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+                        add(name, frame, inverse, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
                     } else if (cube instanceof BedrockCubePerFace box) {
-                        add(frame, inverse, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+                        add(name, frame, inverse, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
                     }
                 }
             }
@@ -98,7 +102,8 @@ record FinishGeometry(float side, float height, float length, float scale) {
             return true;
         }
 
-        private void add(Matrix4f frame, Matrix4f inverse, float x0, float y0, float z0, float x1, float y1, float z1) {
+        private void add(String name, Matrix4f frame, Matrix4f inverse, float x0, float y0, float z0,
+                         float x1, float y1, float z1) {
             if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
             Vector3f low = new Vector3f(), high = new Vector3f();
             frame.transformAab(x0, y0, z0, x1, y1, z1, low, high);
@@ -109,7 +114,7 @@ record FinishGeometry(float side, float height, float length, float scale) {
             rear = Math.max(rear, ceil(high.z));
             top = Math.min(top, floor(low.y));
             bottom = Math.max(bottom, ceil(high.y));
-            boxes.add(new Box(inverse, new Vector3f(x0, y0, z0), new Vector3f(x1, y1, z1), low, high));
+            boxes.add(new Box(name, inverse, new Vector3f(x0, y0, z0), new Vector3f(x1, y1, z1), low, high));
         }
 
         private static int floor(float value) {
@@ -149,7 +154,7 @@ record FinishGeometry(float side, float height, float length, float scale) {
             return true;
         }
 
-        FinishGeometry locate() {
+        FinishGeometry locate(BedrockModel model) {
             if (boxes.isEmpty() || rear - front < 2 * RESOLUTION) return null;
             stride = rear - front + 2;
             int size = stride * (bottom - top + 2);
@@ -209,8 +214,43 @@ record FinishGeometry(float side, float height, float length, float scale) {
             float side = (left[winner] + right[winner]) * 0.5f - 32;
             float radius = (edge[winner] - 0.5f) / RESOLUTION;
             float scale = Math.max(0.55f, Math.min(1.35f, radius / 1.75f));
-            return new FinishGeometry(side, pixel(top + winner / stride - 1),
-                    pixel(front + winner % stride - 1), scale);
+            float y = pixel(top + winner / stride - 1);
+            float z = pixel(front + winner % stride - 1);
+            return new FinishGeometry(side, y, z, scale, mount(model, side, y, z, scale));
+        }
+
+        // Measure once in the bind pose. The muzzle locator is often outside the rendered bone tree.
+        private Mount mount(BedrockModel model, float x, float y, float z, float scale) {
+            float muzzleY = 0, muzzleZ = (front / (float) RESOLUTION - z) / scale;
+            BedrockPart muzzle = model.getNode("muzzle_flash");
+            Matrix4f locator = new Matrix4f();
+            if (muzzle != null && ChallengeCamoVertices.restPose(locator, muzzle)) {
+                float dx = (locator.m30() - x) / scale;
+                float dy = (locator.m31() - y) / scale;
+                float dz = (locator.m32() - z) / scale;
+                if (Math.abs(dx) < 3 && Math.abs(dy) < 5 && dz < -2 && dz > muzzleZ - 8) {
+                    muzzleY = dy;
+                    muzzleZ = dz;
+                }
+            }
+            float width = 0, best = 0;
+            String receiver = null;
+            for (Box box : boxes) {
+                float start = (box.low.z - z) / scale, end = (box.high.z - z) / scale;
+                float topY = (box.low.y - y) / scale, bottomY = (box.high.y - y) / scale;
+                float x0 = (box.low.x - x) / scale, x1 = (box.high.x - x) / scale;
+                if (start > 2 || end < -6 || topY > 0.7f || bottomY < -0.7f) continue;
+                if (x0 <= 0.5f && x1 >= -0.5f) width = Math.max(width, Math.max(-x0, x1));
+                float overlap = Math.min(2, end) - Math.max(-2, start);
+                float area = (Math.min(1, bottomY) - Math.max(-1, topY))
+                        * (Math.min(1, x1) - Math.max(-1, x0));
+                if (box.part != null && overlap > 0 && area * overlap > best) {
+                    best = area * overlap;
+                    receiver = box.part;
+                }
+            }
+            return new Mount(receiver, Math.max(0.68f, Math.min(2.8f, width)), (rear / (float) RESOLUTION - z) / scale,
+                    muzzleY, Math.min(-2.8f, muzzleZ));
         }
     }
 }

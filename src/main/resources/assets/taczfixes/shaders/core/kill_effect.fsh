@@ -283,12 +283,274 @@ vec4 atmosphere(vec2 p, float t) {
     return vec4(light + burst * (tint() + 0.67), 0.47 * mist);
 }
 
+// The four ranging lines close on a shared world-space point at six ticks.
+vec4 orbitalVerdict(vec2 p) {
+    const vec3 ice = vec3(0.16, 0.73, 1.0);
+    const vec3 whiteGold = vec3(1.0, 0.89, 0.65);
+    float t = max(Age - 0.15, 0.0);
+    float flash = smoothstep(0.115, 0.15, Age) * exp(-11.0 * t);
+    if (layer == 0) {
+        float radius = length(p);
+        float angle = atan(p.y, p.x + 0.00001);
+        float lock = 1.0 - smoothstep(0.15, 0.24, Age);
+        float radiusLock = mix(0.52, 0.19, smoothstep(0.0, 0.15, Age));
+        float reticle = glow(radius - radiusLock, 0.007 + aa) * smoothstep(-0.64, -0.48, cos(4.0 * angle - 7.0 * Age));
+        float ring = 0.052 + 0.81 * (1.0 - exp(-5.5 * t));
+        float wave = (glow(radius - ring, 0.017 + aa) + 0.46 * glow(radius - ring * 0.88, 0.009 + aa))
+                   * smoothstep(0.15, 0.19, Age) * (1.0 - smoothstep(0.23, 0.90, Age));
+        float energy = 1.34 * wave + 1.15 * reticle * lock;
+        return vec4(ice * energy + whiteGold * (flash * glow(radius, 0.28)), 0.55 * energy);
+    }
+    if (layer <= 5) {
+        float y = 0.5 * (p.y + 1.0);
+        float fade = 1.0 - smoothstep(0.48, 1.0, y);
+        float beam = glow(p.x, 0.29) + 0.74 * glow(p.x, 0.062);
+        if (layer > 1) {
+            float ray = beam * fade * (1.0 - smoothstep(0.15, 0.23, Age));
+            return vec4(ice * ray, 0.52 * ray);
+        }
+        float drop = smoothstep(0.107, 0.15, Age);
+        float power = smoothstep(0.87, 1.0, y + drop) * (1.0 - smoothstep(0.2, 0.58, Age));
+        float core = glow(p.x, 0.145) * (1.8 + 1.6 * flash);
+        float afterglow = glow(abs(p.x) - 0.39, 0.035) * (0.23 + 0.21 * cos(y * 57.0 + t * 65.0));
+        vec3 color = whiteGold * core + ice * (beam + afterglow);
+        return vec4(color, min(0.95, beam + core)) * (power * fade);
+    }
+    if (layer == 6) {
+        float flare = glow(p.y, 0.038) * glow(p.x, 0.56) + glow(length(p), 0.28);
+        return vec4(whiteGold * 1.45 + ice * 0.58, 0.6) * (flash * flare);
+    }
+    float mote = glow(length(p), 0.35) * (1.0 - spark.z);
+    return vec4(mix(ice, whiteGold, spark.x) * 1.63, 0.61) * mote;
+}
+
+vec4 sodaSplash(vec2 p) {
+    const vec3 cherry = vec3(1.0, 0.12, 0.46);
+    const vec3 frost = vec3(0.35, 0.86, 1.0);
+    float pop = max(0.0, Age - 0.125);
+    if (layer >= 2 && layer < 34) {
+        float angle = p.x;
+        float spikes = pow(0.5 + 0.5 * cos(11.0 * angle + 0.86 * sin(5.0 * angle)), 3.0);
+        float crest = 0.41 + 0.12 * sin(7.0 * angle) + 0.43 * spikes;
+        float d = p.y - crest;
+        float lip = glow(d, 0.024 + 0.58 * aa);
+        float foam = glow(d + 0.072, 0.013 + 0.34 * aa) * smoothstep(-0.65, 0.71, cos(39.0 * angle));
+        float flow = smoothstep(0.2, 1.0, sin(angle * 21.0 + p.y * 1.7 + 3.0 * pop));
+        float body = fillShape(d) * (0.16 + 0.25 * flow + 0.23 * p.y);
+        float fade = smoothstep(0.0, 0.039, pop) * (1.0 - smoothstep(0.17, 0.47, pop));
+        vec3 liquid = mix(cherry, vec3(0.56, 0.21, 1.0), flow);
+        return vec4(liquid * body + vec3(1.0, 0.77, 0.92) * (lip + foam * 0.64),
+                    min(1.0, body + 0.82 * lip + 0.57 * foam)) * fade;
+    }
+    float r = length(p);
+    if (r > 1.0) discard;
+    if (layer == 0) {
+        float front = 0.06 + 0.81 * (1.0 - exp(-5.6 * pop));
+        float a = glow(r - front, 0.009 + aa);
+        float b = glow(r - front * 0.79, 0.022 + aa);
+        float wave = smoothstep(0.0, 0.036, pop) * (1.0 - smoothstep(0.22, 0.68, pop));
+        return vec4(cherry * a + frost * b * 0.69, min(1.0, 0.74 * a + 0.56 * b)) * wave;
+    }
+    bool core = layer == 1;
+    float hue = 0.5 + 0.5 * cos(4.6 * p.y + 2.2 * p.x - 7.0 * Age + spark.x * 6.28);
+    vec3 film = mix(cherry, frost, hue);
+    float rim = glow(r - 0.81, (core ? 0.021 : 0.067) + aa);
+    float gleam = smoothstep(0.43, 0.94, p.y - p.x) * glow(r - 0.64, 0.046 + aa);
+    float spot = fillShape(length(p - vec2(-0.25, 0.36)) - 0.12);
+    float body = fillShape(r - 0.80) * (0.085 + r * r * 0.24);
+    if (!core && layer < 70) {
+        body = fillShape(r - 0.81) * 0.86;
+        film = mix(cherry, vec3(1.0, 0.59, 0.85), hue);
+    }
+    float white = gleam + spot;
+    if (core) {
+        float flash = smoothstep(0.096, 0.125, Age) * exp(-23.0 * pop);
+        float ray = glow(p.y, 0.035) * glow(p.x, 0.62) + glow(p.x, 0.047) * glow(p.y, 0.51);
+        white += flash * (1.4 * ray + glow(r, 0.28));
+        rim += flash * glow(r - 0.62, 0.044);
+    } else if (layer >= 70) {
+        float twinkle = smoothstep(0.55, 0.73, spark.z);
+        white += twinkle * fillShape(r + 5.5 * min(abs(p.x), abs(p.y)) - 0.90);
+        rim *= 1.0 - twinkle;
+        body *= 1.0 - twinkle;
+    }
+    float fade = core ? 1.0 - smoothstep(0.0, 0.17, pop) : 1.0 - smoothstep(0.69, 1.0, spark.z);
+    return vec4(film * (body + 1.22 * rim) + vec3(1.0, 0.91, 1.0) * white,
+                min(1.0, body + 0.86 * rim + white)) * fade;
+}
+
+// Deep blue underpainting with short curved strokes, then the moon and its brass orbit.
+vec4 moonrise(vec2 p, float r, float flash) {
+    float release = smoothstep(0.49, 0.69, Age);
+    float radius = 0.316 + 0.039 * flash - 0.31 * release;
+    float d = r - radius;
+    float angle = atan(p.y, p.x + 0.00001);
+    vec2 swirl = turn(3.7 * r - 2.15 * Age) * p;
+    float flow = sin(3.0 * angle + 10.0 * r - 5.9 * Age);
+    float clouds = turbulence(3.8 * swirl + 1.42);
+    float lane = r + 0.093 * flow + 0.18 * (clouds - 0.5);
+    float paint = noise(vec2(lane * 68.0, swirl.y * 18.0));
+    float brush = smoothstep(0.32, 0.78, paint) * smoothstep(0.15, 0.8, clouds);
+    float fog = 1.0 - smoothstep(0.44, 0.89, lane);
+    vec3 blue = mix(vec3(0.014, 0.034, 0.16), vec3(0.055, 0.24, 0.67), clouds);
+    vec3 color = blue + vec3(0.23, 0.61, 0.82) * brush;
+    color += vec3(0.07, 0.19, 0.36) * smoothstep(0.14, 0.84, flow);
+    color += vec3(1.0, 0.68, 0.19) * smoothstep(0.69, 0.91, paint) * smoothstep(0.38, 0.92, flow);
+    float alpha = 0.91 * fog;
+    color *= alpha;
+
+    vec3 warm = vec3(1.0, 0.59, 0.31);
+    float disk = fillShape(d);
+    if (disk > 0.0) {
+        vec2 q = p / radius;
+        vec3 normal = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
+        vec2 rock = turn(-0.21 * Age) * (normal.xy + normal.z * vec2(0.67, -0.36));
+        float relief = turbulence(4.7 * rock + 8.4) - 0.5;
+        float sunlight = dot(normal, vec3(0.88, 0.30, 0.27)) + 0.24 * relief;
+        vec3 body = mix(vec3(0.34, 0.12, 0.19), vec3(1.0, 0.61, 0.28), smoothstep(-0.23, 0.31, sunlight));
+        body += 0.31 * relief + vec3(0.21, 0.22, 0.18) * max(0.0, sunlight);
+        body += vec3(0.71, 0.45, 0.31) * pow(1.0 - normal.z, 2.5);
+        color = mix(color, body, disk);
+        alpha = mix(alpha, 1.0, disk);
+    }
+    color += warm * 0.67 * glow(d, 0.073) + vec3(1.0, 0.91, 0.73) * glow(d, 0.006 + aa);
+    vec2 orbit = turn(0.34 + 0.16 * sin(Age * 6.28)) * p;
+    orbit.y *= 2.9;
+    float band = length(orbit);
+    float arc = atan(orbit.y, orbit.x + 0.00001);
+    float front = 1.0 - disk * smoothstep(-0.03, 0.03, orbit.y);
+    float brass = glow(band - 0.56, 0.007 + aa) + glow(band - 0.622, 0.004 + aa)
+                * smoothstep(-0.64, -0.37, sin(3.0 * arc - 8.0 * Age));
+    float glint = pow(max(0.0, cos(arc - 9.0 * Age)), 16.0);
+    color += front * vec3(1.0, 0.75, 0.31) * brass * (0.83 + 1.55 * glint);
+    float rays = glow(p.y, 0.013) * glow(p.x, 0.58) + glow(p.x, 0.018) * glow(p.y, 0.21);
+    color += vec3(1.0, 0.84, 0.54) * flash * (2.1 * rays + 1.9 * glow(r, 0.34));
+    return vec4(color, alpha) * (1.0 - release);
+}
+
+vec4 starryNight(vec2 p) {
+    float r = length(p);
+    if (r > 1.0) discard;
+    float flash = smoothstep(0.43, 0.5, Age) * exp(-17.0 * max(0.0, Age - 0.5));
+    if (layer == 0) {
+        float angle = atan(p.y, p.x + 0.00001);
+        float spiral = 3.0 * angle + 15.0 * r - 8.4 * Age;
+        float wave = r - 0.89 * (1.0 - exp(-8.0 * Age));
+        float field = smoothstep(0.02, 0.24, r) * (1.0 - smoothstep(0.42, 0.92, r));
+        float flecks = noise(vec2(29.0 * r, 3.8 * sin(angle)));
+        vec3 ink = mix(vec3(0.065, 0.13, 0.52), aqua, flecks * smoothstep(0.15, 0.93, cos(spiral)));
+        vec3 shine = gold * (glow(wave, 0.009 + aa) + field * pow(max(0.0, sin(spiral)), 13.0) * flecks);
+        return vec4(ink * field + shine * (0.55 + flash), 0.58 * field) * (1.0 - smoothstep(0.44, 0.88, Age));
+    }
+    if (layer == 1) return moonrise(p, r, flash) * (1.0 - smoothstep(0.85, 1.0, r));
+    float seed = spark.x;
+    vec3 color = mix(vec3(0.26, 0.68, 1.0), vec3(1.0, 0.76, 0.24), smoothstep(0.39, 0.52, spark.y));
+    float fade = 1.0 - smoothstep(0.64, 1.0, spark.z);
+    if (layer < 32) {
+        float paint = noise(vec2(p.x * 4.0, p.y * 13.0 + 97.0 * seed));
+        float stroke = fillShape(r + 0.37 * abs(p.y) - 0.64 - 0.29 * paint);
+        return vec4(color * (0.42 + 0.93 * paint + flash), 0.82) * stroke * fade;
+    }
+    p = turn(0.45 * seed + spark.z * 1.3) * p;
+    float light = 0.47 + 0.53 * pow(0.5 + 0.5 * cos(21.0 * Age + seed * 73.0), 3.0);
+    float star = fillShape(r + 4.9 * min(abs(p.x), abs(p.y)) - 0.84);
+    float haze = glow(r, 0.30) * (1.0 - r);
+    return vec4(color * (0.99 * star + 1.36 * haze) + 0.76 * star, star) * (light + flash) * fade;
+}
+
+// Fold into one of six branches, with a pair of barbs on each side of the main vein.
+float snowflake(vec2 p, float width) {
+    float angle = atan(p.y, p.x + 0.00001);
+    float wedge = abs(mod(angle + 0.523599, 1.047198) - 0.523599);
+    vec2 q = vec2(cos(wedge), sin(wedge)) * length(p);
+    float stem = max(q.y - width, q.x - 0.88);
+    float barb = min(abs(q.x - q.y - 0.27), abs(q.x - q.y - 0.51));
+    return fillShape(min(stem, max(barb - width, q.y - 0.18)));
+}
+
+// Opaque depth-writing facets with internal striations and a travelling fracture.
+vec3 glacier() {
+    vec3 p = modelPosition;
+    vec3 n = normalize(cross(dFdx(viewPosition), dFdy(viewPosition)));
+    vec3 eye = normalize(-viewPosition);
+    float shade = 0.5 + 0.5 * dot(n, vec3(-0.54, 0.78, 0.31));
+    float rim = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 2.0);
+    vec2 plane = vec2(p.x + 0.57 * p.z, p.y * 3.8);
+    float veins = turbulence(plane * 2.7 + 4.5);
+    float fault = abs(veins - 0.49);
+    float edge = detail < 0.0 ? 0.36 : glow(min(detail, 1.0 - detail), 0.047);
+    float light = clamp(0.61 * shade + 0.53 * p.y + 0.24 * veins, 0.0, 1.0);
+    vec3 ice = mix(vec3(0.007, 0.074, 0.21), vec3(0.13, 0.77, 0.98), light * light);
+    ice += vec3(0.45, 0.81, 0.94) * (0.32 * rim + 0.17 * veins + 0.36 * edge);
+    ice += vec3(0.68, 0.87, 0.97) * pow(max(0.0, reflect(-eye, n).y), 9.0);
+    float pulse = smoothstep(0.23, 0.40, Age) * exp(-14.0 * max(0.0, Age - 0.40));
+    float crack = glow(fault, 0.018) * smoothstep(p.y - 0.32, p.y + 0.03, (Age - 0.16) * 4.6);
+    float frost = smoothstep(0.58, 1.02, p.y + 0.31 * (veins - 0.5));
+    ice += vec3(0.68, 0.93, 1.0) * (0.46 * frost + crack * (0.19 + pulse) + pulse * (0.21 + 0.52 * edge));
+    return ice;
+}
+
+vec4 iceAge(vec2 p) {
+    float r = length(p);
+    if (r > 1.0) discard;
+    float shatter = max(Age - 0.40, 0.0);
+    float flash = smoothstep(0.34, 0.40, Age) * exp(-19.0 * shatter);
+    vec3 frost = vec3(0.66, 0.94, 1.0);
+    if (layer == 0) {
+        float grain = turbulence(7.4 * p);
+        float front = 0.09 + 0.83 * (1.0 - exp(-8.1 * Age)) + 0.13 * (grain - 0.5);
+        float field = fillShape(r - front) * (1.0 - smoothstep(0.63, 0.98, r));
+        float veins = glow(grain - 0.49, 0.036);
+        float flake = snowflake(p, 0.013);
+        float crack = glow(r - front, 0.018 + aa) + glow(r - 0.12 - 2.5 * shatter, 0.027) * flash;
+        vec3 color = vec3(0.06, 0.28, 0.48) + frost * (0.19 * grain + 0.46 * veins + 0.73 * flake);
+        return vec4(color * field + frost * crack, 0.75 * field) * (1.0 - smoothstep(0.59, 0.98, Age));
+    }
+    if (layer == 1) {
+        float flare = glow(p.y, 0.026) * glow(p.x, 0.58) + glow(r, 0.31);
+        float wave = glow(r - 0.14 - 2.33 * shatter, 0.033 + aa) * smoothstep(0.0, 0.04, shatter);
+        float sigil = snowflake(turn(0.19 + shatter) * p, 0.019);
+        float light = flash * (flare * 1.77 + sigil) + 0.73 * wave + 0.18 * glow(r, 0.52);
+        return vec4(frost * light, 0.39 * light) * (1.0 - smoothstep(0.53, 0.83, Age)) * (1.0 - r * r);
+    }
+    float t = spark.z;
+    float fade = 1.0 - smoothstep(0.54, 1.0, t);
+    if (layer < 14) {
+        float mist = turbulence(2.6 * p + vec2(37.0 * spark.x, -1.7 * t));
+        float fog = smoothstep(0.16, 0.87, mist - 0.34 * r) * (1.0 - r * r);
+        return vec4(frost * (0.63 + flash), 0.62) * fog * fade;
+    }
+    p = turn(6.28 * spark.x + t * (layer < 54 ? 8.3 : 1.72)) * p;
+    if (layer < 54) {
+        float edge = 2.4 * abs(p.x) + abs(p.y) - 0.88;
+        vec3 shard = mix(aqua, frost, step(p.x, 0.0)) + 0.53 * glow(edge, 0.11);
+        return vec4(shard, 0.96) * fillShape(edge) * fade;
+    }
+    float snow = snowflake(p, 0.057);
+    float glint = glow(r, 0.31) * (1.0 - r);
+    return vec4(frost * (snow + glint), snow) * fade;
+}
+
 void main() {
     if (layer < 0) {
-        fragColor = vec4(finish(-layer), 1.0);
+        fragColor = vec4(Effect == 9 ? glacier() : finish(-layer), 1.0);
         return;
     }
     aa = clamp(0.60 * max(length(dFdx(local)), length(dFdy(local))), 0.0015, 0.16);
+    if (Effect == 8 || Effect == 9) {
+        vec4 color = Effect == 8 ? starryNight(local) : iceAge(local);
+        fragColor = color * smoothstep(0.0, 0.036, Age) * (1.0 - smoothstep(0.84, 1.0, Age));
+        return;
+    }
+    if (Effect == 7) {
+        fragColor = sodaSplash(local) * smoothstep(0.0, 0.035, Age) * (1.0 - smoothstep(0.85, 1.0, Age));
+        return;
+    }
+    if (Effect == 6) {
+        vec4 color = orbitalVerdict(local);
+        fragColor = color * smoothstep(0.0, 0.03, Age) * (1.0 - smoothstep(0.69, 1.0, Age));
+        return;
+    }
     float r = length(local);
     if (r > 1.0) discard;
     float t = Effect == 4 ? Age - 0.155 : Age;

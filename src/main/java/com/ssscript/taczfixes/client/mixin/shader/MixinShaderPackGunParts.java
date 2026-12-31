@@ -25,8 +25,8 @@ public abstract class MixinShaderPackGunParts {
             at = @At(value = "INVOKE", target = "Lcom/tacz/guns/client/model/bedrock/UnshadedVertexConsumer;"
                     + "wrap(Lcom/mojang/blaze3d/vertex/VertexConsumer;)Lcom/mojang/blaze3d/vertex/VertexConsumer;"),
             require = 0, remap = false)
-    private VertexConsumer taczfixes$preserveDecalNormals(VertexConsumer consumer, Operation<VertexConsumer> original) {
-        if (consumer instanceof ChallengeCamoVertices projected && projected.hasStickers()) return consumer;
+    private VertexConsumer taczfixes$preserveModelNormals(VertexConsumer consumer, Operation<VertexConsumer> original) {
+        if (consumer instanceof ChallengeCamoVertices) return consumer;
         return original.call(consumer);
     }
 

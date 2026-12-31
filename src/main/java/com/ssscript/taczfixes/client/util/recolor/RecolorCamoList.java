@@ -71,15 +71,17 @@ public final class RecolorCamoList {
         for (int i = 0; i < rows.length; i++) {
             int index = first + i;
             String id = id(index);
-            Component requirement = null;
-            if (!GunArchive.canSelectCamo(stack, id, player)) {
-                var challenge = GunArchive.camoRequirement(id);
-                requirement = challenge == null ? Component.literal(id)
-                        : Component.translatable("gui.taczfixes.kill_effect.requires", challenge.title())
-                                .append("\n").append(challenge.description());
-            }
+            Component requirement = GunArchive.canSelectCamo(stack, id, player) ? null : lockedReason(id);
             rows[i].display(index == 0 ? null : entries.get(index - 1), selected.equals(id), requirement);
         }
+    }
+
+    private static Component lockedReason(String id) {
+        if (GunArchive.isCreativeFinish(id)) return Component.translatable("gui.taczfixes.recolor.creative_only");
+        var challenge = GunArchive.camoRequirement(id);
+        return challenge == null ? Component.literal(id)
+                : Component.translatable("gui.taczfixes.kill_effect.requires", challenge.title())
+                        .append("\n").append(challenge.description());
     }
 
     private void choose(int index) {
