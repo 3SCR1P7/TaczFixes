@@ -97,6 +97,7 @@ in vec4 lightMapColor;
 in vec4 overlayColor;
 in vec2 texCoord0;
 uniform int ChallengeCamo;
+uniform vec4 FinishPlacement;
 in vec3 finishPosition;
 in vec3 decalPosition;
 flat in int decalFace;
@@ -425,6 +426,31 @@ vec3 tintGlare(vec3 sum, vec3 albedo, float wet) {
 //   每条枪包迷彩的片段(#define 重命名) + taczfixesCamoDispatch()
 //   片段里用到的工具函数由枪包自己提供, 本模组不再内置。
 // 没有任何迷彩时保留这个空实现: 原版 gun_pbr 程序照样能编译, dispatch 永远返回 0。
+// Codes 1..6 denote axis faces, 7..12 their inclined counterparts. Keep the
+// authored orientation when screen derivatives reverse on mirrored guns.
+vec3 modelSurfaceNormal() {
+    int axis = ((decalFace - 1) % 6) / 2;
+    vec3 face = vec3(0.0);
+    face[axis] = (decalFace & 1) == 1 ? 1.0 : -1.0;
+    if (decalFace > 6) {
+        vec3 plane = cross(dFdx(decalPosition), dFdy(decalPosition));
+        if (dot(plane, plane) > 1e-24) {
+            face = normalize(plane) * (dot(plane, face) < 0.0 ? -1.0 : 1.0);
+        }
+    }
+    return face;
+}
+
+// Unfold around the intersection with the receiver's median plane (x = 0).
+// A rear plate maps to (z - x, y), the top to (z, y + x). On a bevel the
+// same rotation preserves both tangent lengths and their angle. Flip the
+// negative X side to keep the denominator away from the opposite pole.
+vec2 finishSlope(vec3 face) {
+    if (decalFace == 8) face = -face;
+    return -face.zy / (1.0 + face.x);
+}
+
+#define TACZFIXES_SCENE_LIGHTS
 //<<<TACZFIXES_CAMO_API>>>
 uniform vec3 CamoCombat;
 uniform vec2 CamoHandling;
@@ -490,7 +516,32 @@ vec3 packPigment(vec3 scene, vec3 albedo, vec3 pigment, float coverage) {
     return mix(scene, painted, coverage) + pigment * fill;
 }
 
+// On the soda lacquer the specular return passes through the same film as the pigment.
+// Compress the three channels together so a bright reflection keeps its colour.
+vec3 mapGunReflection(vec3 reflection, vec3 pigment) {
+    vec3 mapped = reflection / (1.0 + reflection);
+#ifdef TACZFIXES_REACTIVE_FINISH
+    if (rfCandyCoat > 0.0) {
+        float peak = max(reflection.r, max(reflection.g, reflection.b));
+        vec3 coated = reflection * (0.16 + 0.84 * pigment) / (1.0 + 1.65 * peak);
+        return mix(mapped, coated, rfCandyCoat);
+    }
+#endif
+    return mapped;
+}
+
 void writeSurface(vec3 color, float alpha, vec3 glow, float fog, float depth) {
+#ifdef TACZFIXES_REACTIVE_FINISH
+    // A single luminous moon spans the receiver's differently lit facets.
+    color = mix(color, rfMoonLight.rgb, rfMoonLight.a);
+    if (rfCandyCoat > 0.0) {
+        // Leave headroom for the additive bloom pass, including shader-pack replay.
+        float peak = max(color.r, max(color.g, color.b));
+        float excess = max(0.0, peak - 0.70);
+        float limited = 0.70 + 0.19 * excess / (0.19 + excess);
+        color *= mix(1.0, limited / max(peak, 0.70), rfCandyCoat);
+    }
+#endif
     if (PackPass != 0) {
         float opacity = alpha * fog;
         fragColor = vec4(color * opacity, opacity);
@@ -521,6 +572,11 @@ void applyDecal(sampler2D image, mat4 frame, vec3 face, inout vec3 pigment, inou
     vec2 border = 0.5 / vec2(textureSize(image, 0));
     vec4 ink = textureLod(image, clamp(local + 0.5, border, 1.0 - border), 0.0);
     float opacity = ink.a * frame[0].w;
+#ifdef TACZFIXES_REACTIVE_FINISH
+    rfCandyCoat *= 1.0 - opacity;
+    rfIceCoverage *= 1.0 - opacity;
+    rfMoonLight.a *= 1.0 - opacity;
+#endif
     float emission = frame[1].w;
     if (PackPass != 0) {
         scene = packPigment(scene, pigment, ink.rgb, opacity);
@@ -552,18 +608,21 @@ void main() {
         discard;
     }
 #ifdef TACZFIXES_REACTIVE_FINISH
-    if (finishPosition.z > 1.5) {
+    rfViewPosition = viewPosition;
+    if (decalFace < 0) {
         if (OpacityPass > 1) discard;
-        vec4 sprite = reactiveOrnament(texCoord0, ivec2(finishPosition.xy + 0.5), Time);
+        float retract = clamp(1.0 - rawVertexColor.a, 0.0, 1.0);
+        vec4 sprite = reactiveOrnament(texCoord0, ivec2(finishPosition.xy + 0.5), Time, retract);
+        sprite.a *= 1.0 - smoothstep(0.68, 1.0, retract);
         if (sprite.a < 0.14) discard;
         float fade = PackPass != 0 ? 1.0 : 1.0 - smoothstep(FogStart, max(FogStart + 0.001, FogEnd), vertexDistance);
-        vec4 glow = vec4(sprite.rgb * sprite.a * fade, 1.0);
+        vec4 glow = vec4(sprite.rgb * sprite.a * fade * rfOrnamentEmission, 1.0);
         vec4 depth = taczfixesPackDepth(surfaceDepth);
         if (EmissionPass != 0) {
             fragColor = glow;
             fragEmission = depth;
         } else {
-            fragColor = PackPass != 0 ? vec4(glow.rgb, sprite.a * fade)
+            fragColor = PackPass != 0 ? vec4(sprite.rgb * sprite.a * fade, sprite.a * fade)
                     : linear_fog(sprite, vertexDistance, FogStart, FogEnd, FogColor);
             fragEmission = glow;
             fragEmissionDepth = depth;
@@ -603,13 +662,25 @@ void main() {
 #ifdef TACZFIXES_CRYSTAL_INLAY
     float finishMetal = 0.0;
 #endif
-    if (ChallengeCamo == 1) {
+    bool projected = decalFace > 0;
+    vec3 face = vec3(0.0);
+    vec2 modelUV = vec2(-1024.0);
+    if (projected) {
+        face = modelSurfaceNormal();
+        // Keep the whole side-facing family on one chart. Small side bevels used
+        // to derive a new slope from every local normal, which made the artwork
+        // jump at each ridge. Top and end faces still unfold from their own planes.
+        vec2 slope = FinishPlacement.w > 0.0 ? vec2(0.18, 0.15) : vec2(0.36, 0.68);
+        bool sideSurface = decalFace <= 2 || decalFace == 7 || decalFace == 8;
+        if (!sideSurface) slope = finishSlope(face);
+        modelUV = finishPosition.zy + finishPosition.x * slope;
+    }
+    if (ChallengeCamo == 1 || ChallengeCamo == 3) {
         // Reward shaders return paint RGB and a separate, narrow luminous detail mask.
-        bool projected = finishPosition.z > 0.5;
 #ifdef TACZFIXES_REACTIVE_FINISH
-        rfViewPosition = viewPosition;
+        rfViewNormal = viewNormal;
 #endif
-        vec4 paint = taczfixesCamoDispatch(projected ? finishPosition.xy : vec2(-1024.0), Time);
+        vec4 paint = taczfixesCamoDispatch(modelUV, Time);
         float lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
         float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
         float coverage = smoothstep(0.018, 0.13, lum) * (1.0 - smoothstep(0.55, 0.86, lum));
@@ -617,6 +688,28 @@ void main() {
         coverage *= CamoStrength * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
         if (!projected) coverage *= 0.46;
         vec3 finish = paint.rgb * (0.51 + 1.12 * lum) + (base.rgb - vec3(lum)) * 0.18;
+#ifdef TACZFIXES_REACTIVE_FINISH
+        if (rfCandyCoat > 0.0) {
+            // Keep black hardware and engravings visible below the translucent dye.
+            coverage *= smoothstep(0.045, 0.16, lum);
+            finish = paint.rgb * (0.77 + 0.72 * lum) + (base.rgb - vec3(lum)) * 0.13;
+            camoCoverage = coverage;
+            rfCandyCoat = smoothstep(0.0, 0.88, coverage) * (1.0 - barrelHeat * barrelHeat);
+        } else if (ChallengeCamo == 3 && projected) {
+            coverage *= smoothstep(0.038, 0.112, lum);
+            rfIceCoverage = coverage;
+            finish = paint.rgb * (0.78 + 0.68 * lum) + (base.rgb - vec3(lum)) * 0.12;
+            camoCoverage = coverage;
+        } else if (rfNightCoat) {
+            // The sky is seen through the receiver. Keep just enough relief to read the hardware.
+            coverage = CamoStrength * smoothstep(0.016, 0.095, lum) * (1.0 - smoothstep(0.68, 0.94, lum))
+                     * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
+            rfMoonLight.a *= CamoStrength * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
+            coverage = max(coverage, rfMoonLight.a);
+            finish = paint.rgb * mix(0.95 + 0.24 * lum, 0.82 + 0.69 * lum, FinishDynamics.x);
+            camoCoverage = coverage;
+        }
+#endif
         finish = clamp(finish, 0.0, 1.0);
         if (PackPass != 0) packColor = packPigment(packColor, base.rgb, finish, coverage);
         base.rgb = mix(base.rgb, finish, coverage);
@@ -633,8 +726,8 @@ void main() {
         taczfixesEvents = TaczfixesCamoEvents(CamoCombat.x, CamoCombat.y, CamoCombat.z, CamoHandling.x, CamoHandling.y);
         float camoLum = clamp(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
         // The model projection must stay continuous across UV islands and changes in albedo.
-        vec2 camoUV = ChallengeCamo == 2 && finishPosition.z > 0.5
-                ? finishPosition.xy : texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
+        vec2 camoUV = ChallengeCamo == 2 && projected
+                ? modelUV : texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
         vec4 camoCol = taczfixesCamoDispatch(camoUV, Time);
         float camoW = clamp(camoCol.a * CamoStrength, 0.0, 1.0);
         if (camoW > 0.002) {
@@ -649,22 +742,11 @@ void main() {
             camoGlow = camoCol.rgb * camoW * CamoEmissive * camoEmi;
         }
     }
-    if (DecalCount > 0) {
-        // The dominant axis is authored in model space, independent of camera, mirrored
-        // hands and the cursor's position relative to the crease. Keep axis faces exact.
-        vec3 plane = cross(dFdx(decalPosition), dFdy(decalPosition));
-        if (decalFace != 0) {
-            int axis = ((decalFace - 1) % 6) / 2;
-            vec3 face = vec3(0.0);
-            face[axis] = (decalFace & 1) == 1 ? 1.0 : -1.0;
-            if (decalFace > 6 && dot(plane, plane) > 1e-24) {
-                face = normalize(plane) * (dot(plane, face) < 0.0 ? -1.0 : 1.0);
-            }
-            applyDecal(Decal0, DecalFrame0, face, base.rgb, packColor, camoGlow, camoFill);
-            if (DecalCount > 1) applyDecal(Decal1, DecalFrame1, face, base.rgb, packColor, camoGlow, camoFill);
-            if (DecalCount > 2) applyDecal(Decal2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
-            if (DecalCount > 3) applyDecal(Decal3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
-        }
+    if (DecalCount > 0 && projected) {
+        applyDecal(Decal0, DecalFrame0, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 1) applyDecal(Decal1, DecalFrame1, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 2) applyDecal(Decal2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 3) applyDecal(Decal3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
     }
     vec4 specular = HasSpecular != 0 ? texture(Sampler3, texCoord0) : vec4(0.0, 0.0, 0.0, 1.0);
     float emission = max(float(illuminatedGroup),
@@ -719,6 +801,9 @@ void main() {
         n = mappedNormal(n, normalMap.rg * 2.0 - 1.0, dp1, dp2, duv1, duv2);
         ao = normalMap.b;
     }
+#ifdef TACZFIXES_REACTIVE_FINISH
+    if (rfIceCoverage > 0.0) n = safeNormalize(n + rfIceNormalDelta * rfIceCoverage);
+#endif
     // 湿润水膜: 在法线上叠一层细微波纹, 让雨天的反光有流动感。
     // 波纹细节走 1s 快速包络(涨落远快于潮湿状态), 同样受表面接触雨水量约束。
     float wet = surfaceWetness();
@@ -765,7 +850,12 @@ void main() {
     if (taczfixesMetallic >= 0.0) {
         float metal = min(taczfixesMetallic, 1.0);
         metallic = mix(metallic, metal, camoCoverage);
-        f0 = mix(f0, mix(vec3(0.04), linearBase, metal), camoCoverage);
+        vec3 coating = mix(vec3(0.04), linearBase, metal);
+#ifdef TACZFIXES_REACTIVE_FINISH
+        // Normal-incidence reflectance of the clear ice film, IOR 1.31.
+        coating = mix(coating, vec3(0.018), rfIceCoverage);
+#endif
+        f0 = mix(f0, coating, camoCoverage);
     }
     if (taczfixesRoughness >= 0.0) {
         roughness = mix(roughness, clamp(taczfixesRoughness, 0.045, 1.0), camoCoverage);
@@ -806,7 +896,7 @@ void main() {
         float brightness = clamp(exposure * 0.8 + dot(localAmbientSum(), vec3(0.1333)), 0.0, 1.0);
         vec3 reflected = applyScreenReflection(vec3(0.0), n, reflectedSsr, roughness, metallic,
                 brightness, sceneGain, sky) * metalAtten;
-        vec3 color = diffuse + reflected / (1.0 + reflected) * (1.0 - diffuse);
+        vec3 color = diffuse + mapGunReflection(reflected, base.rgb) * (1.0 - diffuse);
         writeSurface(color + directGlow, alpha, glow, fog, surfaceDepth);
         return;
     }
@@ -867,6 +957,12 @@ void main() {
     if (hasGlare) {
         glare = tintGlare(glare + lights.glare * (gr * 0.22), linearBase, wet)
                 * (GlareStrength * 0.25) * mix(1.0, 0.2, sunBehind);
+#ifdef TACZFIXES_REACTIVE_FINISH
+        if (rfCandyCoat > 0.0) {
+            float peak = max(glare.r, max(glare.g, glare.b));
+            glare = mix(glare, glare * base.rgb / (1.0 + 11.0 * peak), rfCandyCoat);
+        }
+#endif
     }
     if (EmissionPass != 0) {
         if (GlareDepthTest != 0 && gl_FragCoord.z > texture(Sampler5, gl_FragCoord.xy / ScreenSize).r + 0.000001) discard;
@@ -944,7 +1040,7 @@ void main() {
     float reflLum = dot(reflection, vec3(0.2126, 0.7152, 0.0722));
     float over = smoothstep(0.55, 1.30, reflLum) * clamp(baseRefl * 0.45 + chrome * 0.85, 0.0, 1.0);
     reflection += (reflection * 0.20 + envTint * 0.03) * over;
-    reflection = reflection / (1.0 + reflection);
+    reflection = mapGunReflection(reflection, base.rgb);
 
     vec3 color;
     if (PackPass != 0) {

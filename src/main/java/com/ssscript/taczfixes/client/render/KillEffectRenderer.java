@@ -11,7 +11,12 @@ import com.ssscript.taczfixes.common.util.GunArchive.KillEffect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -34,6 +39,7 @@ import java.util.List;
 @EventBusSubscriber(modid = TaczFixesMod.MOD_ID, value = Dist.CLIENT)
 public final class KillEffectRenderer {
     private static final int LIFETIME = 66;
+    private static final int FINISH_LIFETIME = 40;
     private static final int MAX_ACTIVE = 12;
     private static final int PARTICLES = 96;
     private static final List<Burst> ACTIVE = new ArrayList<>();
@@ -42,7 +48,11 @@ public final class KillEffectRenderer {
     private static ShaderInstance shader;
     private static TextureTarget scene;
 
-    private record Burst(KillEffect effect, Vec3 origin, float scale, long start, AABB bounds) {}
+    private record Burst(KillEffect effect, Vec3 origin, float scale, long start, AABB bounds) {
+        int lifetime() {
+            return effect.followsFinish() ? FINISH_LIFETIME : LIFETIME;
+        }
+    }
 
     private KillEffectRenderer() {}
 
@@ -66,15 +76,44 @@ public final class KillEffectRenderer {
         }
         if (ACTIVE.size() >= MAX_ACTIVE) ACTIVE.remove(0);
         float radius = effect == KillEffect.BLACK_HOLE ? 4.5f : 3f;
-        AABB bounds = new AABB(origin, origin.add(0, 3 * scale, 0)).inflate(radius * scale);
+        float height = effect == KillEffect.ORBITAL_VERDICT ? 18 : 3;
+        AABB bounds = new AABB(origin, origin.add(0, height * scale, 0)).inflate(radius * scale);
         ACTIVE.add(new Burst(effect, origin, scale, level.getGameTime(), bounds));
+        switch (effect) {
+            case ORBITAL_VERDICT -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.BEACON_POWER_SELECT,
+                        SoundSource.PLAYERS, 0.43f, 1.55f, false);
+                playDelayed(origin, SoundEvents.FIREWORK_ROCKET_BLAST, 0.57f, 0.74f, 6);
+            }
+            case CHERRY_SODA -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP,
+                        SoundSource.PLAYERS, 0.58f, 0.88f, false);
+                playDelayed(origin, SoundEvents.GENERIC_SPLASH, 0.36f, 1.72f, 5);
+            }
+            case STARRY_NIGHT -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.AMETHYST_BLOCK_CHIME,
+                        SoundSource.PLAYERS, 0.78f, 0.84f, false);
+                playDelayed(origin, SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.48f, 1.32f, 20);
+            }
+            case ICE_AGE -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.AMETHYST_CLUSTER_PLACE,
+                        SoundSource.PLAYERS, 0.85f, 0.62f, false);
+                playDelayed(origin, SoundEvents.GLASS_BREAK, 0.80f, 0.78f, 16);
+            }
+        }
+    }
+
+    private static void playDelayed(Vec3 origin, SoundEvent event, float volume, float pitch, int delay) {
+        var sound = new SimpleSoundInstance(event, SoundSource.PLAYERS, volume, pitch,
+                SoundInstance.createUnseededRandom(), origin.x, origin.y, origin.z);
+        Minecraft.getInstance().getSoundManager().playDelayed(sound, delay);
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || ACTIVE.isEmpty()) return;
         var level = Minecraft.getInstance().level;
         if (level == null || world.get() != level) ACTIVE.clear();
-        else ACTIVE.removeIf(burst -> level.getGameTime() - burst.start >= LIFETIME);
+        else ACTIVE.removeIf(burst -> level.getGameTime() - burst.start >= burst.lifetime());
         if (ACTIVE.isEmpty()) {
             releaseScene();
             return;
@@ -111,14 +150,14 @@ public final class KillEffectRenderer {
             for (Burst burst : ACTIVE) {
                 if (!event.getFrustum().isVisible(burst.bounds)) continue;
                 Vec3 relative = burst.origin.subtract(eye);
-                float age = (level.getGameTime() - burst.start + partial) / LIFETIME;
+                float age = (level.getGameTime() - burst.start + partial) / burst.lifetime();
                 shader.safeGetUniform("Origin").set((float) relative.x, (float) relative.y, (float) relative.z);
                 shader.safeGetUniform("Effect").set(burst.effect.ordinal());
                 shader.safeGetUniform("Age").set(age);
                 shader.safeGetUniform("Scale").set(burst.scale);
                 shader.apply();
                 try {
-                    if (burst.effect != KillEffect.BLACK_HOLE) {
+                    if (hasSolidMesh(burst.effect)) {
                         // Solid parts self-occlude and hide sparks passing behind them.
                         RenderSystem.depthMask(true);
                         RenderSystem.disableBlend();
@@ -145,6 +184,13 @@ public final class KillEffectRenderer {
         }
     }
 
+    private static boolean hasSolidMesh(KillEffect effect) {
+        return switch (effect) {
+            case INFERNO, SCULK, OCEAN, CHAMPION, ICE_AGE -> true;
+            default -> false;
+        };
+    }
+
     private static void drawMesh(KillEffect effect) {
         VertexBuffer mesh = MESHES.get(effect);
         if (mesh == null) {
@@ -158,7 +204,9 @@ public final class KillEffectRenderer {
                 case SCULK -> model.sculk();
                 case OCEAN -> model.ocean();
                 case CHAMPION -> model.champion();
-                case BLACK_HOLE -> throw new IllegalArgumentException("Black holes use only the atmosphere pass");
+                case ICE_AGE -> model.iceAge();
+                case BLACK_HOLE, ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT ->
+                        throw new IllegalArgumentException("Effect uses only the atmosphere pass");
             }
             mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
             mesh.bind();

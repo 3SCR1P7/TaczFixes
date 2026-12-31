@@ -17,14 +17,25 @@ import java.util.function.Supplier;
 
 public record ClientMessageKillEffect(ResourceLocation gunId, int slot, KillEffect effect, int size,
                                       Set<EntityType<?>> targets) {
+    // Outside the valid range [25, 200]. An older server ignores a finish update entirely.
+    private static final int FINISH_EXTENSION = 0;
+
     public static void encode(ClientMessageKillEffect message, FriendlyByteBuf buf) {
         buf.writeResourceLocation(message.gunId);
         buf.writeByte(message.slot);
-        buf.writeEnum(message.effect);
-        buf.writeByte(message.size);
+        // Preserve the legacy selection and target list before the optional finish extension.
+        buf.writeEnum(message.effect.followsFinish() ? KillEffect.NONE : message.effect);
+        buf.writeByte(message.effect.followsFinish() ? FINISH_EXTENSION : message.size);
         if (message.targets != null) {
             buf.writeVarInt(message.targets.size());
             for (EntityType<?> type : message.targets) buf.writeVarInt(BuiltInRegistries.ENTITY_TYPE.getId(type));
+        } else if (message.effect.followsFinish()) {
+            buf.writeVarInt(0);
+        }
+        if (message.effect.followsFinish()) {
+            buf.writeEnum(message.effect);
+            buf.writeByte(message.size);
+            buf.writeBoolean(message.targets != null);
         }
     }
 
@@ -35,6 +46,11 @@ public record ClientMessageKillEffect(ResourceLocation gunId, int slot, KillEffe
         // Older clients sent only the selection. Preserve the existing size in that case.
         int size = buf.isReadable() ? buf.readUnsignedByte() : -1;
         Set<EntityType<?>> targets = buf.isReadable() ? readTargets(buf) : null;
+        if (effect == KillEffect.NONE && size == FINISH_EXTENSION && buf.isReadable()) {
+            effect = buf.readEnum(KillEffect.class);
+            size = buf.readUnsignedByte();
+            if (!buf.readBoolean()) targets = null;
+        }
         return new ClientMessageKillEffect(gunId, slot, effect, size, targets);
     }
 

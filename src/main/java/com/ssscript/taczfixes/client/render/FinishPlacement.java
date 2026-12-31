@@ -8,15 +8,15 @@ import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
 /** Maps the authored focal point of a finish to the measured receiver in model space. */
-record FinishPlacement(float side, float height, float length, float scale, float focusZ, float focusY) {
-    static final FinishPlacement NONE = new FinishPlacement(0, 0, 0, 1, -3.8f, -1.35f);
-    // A shallow angle keeps both side faces near the focus while carrying paint over the top.
-    static final float SKEW_Z = 0.18f;
-    static final float SKEW_Y = 0.15f;
+record FinishPlacement(float side, float height, float length, float scale, float focusZ, float focusY,
+                       FinishGeometry.Mount mount) {
+    static final FinishPlacement NONE = new FinishPlacement(0, 0, 0, 1, -3.8f, -1.35f, null);
 
     static FinishPlacement resolve(ItemStack item, DynamicCamo.Entry entry) {
         if (entry.projection() != DynamicCamo.Projection.REWARD || !(item.getItem() instanceof IGun)) return NONE;
-        var challenge = GunArchive.camoRequirement(entry.id().toString());
+        String id = entry.id().toString();
+        if (GunArchive.isCreativeFinish(id)) return place(item, 0, 0);
+        var challenge = GunArchive.camoRequirement(id);
         if (challenge == null) return NONE;
         // These coordinates belong to the artwork. Repeating patterns have no focal point.
         return switch (challenge) {
@@ -44,7 +44,7 @@ record FinishPlacement(float side, float height, float length, float scale, floa
         if (body == null) return NONE;
         float scale = body.scale();
         return new FinishPlacement(body.side(), body.height() - focusY * scale,
-                body.length() - focusZ * scale, scale, focusZ, focusY);
+                body.length() - focusZ * scale, scale, focusZ, focusY, body.mount());
     }
 
     void applyTo(Matrix4f anchor) {

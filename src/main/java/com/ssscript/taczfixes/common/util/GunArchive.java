@@ -97,6 +97,10 @@ public final class GunArchive {
     private static final String LAST_STAND_HEADSHOTS = "LowHealthMonsterHeadshots";
     private static final String BEST_SHOT = "MostKillsPerShot";
     public static final String REACTIVE_PREFIX = "taczfixes:reactive/";
+    public static final String ORBITAL_VERDICT = REACTIVE_PREFIX + "orbital_verdict";
+    public static final String CHERRY_SODA = REACTIVE_PREFIX + "cherry_soda";
+    public static final String STARRY_NIGHT = REACTIVE_PREFIX + "starry_night";
+    public static final String ICE_AGE = REACTIVE_PREFIX + "ice_age";
     private static final String LAST_FINISH_KILL = "LastFinishKill";
     private static final String FINISH_STREAK = "FinishStreak";
     public static final int FINISH_STREAK_TICKS = 80;
@@ -286,7 +290,11 @@ public final class GunArchive {
         INFERNO("inferno", Challenge.WITHER_HUNTER),
         SCULK("sculk", Challenge.DEEP_DARK),
         OCEAN("ocean", Challenge.POSEIDON),
-        CHAMPION("champion", Challenge.LEGEND);
+        CHAMPION("champion", Challenge.LEGEND),
+        ORBITAL_VERDICT("orbital_verdict", null),
+        CHERRY_SODA("cherry_soda", null),
+        STARRY_NIGHT("starry_night", null),
+        ICE_AGE("ice_age", null);
 
         private final String id;
         public final Challenge requirement;
@@ -297,10 +305,27 @@ public final class GunArchive {
         }
 
         public Component title() {
-            return Component.translatable("gui.taczfixes.kill_effect." + id);
+            String prefix = followsFinish() ? "gui.taczfixes.finish." : "gui.taczfixes.kill_effect.";
+            return Component.translatable(prefix + id);
+        }
+
+        public boolean followsFinish() {
+            return this == ORBITAL_VERDICT || this == CHERRY_SODA || this == STARRY_NIGHT || this == ICE_AGE;
+        }
+
+        public static KillEffect forFinish(ItemStack stack, Player player) {
+            if (player == null || !player.isCreative()) return NONE;
+            return switch (GunColorStorage.getCamo(stack)) {
+                case GunArchive.ORBITAL_VERDICT -> ORBITAL_VERDICT;
+                case GunArchive.CHERRY_SODA -> CHERRY_SODA;
+                case GunArchive.STARRY_NIGHT -> STARRY_NIGHT;
+                case GunArchive.ICE_AGE -> ICE_AGE;
+                default -> NONE;
+            };
         }
 
         public boolean canSelect(ItemStack stack, Player player) {
+            if (followsFinish()) return this == forFinish(stack, player);
             return requirement == null || (player != null && player.isCreative())
                     || requirement.progress(get(stack), level(stack)) == requirement.goal;
         }
@@ -308,10 +333,9 @@ public final class GunArchive {
 
     public static KillEffect selectedEffect(ItemStack stack, Player player) {
         String id = get(stack).getString(KILL_EFFECT);
-        if (!id.isEmpty()) {
-            for (KillEffect effect : KillEffect.values()) {
-                if (effect.id.equals(id) && effect.canSelect(stack, player)) return effect;
-            }
+        if (id.isEmpty()) return KillEffect.forFinish(stack, player);
+        for (KillEffect effect : KillEffect.values()) {
+            if (effect.id.equals(id) && effect.canSelect(stack, player)) return effect;
         }
         return KillEffect.NONE;
     }
@@ -336,8 +360,11 @@ public final class GunArchive {
         if (size < MIN_EFFECT_SIZE || size > MAX_EFFECT_SIZE) return;
         if (IGun.getIGunOrNull(stack) == null || !effect.canSelect(stack, player)) return;
         update(stack, data -> {
-            if (effect == KillEffect.NONE) data.remove(KILL_EFFECT);
-            else data.putString(KILL_EFFECT, effect.id);
+            // An absent override follows the current finish. Keep an explicit opt-out on creative finishes.
+            if (effect.followsFinish()) data.remove(KILL_EFFECT);
+            else if (effect != KillEffect.NONE || data.contains(KILL_EFFECT) || KillEffect.forFinish(stack, player) != KillEffect.NONE) {
+                data.putString(KILL_EFFECT, effect.id);
+            }
             if (size == DEFAULT_EFFECT_SIZE) data.remove(KILL_EFFECT_SIZE);
             else data.putInt(KILL_EFFECT_SIZE, size);
             // Omitted means keep the existing list. An explicit empty list disables all targets.
@@ -392,8 +419,10 @@ public final class GunArchive {
             else archive.put(RESTARTED, restarted);
         });
         if (!grant) {
-            if (!canUseCamo(gun, GunColorStorage.storedCamo(gun))) GunColorStorage.setCamo(gun, "");
-            if (data.contains(KILL_EFFECT) && selectedEffect(gun, null) == KillEffect.NONE) {
+            String camo = GunColorStorage.storedCamo(gun);
+            if (!isCreativeFinish(camo) && !canUseCamo(gun, camo)) GunColorStorage.setCamo(gun, "");
+            if (data.contains(KILL_EFFECT) && !KillEffect.NONE.id.equals(data.getString(KILL_EFFECT))
+                    && selectedEffect(gun, null) == KillEffect.NONE) {
                 update(gun, archive -> archive.remove(KILL_EFFECT));
             }
         }
@@ -409,14 +438,19 @@ public final class GunArchive {
         return CAMO_REQUIREMENTS.get(id);
     }
 
+    public static boolean isCreativeFinish(String id) {
+        return ORBITAL_VERDICT.equals(id) || CHERRY_SODA.equals(id) || STARRY_NIGHT.equals(id) || ICE_AGE.equals(id);
+    }
+
     public static boolean canSelectCamo(ItemStack gun, String id, Player player) {
-        return canUseCamo(gun, id) || (player != null && player.isCreative() && camoRequirement(id) != null);
+        return canUseCamo(gun, id) || (player != null && player.isCreative()
+                && (isCreativeFinish(id) || camoRequirement(id) != null));
     }
 
     public static boolean canUseCamo(ItemStack gun, String id) {
         if (id == null || id.isEmpty()) return true;
         Challenge required = camoRequirement(id);
-        if (required == null) return !id.startsWith(REWARD_PREFIX);
+        if (required == null) return !id.startsWith(REWARD_PREFIX) && !isCreativeFinish(id);
         if (gun == null || gun.isEmpty()) return false;
         return required.progress(get(gun), required.stat == null ? level(gun) : 0) == required.goal;
     }
@@ -626,7 +660,7 @@ public final class GunArchive {
 
     private static void playEffect(ItemStack gun, ServerPlayer player, LivingEntity target) {
         CompoundTag data = get(gun);
-        if (!data.contains(KILL_EFFECT)) return;
+        if (!data.contains(KILL_EFFECT) && !player.isCreative()) return;
         EntityType<?> type = target instanceof ServerPlayer ? EntityType.PLAYER : target.getType();
         boolean allowed = data.contains(KILL_EFFECT_TARGETS, 10)
                 ? data.getCompound(KILL_EFFECT_TARGETS).getBoolean(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString())

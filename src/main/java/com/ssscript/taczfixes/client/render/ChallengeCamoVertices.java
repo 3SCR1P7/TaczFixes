@@ -4,14 +4,12 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
-import com.ssscript.taczfixes.common.util.GunStickers;
 import net.minecraft.client.renderer.RenderType;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -38,15 +36,15 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
 
     private final Matrix4f projection = new Matrix4f();
     private final Matrix4f inversePose = new Matrix4f();
-    private boolean valid;
+    private static final PoseStack.Pose LOCAL_POSE = new PoseStack().last();
+    private PoseStack.Pose animatedPose;
+    private final Vector3f position = new Vector3f();
+    private final Vector3f normal = new Vector3f();
     private boolean includeInOutline;
 
     private final FinishOrnaments ornaments;
-    private final GunStickers stickers;
-    private final float skewZ, skewY;
-    private final Vector3f faceNormal = new Vector3f();
-    private final Matrix3f restNormals = new Matrix3f();
-    private final Matrix3f inverseNormals = new Matrix3f();
+    private final StarryMoon moon;
+    private final FinishPlacement placement;
 
     public ChallengeCamoVertices(VertexConsumer parent, ItemDisplayContext context, RenderType type) {
         this(parent, context, PbrRenderer.finishUniforms(type));
@@ -59,14 +57,8 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     ChallengeCamoVertices(VertexConsumer parent, FinishOrnaments ornaments, PbrRenderer.CamoUniforms camo) {
         super(parent);
         this.ornaments = ornaments;
-        this.stickers = camo.stickers();
-        boolean centered = camo.placement() != FinishPlacement.NONE;
-        this.skewZ = centered ? FinishPlacement.SKEW_Z : 0.36f;
-        this.skewY = centered ? FinishPlacement.SKEW_Y : 0.68f;
-    }
-
-    public boolean hasStickers() {
-        return !stickers.layers().isEmpty();
+        this.moon = camo.moon();
+        this.placement = camo.placement();
     }
 
     public void drawOrnaments(MultiBufferSource source, RenderType type) {
@@ -75,13 +67,20 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     }
 
     static void sprite(VertexConsumer buffer, Vector3f center, Vector3f right, Vector3f up, float radius, int overlay) {
+        sprite(buffer, center, right, up, radius, overlay, 0);
+    }
+
+    // Sprite colors are procedural. Vertex alpha carries the opening of this particular ornament.
+    static void sprite(VertexConsumer buffer, Vector3f center, Vector3f right, Vector3f up, float radius, int overlay,
+                       float retract) {
+        int color = (Math.round(255 * (1 - retract)) << 24) | 0xFFFFFF;
         for (int i = 0; i < 4; i++) {
             float u = i == 0 || i == 3 ? -1 : 1;
             float v = i < 2 ? -1 : 1;
             float x = center.x + radius * (right.x * u + up.x * v);
             float y = center.y + radius * (right.y * u + up.y * v);
             float z = center.z + radius * (right.z * u + up.z * v);
-            buffer.addVertex(x, y, z, -1, u, v, overlay, 0x00F000F0, 0, 0, 1);
+            buffer.addVertex(x, y, z, color, u, v, overlay, 0x00F000F0, 0, 0, 1);
         }
     }
 
@@ -89,21 +88,20 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
         buffer.addVertex(position.x, position.y, position.z, -1, u, v, overlay, 0x00F000F0, 0, 0, 1);
     }
 
-    public void prepare(BedrockPart part, PoseStack.Pose pose) {
-        valid = false;
-        if (part.cubes.isEmpty()) return;
-        // Bedrock cube vertices arrive in blocks, while pivots are in model pixels.
-        pose.pose().invertAffine(inversePose);
-        if (!restPose(projection, part)) return;
-        includeInOutline = ornaments != null && FinishGeometry.canAnchor(part);
-        if (hasStickers()) {
-            // Normals have their own inverse-transpose path under non-uniform scale.
-            // Undo exactly the matrix that BedrockCube applied before the vertex reached us.
-            pose.normal().invert(inverseNormals);
-            restNormals.set(projection).mul(inverseNormals);
+    public PoseStack.Pose prepare(BedrockPart part, PoseStack.Pose pose) {
+        animatedPose = null;
+        if (part.cubes.isEmpty() || !restPose(projection, part)) return pose;
+        if (moon != null || ornaments != null) {
+            pose.pose().invertAffine(inversePose);
+            projection.mulAffine(inversePose, inversePose);
+            if (!inversePose.isFinite()) return pose;
+            if (moon != null) moon.sample(part, inversePose, placement);
+            includeInOutline = ornaments != null && ornaments.samplePart(part, inversePose);
         }
-        projection.mulAffine(inversePose);
-        valid = projection.isFinite();
+        // Quantize the bind pose directly. Undoing an animated pose before packing
+        // would move vertices between adjacent coordinate bins as the gun sways.
+        animatedPose = pose;
+        return LOCAL_POSE;
     }
 
     static boolean restPose(Matrix4f projection, BedrockPart part) {
@@ -121,12 +119,6 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
         return true;
     }
 
-    // UV1 uses only the low nibble of each short for Minecraft's 16x16 overlay.
-    // Zero in the upper bits is reserved for unprojected geometry (e.g. optics).
-    private static int encode(float pixels) {
-        return Math.max(1, Math.min(4095, Math.round(pixels * 24) + 2048));
-    }
-
     private static int coordinate(float pixels, int scale) {
         return Math.max(0, Math.min(4095, Math.round(pixels * scale) + 2048));
     }
@@ -134,32 +126,26 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     // Bits 8..11 identify the outward rest-space axis. Codes 1..6 are exact cube faces,
     // 7..12 orient the plane of an inclined face. Zero is reserved for non-gun vertices.
     private int faceCode(float nx, float ny, float nz) {
-        restNormals.transform(faceNormal.set(nx, ny, nz)).normalize();
-        int axis = faceNormal.maxComponent();
-        float component = faceNormal.get(axis);
+        projection.transformDirection(nx, ny, nz, normal).normalize();
+        int axis = normal.maxComponent();
+        float component = normal.get(axis);
         int code = 1 + axis * 2 + (component < 0 ? 1 : 0);
         return Math.abs(component) > 0.999999f ? code : code + 6;
     }
 
     private long project(float x, float y, float z, int overlay, int light, float nx, float ny, float nz) {
-        if (!valid) return pack(overlay, light);
+        if (animatedPose == null) return pack(overlay, light);
         float side = projection.m00() * x + projection.m10() * y + projection.m20() * z + projection.m30();
         float height = projection.m01() * x + projection.m11() * y + projection.m21() * z + projection.m31();
         float length = projection.m02() * x + projection.m12() * y + projection.m22() * z + projection.m32();
-        if (includeInOutline) ornaments.include(projection, side, height, length);
-        if (hasStickers()) {
-            // All faces share one position encoding, including the back. Reject opposite
-            // faces per sticker in the shader, after the actual fold angle is known.
-            int face = faceCode(nx, ny, nz);
-            int depth = coordinate(length, 24);
-            int position = (overlay & 0x000F000F) | (coordinate(side, 64) << 4) | (coordinate(height, 32) << 20);
-            int lighting = (light & 0x00FF00FF) | (face << 8) | ((depth & 15) << 12) | ((depth >>> 4) << 24);
-            return pack(position, lighting);
-        }
-        // A slight oblique projection carries the pattern across top and end faces as well.
-        int u = encode(length + side * skewZ);
-        int v = encode(height + side * skewY);
-        return pack((overlay & 0x000F000F) | (u << 4) | (v << 20), light);
+        if (includeInOutline) ornaments.include(inversePose, side, height, length);
+        // Model paint and stickers share the same XYZ and face. Leave the low overlay
+        // nibbles and light bytes intact for vanilla lighting, glow and barrel heat.
+        int face = faceCode(nx, ny, nz);
+        int depth = coordinate(length, 24);
+        int position = (overlay & 0x000F000F) | (coordinate(side, 64) << 4) | (coordinate(height, 32) << 20);
+        int lighting = (light & 0x00FF00FF) | (face << 8) | ((depth & 15) << 12) | ((depth >>> 4) << 24);
+        return pack(position, lighting);
     }
 
     private static long pack(int overlay, int light) {
@@ -170,6 +156,13 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     public void addVertex(float x, float y, float z, int color, float u, float v,
                           int overlay, int light, float nx, float ny, float nz) {
         long projected = project(x, y, z, overlay, light, nx, ny, nz);
+        if (animatedPose != null) {
+            animatedPose.pose().transformPosition(x, y, z, position);
+            animatedPose.normal().transform(nx, ny, nz, normal);
+            parent.addVertex(position.x, position.y, position.z, color, u, v,
+                    (int) projected, (int) (projected >>> 32), normal.x, normal.y, normal.z);
+            return;
+        }
         parent.addVertex(x, y, z, color, u, v, (int) projected, (int) (projected >>> 32), nx, ny, nz);
     }
 }

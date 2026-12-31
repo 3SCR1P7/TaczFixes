@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Arrays;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -48,11 +49,14 @@ public final class KillEffectPanel {
             return;
         }
         ItemStack gun = GunRecolorGuiState.gun();
-        int row = (height - 48) / KillEffect.values().length;
+        var player = Minecraft.getInstance().player;
+        var choices = Arrays.stream(KillEffect.values())
+                .filter(effect -> !effect.followsFinish() || effect.canSelect(gun, player)).toList();
+        int row = (height - 48) / choices.size();
         int top = y;
-        for (KillEffect effect : KillEffect.values()) {
+        for (KillEffect effect : choices) {
             var button = choice(x, top, width, row - 2, effect);
-            button.active = effect.canSelect(gun, Minecraft.getInstance().player);
+            button.active = effect.canSelect(gun, player);
             if (!button.active) {
                 button.setTooltip(Tooltip.create(Component.translatable("gui.taczfixes.kill_effect.requires",
                         effect.requirement.title()).append("\n").append(effect.requirement.description())));
@@ -105,6 +109,10 @@ public final class KillEffectPanel {
             case SCULK -> 0xFF53EAC3;
             case OCEAN -> 0xFF78CBFF;
             case CHAMPION -> 0xFFFFCF59;
+            case ORBITAL_VERDICT -> 0xFFFFAA00;
+            case CHERRY_SODA -> 0xFFFF81C9;
+            case STARRY_NIGHT -> 0xFFFFDC83;
+            case ICE_AGE -> 0xFF91F4FF;
         };
         return new RecolorActionButton(x, y, width, height, effect.title(), b -> select(effect)) {
             @Override

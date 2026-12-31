@@ -36,6 +36,7 @@ public final class ShaderPackGunEffects {
     private static boolean hasEmission;
     private static boolean captureSsr;
     private static PbrRenderer.PackSurface surface;
+    private static Batch lastReceiver;
     private static ItemDisplayContext display;
     private static ItemStack owner;
     private static ItemStack item;
@@ -81,6 +82,7 @@ public final class ShaderPackGunEffects {
         owner = item = null;
         texture = null;
         surface = null;
+        lastReceiver = null;
         display = null;
         for (int i = 0; i < partCount; i++) parts.get(i).model = null;
         for (int i = 0; i < beamCount; i++) beams.get(i).reset();
@@ -96,6 +98,7 @@ public final class ShaderPackGunEffects {
         int heat = GunBarrelHeat.packedLight(model, 0);
         if (gun != owner) {
             owner = gun;
+            lastReceiver = null;
             style = GunEffectPalette.idFor(GunCosmetics.get(gun));
             item = null;
         }
@@ -136,10 +139,26 @@ public final class ShaderPackGunEffects {
             batch.surface = surface;
             // Attachment parts have a different rest frame. Use the same unprojected fallback as direct draws.
             batch.project = surface.camo().projected() && item == gun;
-            batch.ornaments = batch.project ? FinishOrnaments.create(surface.camo(), context) : null;
             batch.style = style;
             batch.view.set(view);
             batch.projection.set(projection);
+            batch.ornaments = null;
+            batch.drawOrnaments = false;
+            if (batch.project) {
+                batch.context = context;
+                var motion = surface.camo().motion();
+                boolean orbital = motion != null && motion.finish() != null && motion.finish().legendary();
+                // Attachments can split the same receiver across multiple material batches.
+                if (orbital && lastReceiver != null && lastReceiver.context == context
+                        && lastReceiver.view.equals(view) && lastReceiver.projection.equals(projection)) {
+                    batch.ornaments = lastReceiver.ornaments;
+                    lastReceiver.drawOrnaments = false;
+                } else {
+                    batch.ornaments = FinishOrnaments.create(surface.camo(), context);
+                }
+                batch.drawOrnaments = batch.ornaments != null;
+                lastReceiver = orbital && batch.drawOrnaments ? batch : null;
+            }
         }
         if (partCount == parts.size()) parts.add(new Part());
         Part part = parts.get(partCount++);
@@ -177,10 +196,10 @@ public final class ShaderPackGunEffects {
                 ChallengeCamoVertices projected = batch.project ? new ChallengeCamoVertices(buffer, batch.ornaments, batch.surface.camo()) : null;
                 for (; first < batch.end; first++) {
                     Part part = parts.get(first);
-                    if (projected != null) projected.prepare(part.model, part.pose);
-                    part.emit(projected == null ? buffer : projected);
+                    PoseStack.Pose pose = projected == null ? part.pose : projected.prepare(part.model, part.pose);
+                    part.emit(pose, projected == null ? buffer : projected);
                 }
-                if (batch.ornaments != null) batch.ornaments.draw(buffer, batch.view, batch.projection);
+                if (batch.drawOrnaments) batch.ornaments.draw(buffer, batch.view, batch.projection);
                 var data = buffer.build();
                 if (data == null) continue;
                 RenderSystem.setShaderTexture(0, batch.texture);
@@ -239,6 +258,8 @@ public final class ShaderPackGunEffects {
         ResourceLocation texture;
         PbrRenderer.PackSurface surface;
         FinishOrnaments ornaments;
+        ItemDisplayContext context;
+        boolean drawOrnaments;
         boolean project;
         int style, end;
     }
@@ -249,7 +270,7 @@ public final class ShaderPackGunEffects {
         int light;
         float red, green, blue, alpha;
 
-        void emit(VertexConsumer target) {
+        void emit(PoseStack.Pose pose, VertexConsumer target) {
             for (var cube : model.cubes) {
                 cube.compile(pose, target, light, 0, red, green, blue, alpha);
             }

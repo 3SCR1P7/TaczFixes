@@ -218,6 +218,7 @@
     "gui.taczfixes.recolor.camo": "涂装：%s",
     "gui.taczfixes.recolor.camo_none": "无涂装",
     "gui.taczfixes.recolor.camo_list": "涂装列表",
+    "gui.taczfixes.recolor.creative_only": "仅创造模式可用",
 
     "gui.taczfixes.recolor.effects.open": "描边与粒子",
     "gui.taczfixes.recolor.effects.back": "返回调色",
@@ -253,6 +254,10 @@
     "gui.taczfixes.finish.storm_breaker": "苍雷裂空",
     "gui.taczfixes.finish.entrance_chaos": "混沌入口",
     "gui.taczfixes.finish.molten_fission": "熔核裂变",
+    "gui.taczfixes.finish.orbital_verdict": "天基裁决",
+    "gui.taczfixes.finish.cherry_soda": "樱桃汽水",
+    "gui.taczfixes.finish.ice_age": "冰河世纪",
+    "gui.taczfixes.finish.starry_night": "星月夜",
 
     "gui.taczfixes.kill_effect.back": "返回击杀特效",
     "gui.taczfixes.kill_effect.open": "击杀特效",
