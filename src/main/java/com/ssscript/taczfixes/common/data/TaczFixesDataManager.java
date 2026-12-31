@@ -104,6 +104,13 @@ public class TaczFixesDataManager {
         return data == null ? null : data.muzzle_heat;
     }
 
+    @Nullable
+    public static GunTaczFixesData.BlindFireConfig getBlindFire(ResourceLocation gunId) {
+        ResourceLocation dataId = resolveDataId(gunId);
+        GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
+        return data == null ? null : data.blind_fire;
+    }
+
     public static Double getLimbFactor(ResourceLocation dataId) {
         GunTaczFixesData data = dataId == null ? null : getAll().get(dataId);
         return data == null ? null : data.limb_factor;

@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.data.GunTaczFixesData;
+import com.ssscript.taczfixes.common.item.FinishBlueprintItem;
 import com.ssscript.taczfixes.common.util.DurabilityStorage;
 import com.ssscript.taczfixes.common.util.GunEnchantmentHelper;
 import net.minecraft.network.chat.Component;
@@ -22,7 +23,7 @@ public class GunDurabilityHandler {
     public void onAnvilUpdate(AnvilUpdateEvent event) {
         ItemStack left = event.getLeft();
         ItemStack right = event.getRight();
-        if (left.isEmpty() || right.isEmpty()) {
+        if (left.isEmpty() || right.isEmpty() || right.getItem() instanceof FinishBlueprintItem) {
             return;
         }
         GunTaczFixesData.DurabilityConfig cfg = DurabilityStorage.config(left);

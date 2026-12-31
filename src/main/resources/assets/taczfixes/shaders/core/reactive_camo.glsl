@@ -1893,6 +1893,59 @@ vec4 rfIceFault(vec2 p) {
     return vec4(0.5 * (nextBest - best) * inverseSpan, normal * inverseSpan, nextBest - best);
 }
 
+struct RfDew {
+    vec2 slope;
+    float bead;
+    float wet;
+    float frost;
+};
+
+// Positive model Y points down the gun. Each staggered cell contains the entire
+// path of a bead, including its rim, so no neighbour search is needed.
+RfDew rfCondensation(vec2 p, float time, float aa, float heat, float chill) {
+    RfDew dew = RfDew(vec2(0.0), 0.0, 0.0, 0.0);
+    float detail = 1.0 - smoothstep(0.038, 0.125, aa);
+    if (detail <= 0.0) return dew;
+    vec2 span = vec2(1.46, 2.84);
+    vec2 grid = p / span;
+    grid.y += fract(floor(grid.x) * 0.618034);
+    vec2 seed = (rfIceSite(ivec2(floor(grid))) - 0.20) / 0.60;
+    vec2 local = fract(grid) * span;
+    vec2 start = vec2(0.43 + 0.60 * seed.x, 0.44 + 0.51 * seed.y);
+    float phase = fract(time / rfTau * (1.0 + floor(3.0 * seed.y)) + seed.x + 0.53 * seed.y);
+    float growth = smoothstep(0.01, 0.34, phase);
+    float fade = 1.0 - smoothstep(0.80, 1.0, phase);
+    float size = fract(17.0 * seed.x + 3.0 * seed.y);
+    float radius = (0.082 + 0.105 * size) * (1.0 + 0.24 * heat) * growth;
+    // The contact line catches briefly before the heavier drop starts to run.
+    float travel = 0.24 * smoothstep(0.29, 0.48, phase) + 0.76 * smoothstep(0.51, 0.77, phase);
+    float fall = travel * (0.45 + 0.94 * size);
+    float speed = 4.0 * travel * (1.0 - travel);
+    float y = local.y - start.y;
+    float bend = (0.17 * seed.y - 0.085) * sin(4.2 * clamp(y, 0.0, fall));
+    float x = local.x - start.x - bend;
+    vec2 q = vec2(x, (y - fall) / (1.0 + 0.34 * speed));
+    q.x *= 1.0 + 0.22 * speed * clamp(-q.y / max(radius, 0.01), 0.0, 1.0);
+    // Small stationary beads gather beside the main run.
+    vec2 satellite = local - (start + vec2(seed.x < 0.5 ? 0.44 : -0.44, 0.26 + 0.72 * seed.x));
+    float small = 0.44 * (1.0 - 0.48 * travel);
+    if (dot(satellite, satellite) < dot(q, q) * small * small) {
+        q = satellite;
+        radius *= small;
+    }
+    float coverage = detail * fade * smoothstep(0.30 * aa, 1.8 * aa, radius);
+    dew.bead = coverage * (1.0 - smoothstep(radius - aa, radius + aa, length(q)));
+    dew.slope = q / max(radius, aa);
+    float width = 0.018 + 0.019 * size;
+    float trace = rfLine(x, width, aa) * min(1.0, width / aa) * detail * fade
+                * smoothstep(0.0, 0.16, y) * smoothstep(0.0, 0.13, fall - y);
+    // The oldest end of the track refreezes first. A reload advances the frost front.
+    float solid = smoothstep(0.46, 0.88, phase + 0.38 * chill - 0.26 * heat - 0.20 * y);
+    dew.frost = trace * solid;
+    dew.wet = max(dew.bead, trace * (1.0 - solid));
+    return dew;
+}
+
 #ifdef TACZFIXES_SCENE_LIGHTS
 // Transfer the view-space ray into the bind pose. Using both triangles' screen
 // derivatives keeps the frame handedness correct for mirrored and animated guns.
@@ -1954,9 +2007,10 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     vec3 v = abs(ProjMat[2].w) > 0.5 ? safeNormalize(-rfViewPosition) : vec3(0.0, 0.0, 1.0);
     vec3 n = safeNormalize(rfViewNormal);
     if (dot(n, v) < 0.0) n = -n;
-    vec3 through = refract(-v, n, 1.0 / 1.31);
-    ray = rfIceRay(through, sx, sy, vx, vy);
 #endif
+    float charge = CamoCombat.z;
+    RfDew dew = rfCondensation(p, time, aa, charge, fx.y);
+    vec2 lens = dew.slope * dew.bead;
     vec2 outer = surface.zy + surface.x * shellSlope;
     vec2 warp = vec2(rfMist(outer * 0.86), rfMist(outer * 0.71 + 9.6)) - 0.5;
     vec2 warped = outer + 0.29 * warp;
@@ -1976,8 +2030,16 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     vec3 dx = cross(vy, n), dy = cross(n, vx);
     float area = dot(dx, vx);
     float unit = sqrt(abs(area) / max(length(cross(sx, sy)), 1e-12));
-    vec3 slope = (dFdx(height) * dx + dFdy(height) * dy) * (unit * sign(area) / max(abs(area), 1e-14));
+    float scale = unit * sign(area) / max(abs(area), 1e-14);
+    vec3 slope = (dFdx(height) * dx + dFdy(height) * dy) * scale;
     rfIceNormalDelta = -slope * min(1.0, 0.18 * inversesqrt(max(1e-8, dot(slope, slope)))) * fine;
+    // Bend the ray before sampling the buried cracks. The PBR pass uses the same
+    // water normal, including on mirrored guns and moving magazine faces.
+    vec3 dome = (dot(lens, dFdx(p)) * dx + dot(lens, dFdy(p)) * dy) * scale;
+    dome *= min(0.76, 0.69 * inversesqrt(max(1e-8, dot(dome, dome))));
+    rfIceNormalDelta += dome;
+    vec3 through = refract(-v, safeNormalize(n + dome), 1.0 / 1.31);
+    ray = rfIceRay(through, sx, sy, vx, vy);
     vec3 polished = safeNormalize(n + rfIceNormalDelta);
     facing = clamp(dot(polished, v), 0.0, 1.0);
     vec3 reflected = reflect(-v, polished);
@@ -2003,7 +2065,6 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     float edge = 1.0 - facing;
     float fresnel = 0.018 + 0.982 * edge * edge * edge * edge * edge;
     vec3 stages = rfStages();
-    float charge = CamoCombat.z;
 
     // Trace a shallow air layer and a deeper plane of trapped fissures. Only
     // the inclusions move relative to the surface as the view crosses a facet.
@@ -2047,11 +2108,20 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     vec3 transmission = exp(-thickness * vec3(1.78, 0.91, 0.59));
     vec3 ice = vec3(0.028, 0.12, 0.19);
     vec3 snow = vec3(0.88, 0.97, 1.0);
-    vec3 color = mix(ice, vec3(0.93, 0.99, 1.0), transmission) * (0.57 + 0.32 * ambient + 0.30 * scatter);
+    vec3 color = mix(ice, vec3(0.93, 0.99, 1.0), transmission) * (0.84 + 0.05 * ambient + 0.30 * scatter);
     color += vec3(0.092, 0.17, 0.18) * (scatter + 0.35 * focus + 0.27 * pulse);
     float caustic = exp(-8.3 * buried) * (0.27 + 0.73 * pool);
     color += vec3(0.54, 0.76, 0.88) * (filaments * (0.29 + 0.52 * scatter + focus)
            + caustic * (0.11 + 0.36 * scatter + 0.24 * pulse));
+    // Thin stepped planes catch light under the clear shell. The opposite wall
+    // stays blue as the bright edge moves with the refracted view.
+    // The two closest sites exchange places at a fault. Their squared gap stays
+    // continuous even where the second site changes at a three-way junction.
+    float tilt = dot(vec2(0.82, 0.57) + warp, slant * (ray.zy + ray.x * veinSlope));
+    float strata = 0.5 + 0.5 * cos(15.0 * buried + 3.1 * cloud + 1.7 * warp.y);
+    float facets = (0.30 + 0.70 * strata * strata) * exp(-2.4 * buried) * fine;
+    color += vec3(0.41, 0.79, 0.98) * facets * (0.09 + 0.13 * (1.0 - ambient) + 0.43 * scatter + 0.19 * reveal)
+           * smoothstep(-0.47, 0.64, tilt);
     color *= 1.0 - 0.47 * (1.0 - faceLight) * bevel;
     color = mix(color, vec3(0.56, 0.86, 0.98), wall * (0.18 + 0.42 * faceLight + 0.11 * scatter));
     color += snow * (0.19 * cleavage + lip * (0.39 + 0.43 * faceLight) + halo * (0.08 + 0.17 * scatter));
@@ -2062,6 +2132,7 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     float frost = 0.51 * bands + 0.26 * fragile + 0.23 * (warp.y + 0.5) + 0.12 * halo;
     float rime = smoothstep(0.59, 0.81, frost + 0.16 * (grit - 0.5) * fine + 0.14 * reload
                          + 0.08 * freeze + 0.10 * fx.y + 0.045 * stages.y - 0.08 * charge);
+    rime = mix(rime, 0.94, dew.frost) * (1.0 - 0.82 * dew.wet);
     vec3 air = surface + ray * (0.36 * depth);
     vec2 bubbles = rfAirPockets((air.zy + air.x * airSlope) * 3.8, aa * 4.8);
     bubbles *= smoothstep(0.38, 0.78, bands + 0.12 * halo);
@@ -2082,8 +2153,20 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     color += vec3(0.77, 0.94, 1.0) * radiance + snow * pulse * (0.07 + 0.11 * rime);
     float polish = light.z + (0.08 + 0.21 * edge) * skyReturn + fresnel * (0.35 + 0.48 * skyReturn);
     color = mix(color, snow, min(0.89, polish * (1.0 - 0.73 * rime)));
+    if (dew.wet > 0.0) {
+        // The near rim shades the ice while the far rim focuses a crescent of light.
+        float radial = length(dew.slope);
+        float rim = smoothstep(0.62, 1.0, radial);
+        vec2 glint = dew.slope + vec2(0.31, 0.43) + 0.25 * ray.zy;
+        float spot = exp(-14.0 * dot(glint, glint));
+        float lower = smoothstep(0.08, 0.68, dew.slope.y);
+        float arc = rfLine(radial - 0.73, 0.11, 0.15) * lower;
+        color *= 1.0 - 0.045 * dew.wet - 0.23 * dew.bead * rim * (1.0 - 0.74 * lower);
+        color += snow * (0.70 + 0.18 * ambient + 0.26 * energy)
+               * (dew.bead * (0.88 * spot + 0.48 * arc + 0.09 * lower) + 0.12 * dew.wet * skyReturn);
+    }
     taczfixesMetallic = 0.0;
-    taczfixesRoughness = 0.105 + 0.45 * rime + 0.10 * bevel + 0.045 * fragile;
+    taczfixesRoughness = mix(0.105 + 0.45 * rime + 0.10 * bevel + 0.045 * fragile, 0.052, dew.wet);
     float innerGlow = 0.07 * transmission.b * (1.0 - 0.82 * rime);
     return vec4(color, 0.012 + innerGlow + 0.83 * radiance + 0.22 * lip + 0.14 * caustic * scatter + 0.08 * pulse);
 }
@@ -2287,7 +2370,31 @@ vec4 rfStarryStroke(vec2 q, int part, float t, vec3 fx) {
 
 vec4 rfIceDebris(vec2 q, int part, float t, float aa) {
     float seed = float(part) * 2.399963;
-    float light = 0.47 + 0.53 * FinishDynamics.x;
+    float light = 0.83 + 0.17 * FinishDynamics.x;
+    if (part >= 30) {
+        // The hanging cap narrows toward its attachment. A free drop rounds off.
+        bool hanging = part == 30;
+        vec2 bead = q;
+        if (hanging) {
+            bead.y += 0.15;
+            bead.x *= 1.08 + 0.53 * bead.y;
+        } else {
+            bead.y *= 0.82;
+        }
+        float d = length(bead);
+        float lobe = 1.0 - smoothstep(0.66 - aa, 0.66 + aa, d);
+        if (hanging) {
+            float neck = rfLine(q.x, 0.15 + 0.16 * q.y * q.y, aa) * smoothstep(0.12, 0.51, q.y);
+            lobe = max(lobe, neck);
+        }
+        float rim = rfLine(d - 0.55, 0.07, aa + 0.04);
+        float glint = rfLine(length(bead - vec2(-0.21, 0.25)), 0.14, aa);
+        float caustic = rim * smoothstep(0.12, 0.54, -bead.y);
+        vec3 water = mix(vec3(0.055, 0.22, 0.32), vec3(0.61, 0.88, 0.97), 0.48 + 0.39 * bead.y);
+        water += vec3(0.74, 0.94, 1.0) * (0.24 * rim + 0.68 * caustic + 0.88 * glint);
+        rfOrnamentEmission = 0.025 + 0.14 * glint;
+        return vec4(water * light, lobe * min(1.0, 0.54 + 0.34 * rim + glint));
+    }
     if (part >= 24) {
         // The six long faces and their bevels share a highlight near the tip.
         vec3 normal = cross(dFdx(rfViewPosition), dFdy(rfViewPosition));

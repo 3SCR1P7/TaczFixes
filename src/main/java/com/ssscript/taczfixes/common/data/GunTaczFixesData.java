@@ -32,6 +32,7 @@ public class GunTaczFixesData {
     public AttachmentSlotsConfig attachment_slots;
     public FireKnockbackConfig fire_knockback;
     public AimingStaminaConfig aiming_stamina;
+    public BlindFireConfig blind_fire;
     public StaminaConfig stamina;
     public Integer bullet_in_barrel;
     public JumpInaccuracyConfig jump_inaccuracy;
@@ -183,6 +184,14 @@ public class GunTaczFixesData {
         public Boolean durability_bar;
         /** 是否用过热条显示剩余电量。 */
         public Boolean overheat_bar;
+    }
+
+    public static class BlindFireConfig {
+        public Boolean enable;
+        public Double bullet_y_offset;
+        public Double recoil_multiplier;
+        public Double spread_multiplier;
+        public Boolean consume_aiming_stamina;
     }
 
     /** 枪械 data 中的上肢耐力覆盖配置; 未填写的字段使用配置文件中的值。 */

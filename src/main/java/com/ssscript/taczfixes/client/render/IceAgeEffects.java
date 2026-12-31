@@ -8,12 +8,14 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Receiver crystals and a bounded spray of loose ice per held gun. */
+/** Receiver crystals, meltwater and a bounded spray of loose ice per held gun. */
 public final class IceAgeEffects {
     private static final int BASE = 1024 + 32 * ReactiveFinish.ICE_AGE.ordinal();
-    // The shader reserves 0..15 for chips, 16..23 for snow and 24..29 for prism faces.
+    // 0..15 chips, 16..23 snow, 24..29 prism faces, 30 hanging water, 31 falling water.
     private static final int SHARD_COUNT = 16;
     private final Shard[] shards = new Shard[SHARD_COUNT];
+    private final Drop forwardDrop = new Drop();
+    private final Drop aftDrop = new Drop();
     private final Vector3f[] prism = new Vector3f[13];
     private final Matrix4f bufferToSpace = new Matrix4f();
     private final Matrix4f gunToSpace = new Matrix4f();
@@ -45,6 +47,13 @@ public final class IceAgeEffects {
         double born;
         float size, lifetime, gravity;
         boolean snow;
+    }
+
+    private static final class Drop {
+        final Vector3f start = new Vector3f();
+        final Vector3f drift = new Vector3f();
+        float fill, gravity;
+        double detached = -1;
     }
 
     private static int sprite(int index) {
@@ -88,8 +97,9 @@ public final class IceAgeEffects {
             velocity.zero();
             lastSpray = tick - 4;
         }
+        float shake = 0;
         if (reset || dt > 0.0001f) {
-            float shake = reset ? 0 : sampleMotion(nose, muzzleY, dt, unit);
+            if (!reset) shake = sampleMotion(nose, muzzleY, dt, unit);
             long fire = motion.fire();
             boolean kick = fire != lastFire && fire >= 0 && tick - fire < 4;
             lastFire = fire;
@@ -110,6 +120,13 @@ public final class IceAgeEffects {
             lastTick = tick;
         }
         bufferToSpace.invertAffine();
+        // A replay of the same frame must draw the same drops without advancing them.
+        float down = Mth.clamp(-2 * gunToSpace.m11() / unit, -1, 1);
+        float flow = reset || dt <= 0.0001f ? 0 : dt * (1 + 1.75f * motion.chargeAt(tick)) * down;
+        drip(buffer, mount == null ? null : mount.forward(), forwardDrop, right, up,
+                tick, unit, flow / 54, shake, reset, visibility);
+        drip(buffer, mount == null ? null : mount.aft(), aftDrop, right, up,
+                tick, unit, flow / 83, shake, reset, visibility);
         for (int i = 0; i < shards.length; i++) {
             Shard shard = shards[i];
             float age = (float) (tick - shard.born);
@@ -121,6 +138,43 @@ public final class IceAgeEffects {
             int part = shard.snow ? 16 + i % 8 : i;
             ChallengeCamoVertices.sprite(buffer, point, right, up, visibility * fade * shard.size, sprite(part));
         }
+    }
+
+    private void drip(VertexConsumer buffer, FinishGeometry.DripPoint edge, Drop drop, Vector3f right, Vector3f up,
+                      double tick, float unit, float growth, float shake, boolean reset, float visibility) {
+        if (reset || edge == null) {
+            drop.fill = 0;
+            drop.detached = -1;
+            return;
+        }
+        if (drop.detached < 0) {
+            drop.fill = Mth.clamp(drop.fill + growth, 0, 1);
+            if (drop.fill <= 0) return;
+            gunToSpace.transformPosition(edge.x(), edge.y(), edge.z(), point);
+            point.y -= unit * 0.125f * drop.fill;
+            if (drop.fill >= 1 || (drop.fill > 0.66f && shake > 0.85f)) {
+                // From this frame on the drop inherits the gun's velocity, not its pose.
+                drop.detached = tick;
+                drop.start.set(point);
+                drop.drift.set(velocity).mul(0.22f);
+                drop.gravity = unit * 0.078f;
+            }
+        }
+        boolean falling = drop.detached >= 0;
+        float radius = 0.23f * drop.fill * visibility;
+        if (falling) {
+            float age = (float) (tick - drop.detached);
+            if (age >= 8) {
+                drop.fill = 0;
+                drop.detached = -1;
+                return;
+            }
+            point.set(drop.start).fma(age, drop.drift);
+            point.y -= drop.gravity * age * age;
+            radius *= Mth.clamp((8 - age) / 3, 0, 1);
+        }
+        bufferToSpace.transformPosition(point);
+        ChallengeCamoVertices.sprite(buffer, point, right, up, radius, sprite(falling ? 31 : 30));
     }
 
     private void growCrystals(VertexConsumer buffer, Matrix4f anchor, float width, float visibility,

@@ -1,6 +1,11 @@
 package com.ssscript.taczfixes;
 
+import com.mojang.serialization.Codec;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.item.FinishBlueprintItem;
+import com.ssscript.taczfixes.common.util.BlueprintLootModifier;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.common.loot.IGlobalLootModifier;
 
 import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
 import com.ssscript.taczfixes.common.util.BarterPickFunction;
@@ -35,6 +40,12 @@ import org.apache.logging.log4j.Logger;
 public class TaczFixesMod {
     public static final String MOD_ID = "taczfixes";
     public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
+
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MOD_ID);
+    public static final RegistryObject<FinishBlueprintItem> FINISH_BLUEPRINT =
+            ITEMS.register("finish_blueprint", FinishBlueprintItem::new);
+    private static final DeferredRegister<Codec<? extends IGlobalLootModifier>> LOOT_MODIFIERS =
+            DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MOD_ID);
 
     public static final DeferredRegister<Enchantment> ENCHANTMENTS =
             DeferredRegister.create(ForgeRegistries.ENCHANTMENTS, MOD_ID);
@@ -199,6 +210,9 @@ public class TaczFixesMod {
         });
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ENCHANTMENTS.register(modBus);
+        ITEMS.register(modBus);
+        LOOT_MODIFIERS.register("finish_blueprint", () -> BlueprintLootModifier.CODEC);
+        LOOT_MODIFIERS.register(modBus);
         LOOT_FUNCTION_TYPES.register(modBus);
         ATTRIBUTES.register(modBus);
         PARTICLE_TYPES.register(modBus);

@@ -216,7 +216,9 @@
     "gui.taczfixes.recolor.camo": "Camo: %s",
     "gui.taczfixes.recolor.camo_none": "No camo",
     "gui.taczfixes.recolor.camo_list": "Camo list",
-    "gui.taczfixes.recolor.creative_only": "Creative mode only",
+    "gui.taczfixes.recolor.blueprint_required": "Unlock with a Finish Blueprint",
+    "item.taczfixes.finish_blueprint": "Finish Blueprint",
+    "item.taczfixes.finish_blueprint.hint": "Combine with a gun at an anvil to unlock this finish for 1 level.",
 
     "gui.taczfixes.recolor.effects.open": "Outline and Particles",
     "gui.taczfixes.recolor.effects.back": "Back to Colors",
@@ -760,6 +762,12 @@
     "config.taczfixes.entry.dual_wield.forward_offset_pistol": "Pistol Gun Forward Offset",
     "config.taczfixes.entry.dual_wield.forward_offset_other": "Other Gun Forward Offset",
     "config.taczfixes.entry.dual_wield.movement_animation": "Movement Animation Preset",
+    "config.taczfixes.category.blind_fire": "Blind Fire",
+    "config.taczfixes.entry.blind_fire.blacklist": "Blind Fire Gun Blacklist",
+    "config.taczfixes.entry.blind_fire.bullet_y_offset": "Bullet Spawn Height Offset (Blocks)",
+    "config.taczfixes.entry.blind_fire.spread_multiplier": "Blind Fire Spread Multiplier",
+    "config.taczfixes.entry.blind_fire.recoil_multiplier": "Blind Fire Recoil Multiplier",
+    "config.taczfixes.entry.blind_fire.consume_aiming_stamina": "Blind Fire Consumes Upper-Limb Stamina",
 
 
     "config.taczfixes.category.gun_light": "Dynamic Light",

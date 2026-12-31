@@ -193,6 +193,13 @@ public class ConfigScreen {
         dbl_(cat, entry, "dual_wield.melee_switch_percent", Config.DUAL_WIELD_MELEE_SWITCH_PERCENT);
         enum_(cat, entry, "dual_wield.movement_animation", Config.DUAL_WIELD_MOVEMENT_ANIMATION,
                 v -> net.minecraft.network.chat.Component.translatable(v.translationKey()));
+        sub(cat, entry, "blind_fire", e -> {
+            lst_(e, entry, "blind_fire.blacklist", Config.BLIND_FIRE_BLACKLIST);
+            dbl_(e, entry, "blind_fire.bullet_y_offset", Config.BLIND_FIRE_BULLET_Y_OFFSET);
+            dbl_(e, entry, "blind_fire.spread_multiplier", Config.BLIND_FIRE_SPREAD_MULTIPLIER);
+            dbl_(e, entry, "blind_fire.recoil_multiplier", Config.BLIND_FIRE_RECOIL_MULTIPLIER);
+            bool_(e, entry, "blind_fire.consume_aiming_stamina", Config.BLIND_FIRE_CONSUME_AIMING_STAMINA);
+        });
     }
 
     private void buildStamina(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {

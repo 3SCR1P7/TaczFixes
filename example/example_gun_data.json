@@ -6,6 +6,13 @@
     "pierce_damage_reduction": 1.0,
     "fire_noise": 100,
     "wind_sensitivity": 1.0,
+    "blind_fire": {
+      "enable": true,
+      "bullet_y_offset": 0.4,
+      "recoil_multiplier": 2.5,
+      "spread_multiplier": 3.5,
+      "consume_aiming_stamina": true
+    },
     // 缺省字段使用默认热量规则。省略整个对象时，优先使用 TaCZ 原生过热。
     "muzzle_heat": {
       "max": 1000,

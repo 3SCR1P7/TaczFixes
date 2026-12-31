@@ -135,8 +135,9 @@ public class MixinCameraSetupEvent {
         taczfixes$recoilMultiplierPitch *= stabilityFactor;
         taczfixes$recoilMultiplierYaw *= stabilityFactor;
         if (BlindFire.isActive(player)) {
-            taczfixes$recoilMultiplierPitch *= BlindFire.RECOIL_MULTIPLIER;
-            taczfixes$recoilMultiplierYaw *= BlindFire.RECOIL_MULTIPLIER;
+            float blindFireMultiplier = BlindFire.recoilMultiplier(gunId);
+            taczfixes$recoilMultiplierPitch *= blindFireMultiplier;
+            taczfixes$recoilMultiplierYaw *= blindFireMultiplier;
         }
 
         // lua: api:setRecoilMultiplier(float) 设置的逐枪后坐力倍率

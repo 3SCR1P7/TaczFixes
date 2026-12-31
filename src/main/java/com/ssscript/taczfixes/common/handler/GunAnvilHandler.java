@@ -1,6 +1,8 @@
 package com.ssscript.taczfixes.common.handler;
 
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.item.FinishBlueprintItem;
+import com.ssscript.taczfixes.common.util.GunArchive;
 import com.tacz.guns.api.item.IGun;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -11,9 +13,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public class GunAnvilHandler {
     @SubscribeEvent
     public void onAnvilUpdate(AnvilUpdateEvent event) {
-        if (!Config.GUN_BOTTLE_ENABLED.get()) {
-            return;
-        }
         ItemStack target = event.getLeft();
         ItemStack sacrifice = event.getRight();
         if (target.isEmpty() || sacrifice.isEmpty()) {
@@ -23,7 +22,18 @@ public class GunAnvilHandler {
         if (iGun == null) {
             return;
         }
-        if (sacrifice.getItem() != Items.EXPERIENCE_BOTTLE) {
+        if (sacrifice.getItem() instanceof FinishBlueprintItem blueprint) {
+            ItemStack result = target.copy();
+            if (GunArchive.unlockFinish(result, blueprint.finish(sacrifice))) {
+                event.setOutput(result);
+                event.setCost(1);
+                event.setMaterialCost(1);
+            }
+            // Forge 1.20 leaves the previous output in place on cancellation.
+            // Let the vanilla invalid-material path clear it for a duplicate blueprint.
+            return;
+        }
+        if (sacrifice.getItem() != Items.EXPERIENCE_BOTTLE || !Config.GUN_BOTTLE_ENABLED.get()) {
             return;
         }
         int count = sacrifice.getCount();

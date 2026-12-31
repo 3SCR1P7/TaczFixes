@@ -43,7 +43,7 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
 
     @Unique private int taczfixes$legTarget;
     @Unique private float taczfixes$healthBeforeLegHit;
-    @Unique private boolean taczfixes$blindFire;
+    @Unique private double taczfixes$blindFireSpreadMultiplier = 1.0;
 
     @Inject(method = "onHitEntity", at = @At("HEAD"), remap = false)
     private void storeHitLocation(TacHitResult result, Vec3 startVec, Vec3 endVec, CallbackInfo ci) {
@@ -128,9 +128,9 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
         }
         if (!level.isClientSide()) taczfixes$shot = ShotOrigin.current(shooter, gunItem);
         if (!level.isClientSide() && !dualWield$offhandSource && BlindFire.isActive(shooter, gunItem)) {
-            taczfixes$blindFire = true;
+            taczfixes$blindFireSpreadMultiplier = BlindFire.spreadMultiplier(gunId);
             EntityKineticBullet bullet = (EntityKineticBullet) (Object) this;
-            startPos = BlindFire.raiseMuzzle(shooter, bullet.position());
+            startPos = BlindFire.raiseMuzzle(shooter, bullet.position(), gunId);
             bullet.setPos(startPos.x, startPos.y, startPos.z);
             return;
         }
@@ -243,11 +243,14 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
 
     @ModifyVariable(method = "shoot(DDFLorg/joml/Vector2d;)V", at = @At("HEAD"), argsOnly = true, remap = false)
     private Vector2d taczfixes$blindFireSpread(Vector2d spread) {
-        if (!taczfixes$blindFire) return spread;
+        double multiplier = taczfixes$blindFireSpreadMultiplier;
+        if (multiplier == 1.0) return spread;
+        Vector2d scaled = new Vector2d(spread).mul(multiplier);
+        double extraSpread = (multiplier - 1.0) * 0.26;
+        if (extraSpread <= 0) return scaled;
         // Even guns with zero base spread are inaccurate in this stance.
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        return new Vector2d(spread).mul(BlindFire.SPREAD_MULTIPLIER)
-                .add(random.nextDouble(-0.65, 0.65), random.nextDouble(-0.65, 0.65));
+        return scaled.add(random.nextDouble(-extraSpread, extraSpread), random.nextDouble(-extraSpread, extraSpread));
     }
 
     @Override

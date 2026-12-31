@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 /** 战绩随枪保存。指令授予和重新挑战单独记录，避免改写累计战绩。 */
 public final class GunArchive {
     private static final String KEY = "TaczFixesGunArchive";
+    private static final String BLUEPRINTS = "UnlockedFinishes";
     private static final String GRANTED = "GrantedChallenges";
     private static final String RESTARTED = "RestartedChallenges";
     public static final String SHOTS = "Shots";
@@ -101,6 +102,7 @@ public final class GunArchive {
     public static final String CHERRY_SODA = REACTIVE_PREFIX + "cherry_soda";
     public static final String STARRY_NIGHT = REACTIVE_PREFIX + "starry_night";
     public static final String ICE_AGE = REACTIVE_PREFIX + "ice_age";
+    public static final List<String> LEGEND_FINISHES = List.of(ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE);
     private static final String LAST_FINISH_KILL = "LastFinishKill";
     private static final String FINISH_STREAK = "FinishStreak";
     public static final int FINISH_STREAK_TICKS = 80;
@@ -314,8 +316,9 @@ public final class GunArchive {
         }
 
         public static KillEffect forFinish(ItemStack stack, Player player) {
-            if (player == null || !player.isCreative()) return NONE;
-            return switch (GunColorStorage.getCamo(stack)) {
+            String finish = GunColorStorage.getCamo(stack);
+            if (player == null || !canSelectCamo(stack, finish, player)) return NONE;
+            return switch (finish) {
                 case GunArchive.ORBITAL_VERDICT -> ORBITAL_VERDICT;
                 case GunArchive.CHERRY_SODA -> CHERRY_SODA;
                 case GunArchive.STARRY_NIGHT -> STARRY_NIGHT;
@@ -439,7 +442,17 @@ public final class GunArchive {
     }
 
     public static boolean isCreativeFinish(String id) {
-        return ORBITAL_VERDICT.equals(id) || CHERRY_SODA.equals(id) || STARRY_NIGHT.equals(id) || ICE_AGE.equals(id);
+        return id != null && LEGEND_FINISHES.contains(id);
+    }
+
+    public static boolean unlockFinish(ItemStack gun, String id) {
+        if (!isCreativeFinish(id) || IGun.getIGunOrNull(gun) == null || canUseCamo(gun, id)) return false;
+        update(gun, data -> {
+            CompoundTag finishes = data.getCompound(BLUEPRINTS);
+            finishes.putBoolean(id, true);
+            data.put(BLUEPRINTS, finishes);
+        });
+        return true;
     }
 
     public static boolean canSelectCamo(ItemStack gun, String id, Player player) {
@@ -449,8 +462,11 @@ public final class GunArchive {
 
     public static boolean canUseCamo(ItemStack gun, String id) {
         if (id == null || id.isEmpty()) return true;
+        if (isCreativeFinish(id)) {
+            return gun != null && !gun.isEmpty() && get(gun).getCompound(BLUEPRINTS).getBoolean(id);
+        }
         Challenge required = camoRequirement(id);
-        if (required == null) return !id.startsWith(REWARD_PREFIX) && !isCreativeFinish(id);
+        if (required == null) return !id.startsWith(REWARD_PREFIX);
         if (gun == null || gun.isEmpty()) return false;
         return required.progress(get(gun), required.stat == null ? level(gun) : 0) == required.goal;
     }
@@ -659,7 +675,7 @@ public final class GunArchive {
 
     private static void playEffect(ItemStack gun, ServerPlayer player, LivingEntity target) {
         CompoundTag data = get(gun);
-        if (!data.contains(KILL_EFFECT) && !player.isCreative()) return;
+        if (!data.contains(KILL_EFFECT) && !data.contains(BLUEPRINTS) && !player.isCreative()) return;
         EntityType<?> type = target instanceof ServerPlayer ? EntityType.PLAYER : target.getType();
         boolean allowed = data.contains(KILL_EFFECT_TARGETS, 10)
                 ? data.getCompound(KILL_EFFECT_TARGETS).getBoolean(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString())
