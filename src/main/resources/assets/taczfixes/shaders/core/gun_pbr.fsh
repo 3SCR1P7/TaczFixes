@@ -506,14 +506,14 @@ vec3 applyScreenReflection(vec3 indirect, vec3 n, vec3 reflectedSsr, float rough
 
 // The shader pack has already lit the gun. Keep that light, including colored shadows,
 // and change only the pigment and the contributions from this mod.
-vec3 packPigment(vec3 scene, vec3 albedo, vec3 pigment, float coverage) {
+vec3 packPigment(vec3 scene, vec3 albedo, vec3 pigment, float coverage, float lightFloor) {
     const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
     float brightness = dot(scene, luma);
     float light = clamp(brightness / max(dot(albedo, luma), 0.08), 0.0, 2.5);
     vec3 tint = clamp(scene / max(brightness, 0.04), vec3(0.45), vec3(1.8));
-    vec3 painted = pigment * light * mix(vec3(1.0), tint, 0.32);
-    float fill = coverage * min(0.8, CamoEmissive) * max(0.0, 1.0 - light);
-    return mix(scene, painted, coverage) + pigment * fill;
+    vec3 lighting = light * mix(vec3(1.0), tint, 0.32);
+    lighting += min(0.8, CamoEmissive) * max(0.0, 1.0 - light);
+    return mix(scene, pigment * max(lighting, vec3(lightFloor)), coverage);
 }
 
 // On the soda lacquer the specular return passes through the same film as the pigment.
@@ -579,12 +579,12 @@ void applyDecal(sampler2D image, mat4 frame, vec3 face, inout vec3 pigment, inou
 #endif
     float emission = frame[1].w;
     if (PackPass != 0) {
-        scene = packPigment(scene, pigment, ink.rgb, opacity);
+        scene = packPigment(scene, pigment, ink.rgb, opacity, 0.0);
         scene = mix(scene, ink.rgb, opacity * emission);
     }
     pigment = mix(pigment, ink.rgb, opacity);
     glow = mix(glow, ink.rgb * emission * 1.6, opacity);
-    fill = mix(fill, ink.rgb * max(vec3(emission) - lightMapColor.rgb, vec3(0.0)), opacity);
+    fill = mix(fill, ink.rgb * vertexColor.rgb * max(vec3(emission) - lightMapColor.rgb, vec3(0.0)), opacity);
 }
 
 void main() {
@@ -688,6 +688,7 @@ void main() {
         coverage *= CamoStrength * smoothstep(0.60, 0.98, base.a) * (1.0 - float(illuminatedGroup));
         if (!projected) coverage *= 0.46;
         vec3 finish = paint.rgb * (0.51 + 1.12 * lum) + (base.rgb - vec3(lum)) * 0.18;
+        float iceLight = 0.0;
 #ifdef TACZFIXES_REACTIVE_FINISH
         if (rfCandyCoat > 0.0) {
             // Keep black hardware and engravings visible below the translucent dye.
@@ -698,6 +699,7 @@ void main() {
         } else if (ChallengeCamo == 3 && projected) {
             coverage *= smoothstep(0.038, 0.112, lum);
             rfIceCoverage = coverage;
+            iceLight = 0.84 + 0.10 * paint.a;
             finish = paint.rgb * (0.78 + 0.68 * lum) + (base.rgb - vec3(lum)) * 0.12;
             camoCoverage = coverage;
         } else if (rfNightCoat) {
@@ -711,12 +713,13 @@ void main() {
         }
 #endif
         finish = clamp(finish, 0.0, 1.0);
-        if (PackPass != 0) packColor = packPigment(packColor, base.rgb, finish, coverage);
+        if (PackPass != 0) packColor = packPigment(packColor, base.rgb, finish, coverage, iceLight);
         base.rgb = mix(base.rgb, finish, coverage);
-        // Lift only the painted contribution when the light map is dim. The luminous
-        // strokes retain more light than the pigment, without increasing bloom.
-        float minimumLight = min(0.88, CamoEmissive * (0.86 + 0.88 * paint.a));
-        camoFill = finish * coverage * max(vec3(minimumLight) - lightMapColor.rgb, vec3(0.0));
+        // Ice scatters light through its volume. Keep some face shading, but don't
+        // darken the internal light a second time or send it to the bloom buffer.
+        vec3 minimumLight = vertexColor.rgb * min(0.88, CamoEmissive * (0.86 + 0.88 * paint.a));
+        if (iceLight > 0.0) minimumLight = mix(rawVertexColor.rgb, vertexColor.rgb, 0.28) * iceLight;
+        camoFill = finish * coverage * max(minimumLight - vertexColor.rgb * lightMapColor.rgb, vec3(0.0));
         finishPolish = coverage * paint.a;
 #ifdef TACZFIXES_CRYSTAL_INLAY
         finishMetal = coverage * rfAlloy;
@@ -735,7 +738,7 @@ void main() {
             // 与参考实现同款明暗模板: 暗部保底 0.45、亮部可到 1.35
             float camoShape = 0.45 + 0.90 * pow(camoLum, 0.86);
             vec3 pigment = camoCol.rgb * camoShape;
-            if (PackPass != 0) packColor = packPigment(packColor, base.rgb, pigment, camoW);
+            if (PackPass != 0) packColor = packPigment(packColor, base.rgb, pigment, camoW, 0.0);
             base.rgb = mix(base.rgb, pigment, camoW);
             // 只有"亮带"才发光(亮带扫到哪亮到哪)
             float camoEmi = smoothstep(0.42, 1.05, max(camoCol.r, max(camoCol.g, camoCol.b)));
@@ -761,7 +764,7 @@ void main() {
 
     // Paint, emission and heat need neither a material model nor a scene reflection.
     vec3 diffuse = PackPass != 0 ? packColor
-            : (base.rgb * lightMapColor.rgb + camoFill) * vertexColor.rgb * ColorModulator.rgb;
+            : (base.rgb * lightMapColor.rgb * vertexColor.rgb + camoFill) * ColorModulator.rgb;
     if (PackPass == 0) {
         diffuse = mix(overlayColor.rgb, diffuse, overlayColor.a);
         diffuse = mix(diffuse, base.rgb * rawVertexColor.rgb * ColorModulator.rgb,
@@ -818,7 +821,11 @@ void main() {
     }
     vec3 v = safeNormalize(-viewPosition);
 
-    vec3 wetBase = base.rgb * mix(1.0, 0.7, wet);
+    float wetShade = mix(1.0, 0.7, wet);
+#ifdef TACZFIXES_REACTIVE_FINISH
+    wetShade = mix(wetShade, 1.0, rfIceCoverage);
+#endif
+    vec3 wetBase = base.rgb * wetShade;
     vec3 linearBase = pow(wetBase, vec3(2.2));
     float baseLuma = clamp(dot(linearBase, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
 
@@ -1044,11 +1051,10 @@ void main() {
 
     vec3 color;
     if (PackPass != 0) {
-        color = packColor * mix(1.0, 0.7, wet);
+        color = packColor * wetShade;
         color += reflection * (1.0 - color);
     } else {
-        color = (wetBase * lightMapColor.rgb + camoFill * mix(1.0, 0.7, wet))
-                * vertexColor.rgb * ColorModulator.rgb;
+        color = (wetBase * lightMapColor.rgb * vertexColor.rgb + camoFill * wetShade) * ColorModulator.rgb;
         color += reflection * (1.0 - color);
         float sunDiffuse = max(nl, 0.0) * exposure * sunVisibility;
         color += CelestialColor * sunDiffuse * wetBase * 0.30 * ao;

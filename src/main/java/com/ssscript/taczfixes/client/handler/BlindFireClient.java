@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.handler;
 
+import com.ssscript.taczfixes.client.util.AimingStaminaClientState;
 import com.ssscript.taczfixes.client.util.BlindFireAnimation;
 import com.ssscript.taczfixes.common.network.ClientMessageBlindFire;
 import com.ssscript.taczfixes.common.network.NetworkHandler;
@@ -56,7 +57,7 @@ public final class BlindFireClient {
             lastSent = false;
             return;
         }
-        boolean requested = mc.screen == null && KEY.isDown() && BlindFire.canUse(player);
+        boolean requested = mc.screen == null && KEY.isDown() && BlindFire.canUse(player) && hasStamina(player);
         if (requested == lastSent && !newContext) return;
         BlindFire.setActive(player, requested);
         lastSent = requested;
@@ -69,8 +70,15 @@ public final class BlindFireClient {
 
     public static void receive(int id, boolean active) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level.getEntity(id) instanceof Player player && player != mc.player) {
+        if (mc.level != null && mc.level.getEntity(id) instanceof Player player && (player != mc.player || !active)) {
             BlindFire.setActive(player, active);
         }
+    }
+
+    private static boolean hasStamina(LocalPlayer player) {
+        var stack = player.getMainHandItem();
+        if (!BlindFire.consumesStamina(stack)) return true;
+        if (BlindFire.isRequested(player)) return AimingStaminaClientState.getStamina() != 0f;
+        return AimingStaminaClientState.hasStaminaToAim(stack);
     }
 }

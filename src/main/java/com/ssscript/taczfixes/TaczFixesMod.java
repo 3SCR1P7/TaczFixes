@@ -1,6 +1,12 @@
 package com.ssscript.taczfixes;
 
+import com.mojang.serialization.MapCodec;
 import com.ssscript.taczfixes.common.config.Config;
+import com.ssscript.taczfixes.common.item.FinishBlueprintItem;
+import com.ssscript.taczfixes.common.util.BlueprintLootModifier;
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 import com.ssscript.taczfixes.common.data.TaczFixesDataHandler;
 import com.ssscript.taczfixes.common.util.GunEnchantments;
@@ -28,6 +34,12 @@ import org.apache.logging.log4j.Logger;
 public class TaczFixesMod {
     public static final String MOD_ID = "taczfixes";
     public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
+
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, MOD_ID);
+    public static final DeferredHolder<Item, FinishBlueprintItem> FINISH_BLUEPRINT =
+            ITEMS.register("finish_blueprint", FinishBlueprintItem::new);
+    private static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> LOOT_MODIFIERS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MOD_ID);
 
     public static final DeferredRegister<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>> LOOT_FUNCTION_TYPES =
             DeferredRegister.create(net.minecraft.core.registries.Registries.LOOT_FUNCTION_TYPE, MOD_ID);
@@ -163,6 +175,9 @@ public class TaczFixesMod {
         });
         modBus.register(new com.ssscript.taczfixes.common.handler.ChargeCapabilityHandler());
         modBus.register(new com.ssscript.taczfixes.common.handler.GunSmithTableEnergyHandler());
+        ITEMS.register(modBus);
+        LOOT_MODIFIERS.register("finish_blueprint", () -> BlueprintLootModifier.CODEC);
+        LOOT_MODIFIERS.register(modBus);
         LOOT_FUNCTION_TYPES.register(modBus);
         ATTRIBUTES.register(modBus);
         PARTICLE_TYPES.register(modBus);

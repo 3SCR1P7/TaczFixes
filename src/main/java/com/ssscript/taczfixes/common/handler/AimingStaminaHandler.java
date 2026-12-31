@@ -5,9 +5,13 @@ import com.ssscript.taczfixes.common.network.NetworkHandler;
 import com.ssscript.taczfixes.common.network.ServerMessageAimingStamina;
 import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager;
+import com.ssscript.taczfixes.common.data.GunTaczFixesData.AimingStaminaConfig;
 import com.ssscript.taczfixes.common.util.AimingStaminaState;
+import com.ssscript.taczfixes.common.util.BlindFire;
 import com.tacz.guns.api.entity.IGunOperator;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 
@@ -34,15 +38,16 @@ public class AimingStaminaHandler {
         float recovery = (float) player.getAttributeValue(TaczFixesMod.AIMING_STAMINA_RECOVERY_ATTRIBUTE);
 
         IGunOperator operator = IGunOperator.fromLivingEntity(player);
-        boolean aiming = operator != null && operator.getSynIsAiming();
+        boolean blindFire = BlindFire.isActive(player);
+        boolean aiming = !blindFire && operator != null && operator.getSynIsAiming();
+        boolean blindFireConsumes = blindFire && BlindFire.consumesStamina(player.getMainHandItem());
         long gameTime = player.level().getGameTime();
         float stamina = AimingStaminaState.getStamina(uuid, max);
         if (stamina > max) stamina = max;
 
-        com.ssscript.taczfixes.common.data.GunTaczFixesData.AimingStaminaConfig aimCfg =
-                com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager.resolveAimingStamina(player.getMainHandItem());
+        AimingStaminaConfig aimCfg = AttachmentTaczFixesManager.resolveAimingStamina(player.getMainHandItem());
 
-        if (aiming) {
+        if (aiming || blindFireConsumes) {
             float consumptionMul = aimCfg.consumption_multiplier.floatValue();
             float weightPerKg = aimCfg.weight_consumption.floatValue();
             float weightFactor = 1f + gunWeight(player) * weightPerKg;
@@ -52,7 +57,9 @@ public class AimingStaminaHandler {
             AimingStaminaState.setLastAimTick(uuid, gameTime);
             if (stamina <= 0f) {
                 stamina = 0f;
-                if (operator != null) {
+                if (blindFireConsumes) {
+                    BlindFireHandler.stop(player);
+                } else if (operator != null) {
                     operator.aim(false);
                 }
             }
@@ -72,6 +79,16 @@ public class AimingStaminaHandler {
             AimingStaminaState.setLastSynced(uuid, stamina);
             sendToPlayer(player, stamina, max);
         }
+    }
+
+    public static boolean hasStaminaToAim(LivingEntity shooter) {
+        if (!Config.AIMING_STAMINA_ENABLED.get()) return true;
+        var attribute = shooter.getAttribute(TaczFixesMod.AIMING_STAMINA_ATTRIBUTE);
+        if (attribute == null) return true;
+        float threshold = AttachmentTaczFixesManager.resolveAimingStamina(shooter.getMainHandItem())
+                .min_stamina_to_aim.floatValue();
+        float stamina = AimingStaminaState.getStamina(shooter.getUUID(), (float) attribute.getValue());
+        return stamina > 0f && stamina >= threshold;
     }
 
     @SubscribeEvent

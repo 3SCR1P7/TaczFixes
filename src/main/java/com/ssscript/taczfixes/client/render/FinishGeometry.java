@@ -20,7 +20,13 @@ import java.util.WeakHashMap;
 
 /** A stable display area on the gun's side, measured in rest-pose model pixels. */
 record FinishGeometry(float side, float height, float length, float scale, Mount mount) {
-    record Mount(String receiver, float halfWidth, float rear, float muzzleY, float muzzleZ) {}
+    record DripPoint(float x, float y, float z) {}
+    record Mount(String receiver, float halfWidth, float rear, float muzzleY, float muzzleZ,
+                 DripPoint forward, DripPoint aft) {
+        Mount(String receiver, float halfWidth, float rear, float muzzleY, float muzzleZ) {
+            this(receiver, halfWidth, rear, muzzleY, muzzleZ, null, null);
+        }
+    }
 
     private static final Map<BedrockModel, Optional<FinishGeometry>> CACHE = new WeakHashMap<>();
     private static final Map<BedrockPart, Boolean> BODY_PARTS = new WeakHashMap<>();
@@ -249,8 +255,27 @@ record FinishGeometry(float side, float height, float length, float scale, Mount
                     receiver = box.part;
                 }
             }
+            float barrel = Math.max(muzzleZ, -16);
             return new Mount(receiver, Math.max(0.68f, Math.min(2.8f, width)), (rear / (float) RESOLUTION - z) / scale,
-                    muzzleY, Math.min(-2.8f, muzzleZ));
+                    muzzleY, Math.min(-2.8f, muzzleZ),
+                    underside(x, y, z, scale, 0.72f * barrel, 0.27f),
+                    underside(x, y, z, scale, 0.40f * barrel, 0.73f));
+        }
+
+        // Reuse the cached silhouette scan, including rotated cubes. Skip gaps and
+        // deep protrusions where there is no exposed edge under the handguard.
+        private DripPoint underside(float x, float y, float z, float scale, float distance, float across) {
+            int column = floor(z + distance * scale);
+            if (column < front || column >= rear) return null;
+            for (int row = bottom - 1; row >= top; row--) {
+                int index = (row - top + 1) * stride + column - front + 1;
+                if (right[index] <= left[index]) continue;
+                float edge = ((row + 1f) / RESOLUTION - y) / scale;
+                if (edge < -1.5f || edge > 3.0f) return null;
+                float side = left[index] + across * (right[index] - left[index]) - 32;
+                return new DripPoint((side - x) / scale, edge, (pixel(column) - z) / scale);
+            }
+            return null;
         }
     }
 }

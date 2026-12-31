@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.mixin.player;
 
 import com.ssscript.taczfixes.common.util.BlindFire;
+import com.ssscript.taczfixes.client.util.AimingStaminaClientState;
 import com.ssscript.taczfixes.common.config.Config;
 import com.tacz.guns.resource.modifier.AttachmentCacheProperty;
 import net.minecraft.client.player.LocalPlayer;
@@ -32,15 +33,9 @@ public class MixinLocalPlayerAim {
             return;
         }
         if (aiming) {
-            if (Config.AIMING_STAMINA_ENABLED.get()) {
-                float threshold = com.ssscript.taczfixes.common.data.AttachmentTaczFixesManager
-                        .resolveAimingStamina(player.getMainHandItem()).min_stamina_to_aim.floatValue();
-                if (threshold > 0f
-                        && com.ssscript.taczfixes.client.util.AimingStaminaClientState.isKnown()
-                        && com.ssscript.taczfixes.client.util.AimingStaminaClientState.getStamina() < threshold) {
-                    ci.cancel();
-                    return;
-                }
+            if (!AimingStaminaClientState.hasStaminaToAim(player.getMainHandItem())) {
+                ci.cancel();
+                return;
             }
             if (com.ssscript.taczfixes.common.util.GunBlocking.isAimingDisabled(player, player.getMainHandItem())) {
                 ci.cancel();

@@ -382,6 +382,11 @@ public class Config {
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_FORWARD_OFFSET_PISTOL;
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_FORWARD_OFFSET_OTHER;
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_MELEE_SWITCH_PERCENT;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BLIND_FIRE_BLACKLIST;
+    public static final ModConfigSpec.DoubleValue BLIND_FIRE_BULLET_Y_OFFSET;
+    public static final ModConfigSpec.DoubleValue BLIND_FIRE_SPREAD_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue BLIND_FIRE_RECOIL_MULTIPLIER;
+    public static final ModConfigSpec.BooleanValue BLIND_FIRE_CONSUME_AIMING_STAMINA;
     public static final ModConfigSpec.EnumValue<com.ssscript.taczfixes.common.config.DualMovementAnimation> DUAL_WIELD_MOVEMENT_ANIMATION;
 
     static {
@@ -1582,6 +1587,23 @@ public class Config {
                 .comment("双持移动动画预设。默认值：DEFAULT_1",
                 "DEFAULT_1 = 当前动画，DEFAULT_2 = left_movement_2 / right_movement_2。")
                 .defineEnum("movement_animation", com.ssscript.taczfixes.common.config.DualMovementAnimation.DEFAULT_1);
+        BUILDER.push("blind_fire");
+        BLIND_FIRE_BLACKLIST = BUILDER
+                .comment("禁用盲射的枪械 ID 列表。")
+                .defineListAllowEmpty("blacklist", List.of(), value -> value instanceof String text && !text.isBlank());
+        BLIND_FIRE_BULLET_Y_OFFSET = BUILDER
+                .comment("盲射时子弹生成位置的垂直偏移（格）。")
+                .defineInRange("bullet_y_offset", 0.4, -4.0, 4.0);
+        BLIND_FIRE_SPREAD_MULTIPLIER = BUILDER
+                .comment("盲射时的散布倍率。")
+                .defineInRange("spread_multiplier", 3.5, 0.0, 100.0);
+        BLIND_FIRE_RECOIL_MULTIPLIER = BUILDER
+                .comment("盲射时的后坐力倍率。")
+                .defineInRange("recoil_multiplier", 2.5, 0.0, 100.0);
+        BLIND_FIRE_CONSUME_AIMING_STAMINA = BUILDER
+                .comment("盲射时是否按照开镜规则消耗上肢耐力。")
+                .define("consume_aiming_stamina", true);
+        BUILDER.pop();
         BUILDER.pop();
         SPECS.put("dual_wield", BUILDER.build());
 

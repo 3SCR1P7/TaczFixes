@@ -12,11 +12,30 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 public final class BlindFireHandler {
     public static void update(ServerPlayer player, boolean requested) {
-        boolean active = requested && BlindFire.canUse(player);
-        if (!BlindFire.setActive(player, active)) return;
+        boolean active = requested && BlindFire.canUse(player)
+                && (BlindFire.isRequested(player) || !BlindFire.consumesStamina(player.getMainHandItem())
+                    || AimingStaminaHandler.hasStaminaToAim(player));
+        if (requested && !active) {
+            sendStoppedToPlayer(player);
+        }
+        setActive(player, active);
+    }
+
+    public static void stop(ServerPlayer player) {
+        if (setActive(player, false)) sendStoppedToPlayer(player);
+    }
+
+    private static void sendStoppedToPlayer(ServerPlayer player) {
+        NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new ServerMessageBlindFire(player.getId(), false));
+    }
+
+    private static boolean setActive(ServerPlayer player, boolean active) {
+        if (!BlindFire.setActive(player, active)) return false;
         if (active) IGunOperator.fromLivingEntity(player).aim(false);
         NetworkHandler.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> player),
                 new ServerMessageBlindFire(player.getId(), active));
+        return true;
     }
 
     @SubscribeEvent
@@ -32,7 +51,7 @@ public final class BlindFireHandler {
     public void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player
                 && BlindFire.isRequested(player) && !BlindFire.canUse(player)) {
-            update(player, false);
+            stop(player);
         }
     }
 

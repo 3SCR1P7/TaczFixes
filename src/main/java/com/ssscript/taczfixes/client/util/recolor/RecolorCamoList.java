@@ -77,7 +77,7 @@ public final class RecolorCamoList {
     }
 
     private static Component lockedReason(String id) {
-        if (GunArchive.isCreativeFinish(id)) return Component.translatable("gui.taczfixes.recolor.creative_only");
+        if (GunArchive.isCreativeFinish(id)) return Component.translatable("gui.taczfixes.recolor.blueprint_required");
         var challenge = GunArchive.camoRequirement(id);
         return challenge == null ? Component.literal(id)
                 : Component.translatable("gui.taczfixes.kill_effect.requires", challenge.title())

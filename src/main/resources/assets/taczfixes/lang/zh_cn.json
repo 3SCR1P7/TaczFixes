@@ -218,7 +218,9 @@
     "gui.taczfixes.recolor.camo": "涂装：%s",
     "gui.taczfixes.recolor.camo_none": "无涂装",
     "gui.taczfixes.recolor.camo_list": "涂装列表",
-    "gui.taczfixes.recolor.creative_only": "仅创造模式可用",
+    "gui.taczfixes.recolor.blueprint_required": "通过涂装蓝图解锁",
+    "item.taczfixes.finish_blueprint": "涂装蓝图",
+    "item.taczfixes.finish_blueprint.hint": "在铁砧上与枪械合成，消耗 1 级经验解锁此涂装。",
 
     "gui.taczfixes.recolor.effects.open": "描边与粒子",
     "gui.taczfixes.recolor.effects.back": "返回调色",
@@ -762,6 +764,12 @@
     "config.taczfixes.entry.dual_wield.forward_offset_pistol": "手枪枪械前移距离",
     "config.taczfixes.entry.dual_wield.forward_offset_other": "其它枪械前移距离",
     "config.taczfixes.entry.dual_wield.movement_animation": "移动动画预设",
+    "config.taczfixes.category.blind_fire": "盲射",
+    "config.taczfixes.entry.blind_fire.blacklist": "禁用盲射的枪械黑名单",
+    "config.taczfixes.entry.blind_fire.bullet_y_offset": "子弹生成高度偏移（格）",
+    "config.taczfixes.entry.blind_fire.spread_multiplier": "盲射散布倍率",
+    "config.taczfixes.entry.blind_fire.recoil_multiplier": "盲射后坐力倍率",
+    "config.taczfixes.entry.blind_fire.consume_aiming_stamina": "盲射消耗上肢耐力",
 
 
     "config.taczfixes.category.gun_light": "动态光照",
