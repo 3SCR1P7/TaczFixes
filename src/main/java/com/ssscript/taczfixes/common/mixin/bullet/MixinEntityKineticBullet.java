@@ -17,6 +17,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -39,11 +40,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = {EntityKineticBullet.class}, remap = false)
-public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
+public abstract class MixinEntityKineticBullet extends Projectile implements OffhandBulletSource {
 
     @Unique private int taczfixes$legTarget;
     @Unique private float taczfixes$healthBeforeLegHit;
     @Unique private double taczfixes$blindFireSpreadMultiplier = 1.0;
+
+    protected MixinEntityKineticBullet(EntityType<? extends Projectile> entityType, Level level) {
+        super(entityType, level);
+    }
 
     @Inject(method = "onHitEntity", at = @At("HEAD"), remap = false)
     private void storeHitLocation(TacHitResult result, Vec3 startVec, Vec3 endVec, CallbackInfo ci) {
@@ -239,6 +244,16 @@ public abstract class MixinEntityKineticBullet implements OffhandBulletSource {
         if (this.dualWield$sourceData != null && !bullet.level().isClientSide()) {
             OffhandShooterManager.popActiveData();
         }
+    }
+
+    // TaCZ's default spread uses this vanilla overload. Scripted spread uses the Vector2d overload below.
+    @Override
+    public void shootFromRotation(Entity shooter, float pitch, float yaw, float roll, float speed, float inaccuracy) {
+        double multiplier = taczfixes$blindFireSpreadMultiplier;
+        float scaled = inaccuracy == 0.0F && multiplier > 1.0D
+                ? (float) (multiplier - 1.0D)
+                : (float) (inaccuracy * multiplier);
+        super.shootFromRotation(shooter, pitch, yaw, roll, speed, scaled);
     }
 
     @ModifyVariable(method = "shoot(DDFLorg/joml/Vector2d;)V", at = @At("HEAD"), argsOnly = true, remap = false)
