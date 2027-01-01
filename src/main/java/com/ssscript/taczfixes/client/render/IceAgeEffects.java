@@ -13,6 +13,8 @@ public final class IceAgeEffects {
     private static final int BASE = 1024 + 32 * ReactiveFinish.ICE_AGE.ordinal();
     // 0..15 chips, 16..23 snow, 24..29 prism faces, 30 hanging water, 31 falling water.
     private static final int SHARD_COUNT = 16;
+    private static final float DROP_RADIUS = 0.138f;
+    private static final float DROP_FALL_TICKS = 12;
     private final Shard[] shards = new Shard[SHARD_COUNT];
     private final Drop forwardDrop = new Drop();
     private final Drop aftDrop = new Drop();
@@ -52,7 +54,7 @@ public final class IceAgeEffects {
     private static final class Drop {
         final Vector3f start = new Vector3f();
         final Vector3f drift = new Vector3f();
-        float fill, gravity;
+        float fill, fallDistance;
         double detached = -1;
     }
 
@@ -124,9 +126,9 @@ public final class IceAgeEffects {
         float down = Mth.clamp(-2 * gunToSpace.m11() / unit, -1, 1);
         float flow = reset || dt <= 0.0001f ? 0 : dt * (1 + 1.75f * motion.chargeAt(tick)) * down;
         drip(buffer, mount == null ? null : mount.forward(), forwardDrop, right, up,
-                tick, unit, flow / 54, shake, reset, visibility);
+                tick, unit, flow / 108, shake, reset, visibility);
         drip(buffer, mount == null ? null : mount.aft(), aftDrop, right, up,
-                tick, unit, flow / 83, shake, reset, visibility);
+                tick, unit, flow / 166, shake, reset, visibility);
         for (int i = 0; i < shards.length; i++) {
             Shard shard = shards[i];
             float age = (float) (tick - shard.born);
@@ -151,27 +153,27 @@ public final class IceAgeEffects {
             drop.fill = Mth.clamp(drop.fill + growth, 0, 1);
             if (drop.fill <= 0) return;
             gunToSpace.transformPosition(edge.x(), edge.y(), edge.z(), point);
-            point.y -= unit * 0.125f * drop.fill;
+            point.y -= unit * DROP_RADIUS * 0.54f * drop.fill;
             if (drop.fill >= 1 || (drop.fill > 0.66f && shake > 0.85f)) {
                 // From this frame on the drop inherits the gun's velocity, not its pose.
                 drop.detached = tick;
                 drop.start.set(point);
-                drop.drift.set(velocity).mul(0.22f);
-                drop.gravity = unit * 0.078f;
+                drop.drift.set(velocity).mul(1.76f);
+                drop.fallDistance = unit * 5;
             }
         }
         boolean falling = drop.detached >= 0;
-        float radius = 0.23f * drop.fill * visibility;
+        float radius = DROP_RADIUS * drop.fill * visibility;
         if (falling) {
-            float age = (float) (tick - drop.detached);
-            if (age >= 8) {
+            float progress = (float) (tick - drop.detached) / DROP_FALL_TICKS;
+            if (progress >= 1) {
                 drop.fill = 0;
                 drop.detached = -1;
                 return;
             }
-            point.set(drop.start).fma(age, drop.drift);
-            point.y -= drop.gravity * age * age;
-            radius *= Mth.clamp((8 - age) / 3, 0, 1);
+            point.set(drop.start).fma(progress, drop.drift);
+            point.y -= drop.fallDistance * progress * progress;
+            radius *= Mth.clamp((1 - progress) * 3, 0, 1);
         }
         bufferToSpace.transformPosition(point);
         ChallengeCamoVertices.sprite(buffer, point, right, up, radius, sprite(falling ? 31 : 30));

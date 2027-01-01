@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.refit;
 
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.CustomSlotStorage;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
@@ -32,6 +33,7 @@ public final class RefitDiagramPreview {
     }
 
     public static void setStandard(AttachmentType type, ItemStack item, int x, int y, int width, int height) {
+        if (!Config.REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW.get()) return;
         if (type == null || type == AttachmentType.NONE || item == null || item.isEmpty()) return;
         slotKey = type.name().toLowerCase(Locale.ROOT);
         custom = false;
@@ -40,6 +42,7 @@ public final class RefitDiagramPreview {
     }
 
     public static void setCustom(String slotId, ItemStack item, int x, int y, int width, int height) {
+        if (!Config.REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW.get()) return;
         if (slotId == null || item == null || item.isEmpty()) return;
         slotKey = slotId;
         custom = true;
@@ -70,7 +73,7 @@ public final class RefitDiagramPreview {
     /** 悬浮中的预览属性缓存; 无悬浮/鼠标已移开返回 null(调用方回退真实缓存)。 */
     public static AttachmentCacheProperty previewCache() {
         if (slotKey == null || attachment.isEmpty()) return null;
-        if (!isMouseOver()) {
+        if (!Config.REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW.get() || !isMouseOver()) {
             clear();
             return null;
         }

@@ -24,7 +24,7 @@ public final class BlindFire {
     private BlindFire() {}
 
     public static boolean canUse(Player player) {
-        if (!hasMainGun(player) || DualWieldEligibility.isDualWielding(player)) return false;
+        if (!Config.BLIND_FIRE_ENABLED.get() || !hasMainGun(player) || DualWieldEligibility.isDualWielding(player)) return false;
         ItemStack stack = player.getMainHandItem();
         ResourceLocation gunId = IGun.getIGunOrNull(stack).getGunId(stack);
         if (gunId == null || Config.BLIND_FIRE_BLACKLIST.get().contains(gunId.toString())) return false;
