@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.common.util;
 
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.common.config.Config;
 import com.tacz.guns.entity.EntityKineticBullet;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +23,7 @@ public final class MetalImpactSparks {
     }
 
     public static void spawn(EntityKineticBullet bullet, BlockHitResult hit, BlockState state) {
-        if (bullet == null || hit == null || hit.getType() == HitResult.Type.MISS || state == null
+        if (!Config.METAL_IMPACT_EFFECTS_ENABLED.get() || bullet == null || hit == null || hit.getType() == HitResult.Type.MISS || state == null
                 || !(bullet.level() instanceof ServerLevel level) || !isMetal(state)) {
             return;
         }

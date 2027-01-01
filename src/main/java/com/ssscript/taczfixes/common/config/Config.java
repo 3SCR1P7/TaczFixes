@@ -93,6 +93,7 @@ public class Config {
     public static final ModConfigSpec.BooleanValue REFITSCREEN_SHOW_PRESET_BUTTONS;
     public static final ModConfigSpec.BooleanValue REFITSCREEN_SHOW_SEARCH_BOX;
     public static final ModConfigSpec.BooleanValue REFITSCREEN_SHOW_RECOLOR_BUTTON;
+    public static final ModConfigSpec.BooleanValue REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW;
     public static final ModConfigSpec.BooleanValue REFIT_POS_ALTER_ENABLED;
     public static final ModConfigSpec.DoubleValue REFIT_POS_ALTER_MAX;
     public static final ModConfigSpec.DoubleValue REFIT_POS_ALTER_MIN;
@@ -197,6 +198,11 @@ public class Config {
     public static final ModConfigSpec.IntValue BULLET_IGNORE_ENTITY_COOLDOWN_MS;
     public static final ModConfigSpec.BooleanValue DISABLE_HITBOXES;
     public static final ModConfigSpec.BooleanValue DISABLE_THIRD_PERSON;
+    public static final ModConfigSpec.BooleanValue SHOULDER_VIEW_ENABLED;
+    public static final ModConfigSpec.BooleanValue THIRD_PERSON_ADS_ENABLED;
+    public static final ModConfigSpec.BooleanValue METAL_IMPACT_EFFECTS_ENABLED;
+    public static final ModConfigSpec.BooleanValue GUN_CHALLENGES_ENABLED;
+    public static final ModConfigSpec.BooleanValue DISABLE_AR_GUI_ITEM_BATCHING;
     public static final ModConfigSpec.BooleanValue THIRD_PERSON_ANIMATION_TRACKING;
     public static final ModConfigSpec.IntValue THIRD_PERSON_ANIMATION_TRACKING_DISTANCE;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST;
@@ -382,6 +388,7 @@ public class Config {
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_FORWARD_OFFSET_PISTOL;
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_FORWARD_OFFSET_OTHER;
     public static final ModConfigSpec.DoubleValue DUAL_WIELD_MELEE_SWITCH_PERCENT;
+    public static final ModConfigSpec.BooleanValue BLIND_FIRE_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BLIND_FIRE_BLACKLIST;
     public static final ModConfigSpec.DoubleValue BLIND_FIRE_BULLET_Y_OFFSET;
     public static final ModConfigSpec.DoubleValue BLIND_FIRE_SPREAD_MULTIPLIER;
@@ -875,6 +882,10 @@ public class Config {
                 .comment("是否显示改装界面的搜索框。默认值：true")
                 .define("show_search_box", true);
 
+        REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW = BUILDER
+                .comment("鼠标悬停在候选配件上时，是否在图表中预览安装后的枪械属性。默认值：true")
+                .define("attachment_property_preview", true);
+
         REFITSCREEN_SHOW_RECOLOR_BUTTON = BUILDER
                 .comment("是否显示改装界面的调色按钮。默认值：true")
                 .define("show_recolor_button", true);
@@ -1037,20 +1048,15 @@ public class Config {
         DISABLE_HITBOXES = BUILDER
                 .comment("禁用实体碰撞箱显示。默认值：false")
                 .define("disable_hitboxes", false);
-        DISABLE_THIRD_PERSON = BUILDER
-                .comment("禁用切换第三人称视角。默认值：false")
-                .define("disable_third_person", false);
-        THIRD_PERSON_ANIMATION_TRACKING = BUILDER
-                .comment("是否在第三人称中追踪枪械第一人称动画并应用到手臂和头部。默认值：true")
-                .define("third_person_animation_tracking", true);
-        THIRD_PERSON_ANIMATION_TRACKING_DISTANCE = BUILDER
-                .comment("第三人称手持枪械启用动画追踪和高模渲染的最大距离（格）。设为 0 时始终优先使用低模。默认值：16")
-                .defineInRange("third_person_animation_tracking_distance", 16, 0, Integer.MAX_VALUE);
-        THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST = BUILDER
-                .comment("禁用第三人称动画追踪的枪械或 LRTactical 武器 ID。主副手分别判断。",
-                        "示例：[\"tacz:ak47\", \"cibr:katana\"]")
-                .defineListAllowEmpty("third_person_animation_tracking_blacklist", List.of(),
-                        value -> value instanceof String text && !text.isBlank());
+        METAL_IMPACT_EFFECTS_ENABLED = BUILDER
+                .comment("子弹命中金属方块时播放音效和火星粒子。默认值：true")
+                .define("metal_impact_effects", true);
+        GUN_CHALLENGES_ENABLED = BUILDER
+                .comment("启用枪械挑战的进度记录、挑战页面和完成播报。默认值：true")
+                .define("gun_challenges", true);
+        DISABLE_AR_GUI_ITEM_BATCHING = BUILDER
+                .comment("禁用 Accelerated Rendering 的 GUI 物品批处理。默认值：true")
+                .define("disable_ar_gui_item_batching", true);
         AUTO_GRIP_HAND = BUILDER
                 .comment("握把缺少手部定位组时，根据配件模型自动推算手腕位置。默认值：true")
                 .define("auto_grip_hand", true);
@@ -1062,6 +1068,30 @@ public class Config {
                 .defineListAllowEmpty("ammo_emc_blacklist", List.of("ts:battery_us"),
                         o -> o instanceof String);
         BUILDER.pop();
+
+        BUILDER.push("third_person");  
+        DISABLE_THIRD_PERSON = BUILDER
+                .comment("禁用切换第三人称视角。默认值：false")
+                .define("disable_third_person", false);
+        SHOULDER_VIEW_ENABLED = BUILDER
+                .comment("持枪时将第三人称背面视角切换为越肩视角。默认值：true")
+                .define("shoulder_view", true);
+        THIRD_PERSON_ADS_ENABLED = BUILDER
+                .comment("在第三人称背面视角开镜时临时切换到第一人称。默认值：true")
+                .define("third_person_ads", true);
+        THIRD_PERSON_ANIMATION_TRACKING = BUILDER
+                .comment("是否在第三人称中追踪枪械第一人称动画并应用到手臂和头部。默认值：true")
+                .define("third_person_animation_tracking", true);
+        THIRD_PERSON_ANIMATION_TRACKING_DISTANCE = BUILDER
+                .comment("第三人称手持枪械启用动画追踪和高模渲染的最大距离（格）。设为 0 时始终优先使用低模。默认值：16")
+                .defineInRange("third_person_animation_tracking_distance", 16, 0, Integer.MAX_VALUE);
+        THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST = BUILDER
+                .comment("禁用第三人称动画追踪的枪械或 LRTactical 武器 ID。主副手分别判断。",
+                        "示例：[\"tacz:ak47\", \"cibr:katana\"]")
+                .defineListAllowEmpty("third_person_animation_tracking_blacklist", List.of(),
+                        value -> value instanceof String text && !text.isBlank());
+        BUILDER.pop();
+        
         BUILDER.push("gun_pack");
         GUN_PACK_BUTTON_OFFSET_X = BUILDER
                 .comment("主菜单/暂停界面枪包管理按钮的水平偏移（像素）。默认值：0")
@@ -1588,6 +1618,9 @@ public class Config {
                 "DEFAULT_1 = 当前动画，DEFAULT_2 = left_movement_2 / right_movement_2。")
                 .defineEnum("movement_animation", com.ssscript.taczfixes.common.config.DualMovementAnimation.DEFAULT_1);
         BUILDER.push("blind_fire");
+        BLIND_FIRE_ENABLED = BUILDER
+                .comment("是否允许使用盲射。关闭时对所有枪械生效。默认值：true")
+                .define("enabled", true);
         BLIND_FIRE_BLACKLIST = BUILDER
                 .comment("禁用盲射的枪械 ID 列表。")
                 .defineListAllowEmpty("blacklist", List.of(), value -> value instanceof String text && !text.isBlank());

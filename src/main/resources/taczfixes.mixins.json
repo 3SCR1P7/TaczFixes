@@ -9,7 +9,6 @@
         "gun.MixinAbstractGunStandardAmmo",
         "MixinAnvilMenuGunConflict",
         "attachment.MixinAttachmentCachePropertyAdapter",
-        "attachment.MixinAttachmentCachePropertyCustomSlot",
         "attachment.MixinAttachmentCachePropertyEffectiveRange",
         "attachment.MixinAttachmentDataUtils",
         "attachment.MixinAttachmentDataUtilsAdapter",

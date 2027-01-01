@@ -194,6 +194,7 @@ public class ConfigScreen {
         enum_(cat, entry, "dual_wield.movement_animation", Config.DUAL_WIELD_MOVEMENT_ANIMATION,
                 v -> net.minecraft.network.chat.Component.translatable(v.translationKey()));
         sub(cat, entry, "blind_fire", e -> {
+            bool_(e, entry, "blind_fire.enabled", Config.BLIND_FIRE_ENABLED);
             lst_(e, entry, "blind_fire.blacklist", Config.BLIND_FIRE_BLACKLIST);
             dbl_(e, entry, "blind_fire.bullet_y_offset", Config.BLIND_FIRE_BULLET_Y_OFFSET);
             dbl_(e, entry, "blind_fire.spread_multiplier", Config.BLIND_FIRE_SPREAD_MULTIPLIER);
@@ -300,7 +301,7 @@ public class ConfigScreen {
         dbl_(player, entry, "limb_damage.threshold_standing", Config.LIMB_THRESHOLD_STANDING);
         dbl_(player, entry, "limb_damage.threshold_sneaking", Config.LIMB_THRESHOLD_SNEAKING);
         dbl_(player, entry, "limb_damage.crawl_headshot_length", Config.CRAWL_HEADSHOT_LENGTH);
-        cat.addEntry(entry.startSubCategory(cat("player"), player).build());
+        cat.addEntry(resettableGroup(cat("player"), player, false));
 
         List<AbstractConfigListEntry> gunTypes = new ArrayList<>();
         dbl_(gunTypes, entry, "limb_damage.factor_default", Config.LIMB_FACTOR_DEFAULT);
@@ -313,13 +314,13 @@ public class ConfigScreen {
         dbl_(gunTypes, entry, "limb_damage.factor_mg", Config.GUN_TYPE_MG);
         dbl_(gunTypes, entry, "limb_damage.factor_dmr", Config.GUN_TYPE_DMR);
         dbl_(gunTypes, entry, "limb_damage.factor_other", Config.GUN_TYPE_OTHER);
-        cat.addEntry(entry.startSubCategory(cat("gun_types"), gunTypes).build());
+        cat.addEntry(resettableGroup(cat("gun_types"), gunTypes, false));
 
         List<AbstractConfigListEntry> mobs = new ArrayList<>();
         bool_(mobs, entry, "limb_damage.living_entity_enabled", Config.LIVING_ENTITY_LIMB_ENABLED);
         dbl_(mobs, entry, "limb_damage.living_entity_threshold", Config.LIVING_ENTITY_LIMB_THRESHOLD);
         lst_(mobs, entry, "limb_damage.living_entity_excluded", Config.LIVING_ENTITY_LIMB_EXCLUDED);
-        cat.addEntry(entry.startSubCategory(cat("mobs"), mobs).build());
+        cat.addEntry(resettableGroup(cat("mobs"), mobs, false));
     }
 
     private void buildRecoilModifier(List<AbstractConfigListEntry> cat, ConfigEntryBuilder entry) {
@@ -400,9 +401,9 @@ public class ConfigScreen {
         dbl_(entries, entry, "gun_spell.cooldown", Config.GUN_SPELL_COOLDOWN);
         dbl_(entries, entry, "gun_spell.mana_consume_multiplier", Config.GUN_SPELL_MANA_MULTIPLIER);
         dbl_(entries, entry, "gun_spell.cooldown_multiplier", Config.GUN_SPELL_COOLDOWN_MULTIPLIER);
-        cat.addEntry(entry.startSubCategory(title, entries)
-                .setTooltip(modStatusTooltip(GUN_SPELL_MOD_ID, version))
-                .build());
+        var group = resettableGroup(title, entries, false);
+        group.setTooltipSupplier(() -> Optional.of(new Component[]{modStatusTooltip(GUN_SPELL_MOD_ID, version)}));
+        cat.addEntry(group);
     }
 
     private void buildFireNoise(ConfigCategory cat, ConfigEntryBuilder entry) {
@@ -500,6 +501,7 @@ public class ConfigScreen {
         bool_(cat, entry, "refit.show_preset_buttons", Config.REFITSCREEN_SHOW_PRESET_BUTTONS);
         bool_(cat, entry, "refit.show_search_box", Config.REFITSCREEN_SHOW_SEARCH_BOX);
         bool_(cat, entry, "refit.show_recolor_button", Config.REFITSCREEN_SHOW_RECOLOR_BUTTON);
+        bool_(cat, entry, "refit.attachment_property_preview", Config.REFITSCREEN_ATTACHMENT_PROPERTY_PREVIEW);
         dbl_(cat, entry, "refit.slot_size", Config.REFIT_SLOT_SIZE);
         int_(cat, entry, "refit.toast_duration_ms", Config.REFIT_TOAST_DURATION_MS);
         int_(cat, entry, "refit.toast_fade_ms", Config.REFIT_TOAST_FADE_MS);
@@ -529,18 +531,25 @@ public class ConfigScreen {
         bool_(cat, entry, "compat.disable_parcool_charge_jump_animation", Config.DISABLE_PARCOOL_CHARGE_JUMP_ANIMATION);
         bool_(cat, entry, "compat.prevent_sprint_reengage_when_tilt", Config.PREVENT_SPRINT_REENGAGE_WHEN_TILT);
         bool_(cat, entry, "compat.disable_tracking_after_penetration", Config.DISABLE_TRACKING_AFTER_PENETRATION);
+        bool_(cat, entry, "compat.disable_ar_gui_item_batching", Config.DISABLE_AR_GUI_ITEM_BATCHING);
         lst_(cat, entry, "compat.ammo_emc_blacklist", Config.AMMO_EMC_BLACKLIST);
         buildGunSpell(cat, entry);
         bool_(cat, entry, "compat.bullet_pierce_glass", Config.BULLET_PIERCE_GLASS);
         bool_(cat, entry, "compat.ads_interrupt_sprint", Config.ADS_INTERRUPT_SPRINT);
         bool_(cat, entry, "compat.piglin_barter_enabled", Config.PIGLIN_BARTER_ENABLED);
         bool_(cat, entry, "compat.disable_hitboxes", Config.DISABLE_HITBOXES);
-        bool_(cat, entry, "compat.disable_third_person", Config.DISABLE_THIRD_PERSON);
-        bool_(cat, entry, "compat.third_person_animation_tracking", Config.THIRD_PERSON_ANIMATION_TRACKING);
-        int_(cat, entry, "compat.third_person_animation_tracking_distance", Config.THIRD_PERSON_ANIMATION_TRACKING_DISTANCE);
-        lst_(cat, entry, "compat.third_person_animation_tracking_blacklist", Config.THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST);
+        bool_(cat, entry, "compat.metal_impact_effects", Config.METAL_IMPACT_EFFECTS_ENABLED);
+        bool_(cat, entry, "compat.gun_challenges", Config.GUN_CHALLENGES_ENABLED);
         bool_(cat, entry, "compat.auto_grip_hand", Config.AUTO_GRIP_HAND);
         bool_(cat, entry, "compat.gun_translucent_render", Config.GUN_TRANSLUCENT_RENDER);
+        sub(cat, entry, "third_person", e -> {
+            bool_(e, entry, "compat.disable_third_person", Config.DISABLE_THIRD_PERSON);
+            bool_(e, entry, "compat.shoulder_view", Config.SHOULDER_VIEW_ENABLED);
+            bool_(e, entry, "compat.third_person_ads", Config.THIRD_PERSON_ADS_ENABLED);
+            bool_(e, entry, "compat.third_person_animation_tracking", Config.THIRD_PERSON_ANIMATION_TRACKING);
+            int_(e, entry, "compat.third_person_animation_tracking_distance", Config.THIRD_PERSON_ANIMATION_TRACKING_DISTANCE);
+            lst_(e, entry, "compat.third_person_animation_tracking_blacklist", Config.THIRD_PERSON_ANIMATION_TRACKING_BLACKLIST);
+        });
         sub(cat, entry, "gun_pack", e -> {
             int_(e, entry, "compat.gun_pack.button_offset_x", Config.GUN_PACK_BUTTON_OFFSET_X);
             int_(e, entry, "compat.gun_pack.button_offset_y", Config.GUN_PACK_BUTTON_OFFSET_Y);
@@ -701,16 +710,20 @@ public class ConfigScreen {
     private void sub(ConfigCategory cat, ConfigEntryBuilder entry, String slug, boolean expanded, EntryAdder adder) {
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         adder.add(entries);
-        cat.addEntry(new ResettableSubCategoryEntry(cat(slug), entries, expanded,
-                () -> hasResettableChanges(entries), () -> reset(entries)));
+        cat.addEntry(resettableGroup(cat(slug), entries, expanded));
     }
 
     private void sub(List<AbstractConfigListEntry> target, ConfigEntryBuilder entry, String slug,
                             EntryAdder adder) {
         List<AbstractConfigListEntry> entries = new ArrayList<>();
         adder.add(entries);
-        target.add(new ResettableSubCategoryEntry(cat(slug), entries, false,
-                () -> hasResettableChanges(entries), () -> reset(entries)));
+        target.add(resettableGroup(cat(slug), entries, false));
+    }
+
+    private ResettableSubCategoryEntry resettableGroup(Component title, List<AbstractConfigListEntry> entries,
+                                                     boolean expanded) {
+        return new ResettableSubCategoryEntry(title, entries, expanded,
+                () -> hasResettableChanges(entries), () -> reset(entries));
     }
 
     private void bool_(ConfigCategory cat, ConfigEntryBuilder entry, String slug, ModConfigSpec.BooleanValue value) {
@@ -920,6 +933,7 @@ public class ConfigScreen {
             case "compat.parcool_slide_as_move_inaccuracy", "compat.disable_parcool_charge_jump_animation",
                     "stamina.parcool_consumption_multiplier", "stamina.slide_cost" -> "parcool";
             case "compat.ammo_emc_blacklist" -> "projecte";
+            case "compat.disable_ar_gui_item_batching" -> "acceleratedrendering";
             case "compat.disable_tracking_after_penetration", "enchantment.loyalty_range_per_level",
                     "enchantment.loyalty_angle_per_level" -> "gunsmithlib";
             case "aiming_stamina.lr_melee_light_cost", "aiming_stamina.lr_melee_heavy_cost" -> "lrtactical";
@@ -930,6 +944,9 @@ public class ConfigScreen {
     }
 
     private String prerequisite(String slug) {
+        if (slug.startsWith("blind_fire.") && !slug.equals("blind_fire.enabled")) {
+            return "blind_fire.enabled";
+        }
         if (slug.startsWith("visual_effect.bloom_")) {
             return slug.equals("visual_effect.bloom_wide_strength") ? "visual_effect.bloom_wide" : "visual_effect.bloom";
         }
@@ -964,6 +981,7 @@ public class ConfigScreen {
             case "visual_effect.ssr" -> draft(Config.PBR_SSR);
             case "visual_effect.fallback_material" -> draft(Config.PBR_FALLBACK_MATERIAL);
             case "aim_blur.enabled" -> draft(Config.AIM_BLUR_ENABLED);
+            case "blind_fire.enabled" -> draft(Config.BLIND_FIRE_ENABLED);
             case "compat.third_person_animation_tracking" -> draft(Config.THIRD_PERSON_ANIMATION_TRACKING);
             case "recoil_modifier.enabled" -> draft(Config.RECOIL_FIRE_RATE_REDUCTION_ENABLED);
             default -> true;

@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.GunArchive.Challenge;
 import com.tacz.guns.api.item.IGun;
@@ -31,7 +32,7 @@ final class ChallengeCommand {
     private ChallengeCommand() {}
 
     static LiteralArgumentBuilder<CommandSourceStack> command() {
-        return Commands.literal("challenge").requires(source -> source.hasPermission(2))
+        return Commands.literal("challenge").requires(source -> source.hasPermission(2) && Config.GUN_CHALLENGES_ENABLED.get())
                 .then(action("grant", true))
                 .then(action("revoke", false));
     }

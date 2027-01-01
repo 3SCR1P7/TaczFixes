@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.screen;
 
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.GunLevelFormula;
 import com.tacz.guns.api.item.IGun;
@@ -78,17 +79,19 @@ public final class GunArchiveScreen extends Screen {
         int tabWidth = (panelWidth - 28) / 2;
         historyTab = addRenderableWidget(Button.builder(Component.translatable(KEY + "history"), b -> select(false))
                 .bounds(left + 12, top + 32, tabWidth, 18).build());
-        challengeTab = addRenderableWidget(Button.builder(Component.translatable(KEY + "challenges"), b -> select(true))
-                .bounds(left + 16 + tabWidth, top + 32, tabWidth, 18).build());
+        challengeTab = Config.GUN_CHALLENGES_ENABLED.get()
+                ? addRenderableWidget(Button.builder(Component.translatable(KEY + "challenges"), b -> select(true))
+                        .bounds(left + 16 + tabWidth, top + 32, tabWidth, 18).build())
+                : null;
         select(challenges);
         addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, b -> onClose())
                 .bounds(width / 2 - 50, top + 191, 100, 20).build());
     }
 
     private void select(boolean showChallenges) {
-        challenges = showChallenges;
+        challenges = showChallenges && challengeTab != null;
         historyTab.active = challenges;
-        challengeTab.active = !challenges;
+        if (challengeTab != null) challengeTab.active = !challenges;
         dragging = false;
     }
 

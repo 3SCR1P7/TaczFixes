@@ -1,5 +1,6 @@
 package com.ssscript.taczfixes.client.util.dual;
 
+import com.ssscript.taczfixes.common.config.Config;
 import com.ssscript.taczfixes.common.util.BlindFire;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.input.AimKey;
@@ -57,6 +58,7 @@ public final class ThirdPersonGunCamera {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         return player != null && minecraft.level != null && minecraft.screen == null
+                && Config.THIRD_PERSON_ADS_ENABLED.get()
                 && !player.isSpectator() && !player.isDeadOrDying()
                 && hasGunInEitherHand(player) && !BlindFire.isActive(player)
                 && (AimKey.AIM_KEY.isDown() || DualWieldClient.isControllerAimDown());
@@ -173,7 +175,7 @@ public final class ThirdPersonGunCamera {
 
     public static void sendCachedShoulderShotRotation() {
         ShotRotation rotation = shoulderShotRotation;
-        if (rotation != null) {
+        if (rotation != null && Config.SHOULDER_VIEW_ENABLED.get()) {
             rotation.connection().send(new ServerboundMovePlayerPacket.Rot(
                     rotation.yaw(), rotation.pitch(), rotation.onGround()));
         }
@@ -195,6 +197,7 @@ public final class ThirdPersonGunCamera {
     private static boolean canUseShoulderCamera(LocalPlayer player) {
         Minecraft minecraft = Minecraft.getInstance();
         return player != null && minecraft.level != null && minecraft.screen == null
+                && Config.SHOULDER_VIEW_ENABLED.get()
                 && !player.isSpectator() && !player.isDeadOrDying() && !player.isSleeping()
                 && hasGunInEitherHand(player)
                 && ((OptionsCameraTypeAccessor) minecraft.options).taczfixes$getSelectedCameraType()

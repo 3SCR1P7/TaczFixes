@@ -1902,7 +1902,7 @@ struct RfDew {
 
 // Positive model Y points down the gun. Each staggered cell contains the entire
 // path of a bead, including its rim, so no neighbour search is needed.
-RfDew rfCondensation(vec2 p, float time, float aa, float heat, float chill) {
+RfDew rfCondensation(vec2 p, float seconds, float aa, float heat, float chill) {
     RfDew dew = RfDew(vec2(0.0), 0.0, 0.0, 0.0);
     float detail = 1.0 - smoothstep(0.038, 0.125, aa);
     if (detail <= 0.0) return dew;
@@ -1912,11 +1912,13 @@ RfDew rfCondensation(vec2 p, float time, float aa, float heat, float chill) {
     vec2 seed = (rfIceSite(ivec2(floor(grid))) - 0.20) / 0.60;
     vec2 local = fract(grid) * span;
     vec2 start = vec2(0.43 + 0.60 * seed.x, 0.44 + 0.51 * seed.y);
-    float phase = fract(time / rfTau * (1.0 + floor(3.0 * seed.y)) + seed.x + 0.53 * seed.y);
+    // Use the unwrapped clock so the slowest beads can cross the 10 s shimmer loop.
+    float cycle = fract(seconds / 20.0);
+    float phase = fract(cycle * (1.0 + floor(3.0 * seed.y)) + seed.x + 0.53 * seed.y);
     float growth = smoothstep(0.01, 0.34, phase);
     float fade = 1.0 - smoothstep(0.80, 1.0, phase);
     float size = fract(17.0 * seed.x + 3.0 * seed.y);
-    float radius = (0.082 + 0.105 * size) * (1.0 + 0.24 * heat) * growth;
+    float radius = (0.049 + 0.063 * size) * (1.0 + 0.24 * heat) * growth;
     // The contact line catches briefly before the heavier drop starts to run.
     float travel = 0.24 * smoothstep(0.29, 0.48, phase) + 0.76 * smoothstep(0.51, 0.77, phase);
     float fall = travel * (0.45 + 0.94 * size);
@@ -1936,7 +1938,7 @@ RfDew rfCondensation(vec2 p, float time, float aa, float heat, float chill) {
     float coverage = detail * fade * smoothstep(0.30 * aa, 1.8 * aa, radius);
     dew.bead = coverage * (1.0 - smoothstep(radius - aa, radius + aa, length(q)));
     dew.slope = q / max(radius, aa);
-    float width = 0.018 + 0.019 * size;
+    float width = 0.011 + 0.012 * size;
     float trace = rfLine(x, width, aa) * min(1.0, width / aa) * detail * fade
                 * smoothstep(0.0, 0.16, y) * smoothstep(0.0, 0.13, fall - y);
     // The oldest end of the track refreezes first. A reload advances the frost front.
@@ -1982,7 +1984,7 @@ void rfIceLight(inout vec3 light, vec3 n, vec3 through, vec3 reflected, vec3 ray
 }
 #endif
 
-vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
+vec4 rfIceAge(vec2 p, float seconds, vec3 fx, float aa) {
     vec3 surface = vec3(0.0, p.y, p.x);
     vec2 shellSlope = vec2(0.62, -0.43);
     vec2 veinSlope = vec2(-0.51, 0.78);
@@ -2009,7 +2011,7 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
     if (dot(n, v) < 0.0) n = -n;
 #endif
     float charge = CamoCombat.z;
-    RfDew dew = rfCondensation(p, time, aa, charge, fx.y);
+    RfDew dew = rfCondensation(p, seconds, aa, charge, fx.y);
     vec2 lens = dew.slope * dew.bead;
     vec2 outer = surface.zy + surface.x * shellSlope;
     vec2 warp = vec2(rfMist(outer * 0.86), rfMist(outer * 0.71 + 9.6)) - 0.5;
@@ -2146,6 +2148,7 @@ vec4 rfIceAge(vec2 p, float time, vec3 fx, float aa) {
         vec2 q = slant * p / 1.53;
         crystal = rfDendrite(q, growth, aa / 1.53) * growth * (0.32 + 0.68 * max(fx.z, fx.x));
     }
+    float time = rfTau * fract(seconds / 10.0);
     float frostSpark = smoothstep(0.77, 0.96, grit) * fine * (rime + bevel)
                      * smoothstep(0.77, 1.0, cos(dot(outer, vec2(2.3, 4.9)) + 4.0 * time + 8.0 * ray.z));
     float fracture = 0.56 * lip + 0.24 * halo + 0.37 * wall + 0.50 * filaments;
@@ -2193,7 +2196,7 @@ vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
     else if (style == 10) paint = rfOrbitalVerdict(p, time, fx, aa, fine);
     else if (style == 11) paint = rfCherrySoda(p, time, fx, aa, fine);
     else if (style == 12) paint = rfStarryNight(p, time, fx, aa, fine);
-    else if (style == 13) paint = rfIceAge(p, time, fx, aa);
+    else if (style == 13) paint = rfIceAge(p, t, fx, aa);
     else return vec4(p0.rgb, 0.0);
     float visible = max(rfMoonLight.a, 1.0 - smoothstep(0.42, 1.55, pixel));
     return mix(vec4(p0.rgb, 0.0), clamp(paint, 0.0, 1.0), visible);
