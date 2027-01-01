@@ -1625,16 +1625,16 @@ public class Config {
                 .comment("禁用盲射的枪械 ID 列表。")
                 .defineListAllowEmpty("blacklist", List.of(), value -> value instanceof String text && !text.isBlank());
         BLIND_FIRE_BULLET_Y_OFFSET = BUILDER
-                .comment("盲射时子弹生成位置的垂直偏移（格）。")
+                .comment("盲射时子弹生成位置的垂直偏移（格）。默认值：0.4")
                 .defineInRange("bullet_y_offset", 0.4, -4.0, 4.0);
         BLIND_FIRE_SPREAD_MULTIPLIER = BUILDER
-                .comment("盲射时的散布倍率。")
-                .defineInRange("spread_multiplier", 3.5, 0.0, 100.0);
+                .comment("盲射时的散布倍率。默认值：2.5")
+                .defineInRange("spread_multiplier", 2.5, 0.0, 100.0);
         BLIND_FIRE_RECOIL_MULTIPLIER = BUILDER
-                .comment("盲射时的后坐力倍率。")
+                .comment("盲射时的后坐力倍率。默认值：2.5")
                 .defineInRange("recoil_multiplier", 2.5, 0.0, 100.0);
         BLIND_FIRE_CONSUME_AIMING_STAMINA = BUILDER
-                .comment("盲射时是否按照开镜规则消耗上肢耐力。")
+                .comment("盲射时是否按照开镜规则消耗上肢耐力。默认值：true")
                 .define("consume_aiming_stamina", true);
         BUILDER.pop();
         BUILDER.pop();
