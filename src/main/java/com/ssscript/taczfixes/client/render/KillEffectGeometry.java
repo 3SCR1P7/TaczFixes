@@ -37,6 +37,37 @@ final class KillEffectGeometry {
         vertex.put(p.x, p.y, p.z, -surface, (float) detail);
     }
 
+    // Eight folding vanes surround the star. The raised spine and bevels catch
+    // different reflections as each vane rolls. Each outer shard moves independently.
+    void obsidianStars() {
+        Vector3f root = point(0, 0, 0);
+        Vector3f tip = point(0, 1, 0);
+        for (int blade = 1; blade <= 8; blade++) {
+            for (int face : new int[]{-1, 1}) {
+                Vector3f spine = point(0, .30, .14 * face);
+                for (int side : new int[]{-1, 1}) {
+                    Vector3f shoulder = point(.205 * side, .205, 0);
+                    Vector3f barb = point(.146 * side, .57, 0);
+                    Vector3f heel = point(.151 * side, .22, .052 * face);
+                    Vector3f edge = point(.109 * side, .56, .039 * face);
+                    quad(blade, root, shoulder, heel, spine);
+                    quad(blade, shoulder, barb, edge, heel);
+                    quad(blade, heel, edge, tip, spine);
+                    quad(blade, barb, tip, tip, edge);
+                }
+            }
+        }
+        for (int shard = 9; shard <= 32; shard++) {
+            Vector3f a = point(-.36, .05, -.17);
+            Vector3f b = point(.27, -.19, -.26);
+            Vector3f c = point(.11, -.22, .32);
+            quad(shard, a, b, c, a);
+            quad(shard, a, tip, b, a);
+            quad(shard, b, tip, c, b);
+            quad(shard, c, tip, a, c);
+        }
+    }
+
     // Three closed pieces share the same oblique cuts until the shatter. UV0.x identifies
     // the moving piece, UV0.y runs across each facet and is negative on the cut faces.
     void iceAge() {

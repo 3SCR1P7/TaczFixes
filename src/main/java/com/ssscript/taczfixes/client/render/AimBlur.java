@@ -66,22 +66,22 @@ public final class AimBlur {
         focusShader = null;
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "aim_blur"), DefaultVertexFormat.POSITION_TEX),
-                s -> {
+                ShaderWarmup.afterLoad(s -> {
                     shader = s;
                     uNearPlane = s.safeGetUniform("NearPlane");
                     uFarPlane = s.safeGetUniform("FarPlane");
                     uMaxRadius = s.safeGetUniform("MaxRadius");
                     uProgress = s.safeGetUniform("Progress");
-                });
+                }));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "aim_focus"), DefaultVertexFormat.POSITION_TEX),
-                s -> {
+                ShaderWarmup.afterLoad(s -> {
                     focusShader = s;
                     uFocusNear = s.safeGetUniform("NearPlane");
                     uFocusFar = s.safeGetUniform("FarPlane");
                     uFocusBlend = s.safeGetUniform("Blend");
                     uFocusInitialized = s.safeGetUniform("Initialized");
-                });
+                }));
     }
 
     public static void composite() {

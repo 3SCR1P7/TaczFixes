@@ -531,14 +531,186 @@ vec4 iceAge(vec2 p) {
     return vec4(frost * (snow + glint), snow) * fade;
 }
 
+// Match the gun's reactor as the circuit heats from yellow to red.
+vec3 reactorLight() {
+    return mix(vec3(1.0, 0.81, 0.064), vec3(1.0, 0.125, 0.024), smoothstep(0.18, 0.57, Age));
+}
+
+vec3 obsidianMetal() {
+    vec3 n = normalize(cross(dFdx(viewPosition), dFdy(viewPosition)));
+    vec3 eye = normalize(-viewPosition);
+    vec3 reflection = steelLight(reflect(-eye, n));
+    float rim = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
+    vec3 metal = vec3(0.038, 0.039, 0.058) + reflection * (0.13 + 0.39 * rim * rim);
+    vec3 brass = vec3(0.19, 0.07, 0.01) + vec3(1.04, 0.68, 0.21) * reflection;
+    vec3 light = reactorLight();
+    if (layer < -8) {
+        float glint = smoothstep(0.28, 0.85, modelPosition.y);
+        return mix(metal, brass, glint) + light * (0.46 * rim + glint + exp(-13.0 * abs(Age - 0.60)));
+    }
+    float x = abs(modelPosition.x), y = modelPosition.y;
+    float bevel = 1.0 - smoothstep(0.012, 0.046, abs(modelPosition.z));
+    float circuit = x - 0.046 - clamp(0.37 - y, 0.0, 0.055) + 0.097 * max(0.0, y - 0.47);
+    float width = clamp(fwidth(circuit), 0.002, 0.04);
+    float trace = glow(circuit, 0.007 + width) * smoothstep(0.08, 0.22, y);
+    float pulse = glow(y - fract(0.14 - Age * 2.8), 0.12);
+    float joint = glow(y - 0.47 + 0.53 * x, 0.014 + width);
+    float power = 0.37 + 0.93 * smoothstep(0.24, 0.54, Age);
+    metal = mix(metal, brass, 0.67 * bevel + 0.22 * joint);
+    return metal + light * (trace * (0.71 + pulse) + 0.28 * joint + 0.23 * rim + glow(y, 0.13)) * power;
+}
+
+vec4 obsidianStars(vec2 p) {
+    float r = length(p);
+    if (r > 1.0) discard;
+    float burst = max(Age - 0.60, 0.0);
+    float flash = smoothstep(0.52, 0.60, Age) * exp(-16.0 * burst);
+    vec3 light = reactorLight();
+    vec3 white = vec3(1.0, 0.88, 0.61);
+    if (layer == 0) {
+        float a = atan(p.y, p.x + 0.00001);
+        float wedge = abs(mod(a + 0.392699, 0.785398) - 0.392699);
+        vec2 q = vec2(cos(wedge), sin(wedge)) * r;
+        float path = q.y - 0.047 - clamp(q.x - 0.34, 0.0, 0.115);
+        float wire = glow(path, 0.006 + aa) + 0.47 * glow(path - 0.041, 0.004 + aa);
+        float pad = glow(length(q - vec2(0.74, 0.162)) - 0.033, 0.007 + aa);
+        float rings = glow(r - 0.22, 0.009 + aa) + 0.72 * glow(r - 0.60, 0.006 + aa);
+        float charge = 0.54 + 1.8 * glow(r - fract(1.0 - Age * 3.32), 0.087);
+        float activeWire = wire * (1.0 - smoothstep(0.69, 0.75, q.x)) + pad + rings;
+        float mask = smoothstep(0.0, 0.12, Age - 0.17 * r) * (1.0 - smoothstep(0.49, 0.64, Age));
+        float wave = glow(r - 0.94 * (1.0 - exp(-8.1 * burst)), 0.027 + aa);
+        float energy = activeWire * mask * charge + wave * flash * 1.61;
+        return vec4(light * energy, min(0.80, 0.48 * energy + 0.31 * mask * (1.0 - r)));
+    }
+    if (layer == 1) {
+        float a = atan(p.y, p.x + 0.00001);
+        float spikes = pow(max(0.0, cos(8.0 * a)), 9.0);
+        float flare = glow(p.y, 0.012 + aa) * glow(p.x, 0.49) + glow(p.x, 0.014 + aa) * glow(p.y, 0.29);
+        float vignette = 1.0 - smoothstep(0.70, 0.99, r);
+        if (Age < 0.60) {
+            float arc = smoothstep(-0.74, -0.29, cos(8.0 * a - 4.3 * Age));
+            float marks = smoothstep(0.26, 0.52, cos(48.0 * a + 8.0 * Age));
+            float dial = arc * glow(r - 0.456, 0.004 + aa) + marks * glow(r - 0.49, 0.013 + aa);
+            float band = glow(r - 0.175, 0.006 + aa) + 0.5 * glow(r - 0.217, 0.004 + aa);
+            float star = fillShape(r + 3.1 * min(abs(p.x), abs(p.y)) - 0.245);
+            float heat = glow(r, 0.215) + 0.58 * glow(r - 0.18, 0.057);
+            vec3 color = light * (0.86 * dial + band + heat + 0.27 * spikes * glow(r, 0.46));
+            color += white * (star + 0.70 * flare + glow(r, 0.052) + flash * (heat + flare));
+            float alpha = min(1.0, 0.93 * fillShape(r - 0.176) + 0.54 * dial + 0.47 * heat);
+            return vec4(color, alpha) * vignette;
+        }
+        float wave = r - 0.25 - burst * 1.91;
+        float ring = glow(wave, 0.012 + aa) + 0.45 * glow(wave + 0.09, 0.028);
+        float rays = 0.18 + 1.77 * spikes + 0.82 * pow(max(0.0, cos(a * 31.0)), 4.0);
+        vec3 color = white * (3.4 * flare + 4.5 * glow(r, 0.22)) * flash;
+        color += (light * rays * glow(r, 0.38) * 2.0 + gold * ring) * exp(-6.3 * burst);
+        return vec4(color, 0.34 * flash * glow(r, 0.34)) * vignette;
+    }
+    float twinkle = 0.62 + 0.38 * cos(29.0 * Age + spark.x * 17.0);
+    float star = layer < 52 ? glow(p.y, 0.22) * (1.0 - r)
+                            : fillShape(r + 4.2 * min(abs(p.x), abs(p.y)) - 0.86);
+    vec3 tint = mix(light, white, spark.y * 0.72);
+    return vec4(tint * (1.52 * star + 0.50 * glow(r, 0.32)), 0.67 * star) * (twinkle + flash) * (1.0 - spark.z);
+}
+
+const vec3 ion = vec3(0.066, 0.71, 1.0);
+const vec3 sunrise = vec3(1.0, 0.41, 0.078);
+
+vec3 strikeFighter() {
+    float t = spark.x;
+    float built = smoothstep(-0.42, -0.25, t) * (1.0 - smoothstep(0.285, 0.435, t));
+    float scan = built * 1.45 - 0.54 - modelPosition.z / 4.2;
+    vec2 uv = vec2(local.x, local.y * 0.5);
+    vec3 paint = texture(Sampler0, uv).rgb;
+    vec3 lights = texture(Sampler0, uv + vec2(0, 0.5)).rgb;
+    vec3 n = normalize(cross(dFdx(viewPosition), dFdy(viewPosition)));
+    float edge = 1.0 - clamp(dot(n, normalize(-viewPosition)), 0.0, 1.0);
+    vec2 cells = modelPosition.xz * vec2(2.0, 2.4);
+    vec2 grid = abs(fract(cells + 0.5) - 0.5) / max(fwidth(cells), vec2(0.055));
+    if (scan <= 0.0) discard;
+    float wire = 1.0 - smoothstep(0.0, 0.83, min(grid.x, grid.y));
+    vec3 hologram = vec3(0.015, 0.16, 0.51) + ion * (wire + edge * edge) + glow(scan - 0.055, 0.042);
+    float key = max(0.0, dot(n, vec3(-0.47, 0.72, 0.51)));
+    vec3 hull = paint * (0.64 + 0.43 * key) + lights * 1.29 + ion * 0.32 * edge * edge;
+    hull += sunrise * (0.58 * glow(t + 0.06, 0.094)) * max(0.0, -n.y);
+    return mix(hologram, hull, smoothstep(0.12, 0.37, scan));
+}
+
+vec4 fleetStrike(vec2 p) {
+    float t = spark.x;
+    if (layer >= 5 && layer < 8) {
+        float pulse = 0.76 + 0.24 * cos(89.0 * t + 4.0 * p.y);
+        float beam = glow(p.x, 0.34) * pulse;
+        return vec4(ion * beam * 1.6 + vec3(0.8, 0.96, 1.0) * glow(p.x, 0.107), 0.75 * beam) * detail;
+    }
+    if (layer >= 14 && layer < 50) {
+        float wake = glow(p.x, 0.45) * (1.0 - p.y) * detail;
+        return vec4(mix(ion, vec3(0.12, 0.27, 1.0), p.y) + 0.60 * glow(p.x, 0.18), 0.72) * wake;
+    }
+    float r = length(p);
+    if (r > 1.0) discard;
+    if (layer >= 8 && layer < 14) {
+        return vec4(ion * 1.22 + 1.46 * glow(r, 0.23), 0.71) * glow(r, 0.37) * (1.0 - r) * detail;
+    }
+    if (layer >= 50) {
+        float trail = glow(p.y, 0.23) * (1.0 - r) * (1.0 - spark.z);
+        vec3 color = mix(sunrise, ion, step(0.68, spark.y));
+        return vec4(color * 1.52 + 0.69 * trail, 0.66) * trail;
+    }
+
+    float angle = atan(p.y, p.x + 0.00001);
+    float burst = max(Age - 0.40, 0.0);
+    float flash = smoothstep(0.32, 0.40, Age) * exp(-12.0 * burst);
+    if (layer == 0) {
+        float lock = 1.0 - smoothstep(0.34, 0.46, Age);
+        float radius = 0.72 - 0.48 * smoothstep(0.0, 0.36, Age);
+        float sweep = cos(3.0 * angle - Age * 7.0);
+        float arcs = glow(r - radius, 0.009 + aa) * smoothstep(-0.77, -0.54, sweep);
+        float arrow = abs(r - radius - 0.048 - 0.28 * sqrt(max(0.0, 1.0 - sweep)));
+        float chevrons = glow(arrow, 0.014 + aa) * smoothstep(0.72, 0.83, sweep);
+        float mark = glow(r - 0.52, 0.013 + aa) * smoothstep(0.42, 0.79, cos(48.0 * angle));
+        float wave = r - 0.91 * (1.0 - exp(-6.0 * burst));
+        float front = (glow(wave, 0.034 + aa) + 0.64 * glow(wave + 0.074, 0.009 + aa)) * exp(-3.9 * burst);
+        vec3 color = lock * (ion * (arcs + mark) + sunrise * chevrons) + (sunrise + 0.49 * flash) * front;
+        return vec4(color, min(0.9, 0.72 * (front + lock * (arcs + chevrons + mark))));
+    }
+    if (layer == 1) {
+        float glowTime = smoothstep(0.22, 0.39, Age) * exp(-5.3 * burst);
+        float noiseField = turbulence(p * 4.6 - vec2(0.0, 3.9 * burst));
+        float plasma = glow(r - 0.36 + 0.34 * (noiseField - 0.5), 0.11) * noiseField;
+        float horizon = glow(p.y + 0.17 * p.x * p.x, 0.018 + aa) * glow(p.x, 0.62);
+        vec3 fire = sunrise * (3.7 * plasma + 1.16 * glow(r, 0.44)) * glowTime;
+        fire += vec3(1.0, 0.91, 0.71) * (horizon + 2.5 * glow(r, 0.28)) * flash;
+        fire += ion * (0.46 * glow(r, 0.34) + 0.75 * horizon) * glowTime;
+        return vec4(fire, min(0.83, (plasma + 0.67 * glow(r, 0.37)) * glowTime)) * (1.0 - smoothstep(0.71, 1.0, r));
+    }
+    float arc = smoothstep(-0.50, -0.29, cos(6.0 * angle - 12.0 * t));
+    float marks = smoothstep(0.29, 0.51, cos(32.0 * angle + 5.3 * t));
+    float gate = glow(r - 0.63, 0.016 + aa) + arc * glow(r - 0.74, 0.023 + aa);
+    float ripples = 0.5 + 0.5 * cos(r * 45.0 - 57.0 * t);
+    float portal = fillShape(r - 0.63) * (0.22 + 0.19 * ripples + 0.47 * r);
+    float ticks = marks * glow(r - 0.84, 0.028 + aa);
+    vec3 gateLight = vec3(0.05, 0.31, 0.69) * portal + (ion + 0.33) * gate + sunrise * ticks;
+    return vec4(gateLight, min(1.0, portal + 0.71 * gate + ticks)) * (1.0 - smoothstep(-0.32, -0.16, t));
+}
+
 void main() {
     if (layer < 0) {
-        fragColor = vec4(Effect == 9 ? glacier() : finish(-layer), 1.0);
+        vec3 color;
+        if (Effect == 11) color = strikeFighter();
+        else if (Effect == 10) color = obsidianMetal();
+        else if (Effect == 9) color = glacier();
+        else color = finish(-layer);
+        fragColor = vec4(color, 1.0);
         return;
     }
     aa = clamp(0.60 * max(length(dFdx(local)), length(dFdy(local))), 0.0015, 0.16);
-    if (Effect == 8 || Effect == 9) {
-        vec4 color = Effect == 8 ? starryNight(local) : iceAge(local);
+    if (Effect >= 8) {
+        vec4 color;
+        if (Effect == 11) color = fleetStrike(local);
+        else if (Effect == 10) color = obsidianStars(local);
+        else if (Effect == 9) color = iceAge(local);
+        else color = starryNight(local);
         fragColor = color * smoothstep(0.0, 0.036, Age) * (1.0 - smoothstep(0.84, 1.0, Age));
         return;
     }

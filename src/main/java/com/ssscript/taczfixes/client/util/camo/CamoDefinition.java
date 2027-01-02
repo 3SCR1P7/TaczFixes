@@ -39,24 +39,10 @@ public record CamoDefinition(ResourceLocation id, String nameKey, String localiz
                     continue;
                 }
                 for (int col = 0; col < Math.min(src.length, 4); col++) {
-                    out[row][col] = src[col];
+                    if (Float.isFinite(src[col])) out[row][col] = src[col];
                 }
             }
         }
         return out;
-    }
-
-    /** 参数按 vec4 字面量输出, 供生成的 dispatch 直接调用。 */
-    public String paramLiteral(int index) {
-        float[] v = params[index];
-        return "vec4(" + num(v[0]) + ", " + num(v[1]) + ", " + num(v[2]) + ", " + num(v[3]) + ")";
-    }
-
-    private static String num(float value) {
-        if (Float.isNaN(value) || Float.isInfinite(value)) {
-            return "0.0";
-        }
-        String text = Float.toString(value);
-        return text.indexOf('.') >= 0 ? text : text + ".0";
     }
 }

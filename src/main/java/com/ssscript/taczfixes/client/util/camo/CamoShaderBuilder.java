@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.util.camo;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -66,6 +67,7 @@ public final class CamoShaderBuilder {
      * @return 成功时返回可用的 ShaderInstance 与已排好序的迷彩条目; 无迷彩/失败返回 null
      */
     public static Result build(ResourceProvider provider) {
+        long start = System.nanoTime();
         List<CamoDefinition> definitions = new ArrayList<>(DynamicCamo.staged());
         String rewards = readText(provider, resource("shaders/core/challenge_camo.glsl"));
         String reactive = readText(provider, resource("shaders/core/reactive_camo.glsl"));
@@ -92,10 +94,8 @@ public final class CamoShaderBuilder {
         // The standalone compiler must see the exact same pack API as the final shader.
         String declarations = baseFsh.substring(api, begin);
         StringBuilder camoBlock = new StringBuilder();
-        List<CamoDefinition> valid = new ArrayList<>();
-        // 片段文件可以按内容复用: 多条声明指向同一个着色器时只编译一份, 各自传入自己的 params。
-        // 这样枪包能用一个着色器通过参数提供多种风格, 也避免同源片段被重复拼接导致函数重定义。
-        List<Integer> functionIndices = new ArrayList<>();
+        List<DynamicCamo.Entry> entries = new ArrayList<>(definitions.size());
+        // 每份源码只有一个调用点。按款式传入常量会让驱动为每款涂装内联整个着色器。
         Map<String, Integer> functionsBySource = new LinkedHashMap<>();
         for (CamoDefinition definition : definitions) {
             Integer functionIndex = functionsBySource.get(definition.shaderSource());
@@ -111,29 +111,26 @@ public final class CamoShaderBuilder {
                 functionsBySource.put(definition.shaderSource(), index);
                 functionIndex = index;
             }
-            valid.add(definition);
-            functionIndices.add(functionIndex);
+            entries.add(new DynamicCamo.Entry(entries.size() + 1, functionIndex, definition));
         }
-        if (valid.isEmpty()) {
+        if (entries.isEmpty()) {
             LOGGER.warn("taczfixes: dynamic camo skipped, every shader snippet failed to compile");
             return null;
         }
 
-        camoBlock.append("\nvec4 ").append(FUNCTION_NAME).append("Dispatch(vec2 uv, float t) {\n");
-        for (int i = 0; i < valid.size(); i++) {
-            CamoDefinition definition = valid.get(i);
-            camoBlock.append("    if (CamoIndex == ").append(i + 1).append(") {\n");
-            if (definition.metallic() >= 0) {
-                camoBlock.append("        taczfixesMetallic = ").append(definition.metallic()).append(";\n");
-            }
-            if (definition.roughness() >= 0) {
-                camoBlock.append("        taczfixesRoughness = ").append(definition.roughness()).append(";\n");
-            }
-            camoBlock.append("        return taczfixesCamo_")
-                    .append(functionIndices.get(i)).append("(uv, t, ")
-                    .append(definition.paramLiteral(0)).append(", ")
-                    .append(definition.paramLiteral(1)).append(", ")
-                    .append(definition.paramLiteral(2)).append(");\n    }\n");
+        camoBlock.append("""
+
+                uniform vec4 CamoParam0;
+                uniform vec4 CamoParam1;
+                uniform vec4 CamoParam2;
+                uniform vec2 CamoMaterial;
+                vec4 taczfixesCamoDispatch(vec2 uv, float t) {
+                    taczfixesMetallic = CamoMaterial.x;
+                    taczfixesRoughness = CamoMaterial.y;
+                """);
+        for (int function : functionsBySource.values()) {
+            camoBlock.append("    if (CamoIndex == ").append(function).append(") return taczfixesCamo_")
+                    .append(function).append("(uv, t, CamoParam0, CamoParam1, CamoParam2);\n");
         }
         camoBlock.append("    return vec4(0.0);\n}\n");
 
@@ -151,6 +148,11 @@ public final class CamoShaderBuilder {
         }
         root.addProperty("vertex", "taczfixes:" + name);
         root.addProperty("fragment", "taczfixes:" + name);
+        JsonArray uniforms = root.getAsJsonArray("uniforms");
+        for (int i = 0; i < CamoDefinition.MAX_PARAMS; i++) {
+            uniforms.add(vectorUniform("CamoParam" + i, 4, 0f));
+        }
+        uniforms.add(vectorUniform("CamoMaterial", 2, -1f));
         Map<ResourceLocation, byte[]> generated = new LinkedHashMap<>();
         generated.put(resource("shaders/core/" + name + ".json"),
                 GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
@@ -169,19 +171,24 @@ public final class CamoShaderBuilder {
         try {
             instance = new ShaderInstance(generatedProvider, shaderId, DefaultVertexFormat.NEW_ENTITY);
         } catch (Throwable t) {
-            LOGGER.error("taczfixes: dynamic camo program failed to compile ({} camo(s) discarded): {}", valid.size(), t.toString());
+            LOGGER.error("taczfixes: dynamic camo program failed to compile ({} camo(s) discarded): {}", entries.size(), t.toString());
             return null;
         }
-        List<DynamicCamo.Entry> entries = new ArrayList<>(valid.size());
-        for (int i = 0; i < valid.size(); i++) {
-            CamoDefinition definition = valid.get(i);
-            entries.add(new DynamicCamo.Entry(i + 1, definition.id(), definition.nameKey(), definition.localizedName(),
-                    definition.strength(), definition.emissive(), definition.projection(), definition.rarity(),
-                    definition.shaderSource().contains("taczfixesEvents")));
-        }
-        LOGGER.info("taczfixes: dynamic camo program built with {} entries ({} rejected snippet(s))",
-                entries.size(), definitions.size() - valid.size());
+        LOGGER.info("taczfixes: dynamic camo program built in {} ms with {} entries, {} shaders ({} rejected entries)",
+                (System.nanoTime() - start) / 1_000_000, entries.size(), functionsBySource.size(),
+                definitions.size() - entries.size());
         return new Result(instance, List.copyOf(entries));
+    }
+
+    private static JsonObject vectorUniform(String name, int count, float value) {
+        JsonObject uniform = new JsonObject();
+        uniform.addProperty("name", name);
+        uniform.addProperty("type", "float");
+        uniform.addProperty("count", count);
+        JsonArray values = new JsonArray();
+        for (int i = 0; i < count; i++) values.add(value);
+        uniform.add("values", values);
+        return uniform;
     }
 
     /** 逐条预编译, 坏片段只丢这一条, 不拖垮整批迷彩。 */

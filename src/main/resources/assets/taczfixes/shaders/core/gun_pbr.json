@@ -8,7 +8,7 @@
         { "name": "Sampler4" }, { "name": "Sampler5" }, { "name": "Sampler6" }, { "name": "Sampler7" },
         { "name": "LaserScopeMask" },
         { "name": "GunOpacityMask" },
-        { "name": "Decal0" }, { "name": "Decal1" }, { "name": "Decal2" }, { "name": "Decal3" }
+        { "name": "DecalAtlas" }
     ],
     "uniforms": [
         { "name": "DecalCount", "type": "int", "count": 1, "values": [0] },
@@ -16,6 +16,10 @@
         { "name": "DecalFrame1", "type": "matrix4x4", "count": 16, "values": [0.0] },
         { "name": "DecalFrame2", "type": "matrix4x4", "count": 16, "values": [0.0] },
         { "name": "DecalFrame3", "type": "matrix4x4", "count": 16, "values": [0.0] },
+        { "name": "DecalRect0", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
+        { "name": "DecalRect1", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
+        { "name": "DecalRect2", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
+        { "name": "DecalRect3", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
         { "name": "PackPass", "type": "int", "count": 1, "values": [0] },
         { "name": "PbrLighting", "type": "int", "count": 1, "values": [1] },
         { "name": "OpacityPass", "type": "int", "count": 1, "values": [0] },
@@ -39,6 +43,7 @@
         { "name": "FinishActions", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
         { "name": "FinishPlacement", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
         { "name": "MoonFrame", "type": "matrix4x4", "count": 16, "values": [0.0] },
+    { "name": "LegendMount", "type": "float", "count": 4, "values": [1.0, 1.0, 1.0, 0.0] },
         { "name": "FinishDynamics", "type": "float", "count": 2, "values": [0.0, 0.0] },
         { "name": "CamoCombat", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
         { "name": "CamoHandling", "type": "float", "count": 2, "values": [0.0, 0.0] },

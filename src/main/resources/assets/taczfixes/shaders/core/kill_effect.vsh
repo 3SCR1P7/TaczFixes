@@ -290,6 +290,148 @@ vec4 icePosition() {
     return sprite(Origin + offset * scale, vec2(size * scale), vec2(1, 0), 0.22);
 }
 
+// The blades open in the viewer's plane. Loose chips orbit in world space, then
+// leave the core on ballistic arcs at the same instant as the starburst.
+vec4 obsidianPosition() {
+    float scale = min(Scale, 0.265 * length(Origin));
+    if (layer == 0) {
+        vec3 ground = vec3(local.x * 2.64, 0.045, local.y * 2.64);
+        return Projection * View * vec4(Origin + ground * scale, 1.0);
+    }
+    float rise = easeOut(Age / 0.28);
+    float fold = smoothstep(0.45, 0.60, Age);
+    float burst = max(Age - 0.60, 0.0);
+    float height = 0.42 + 1.29 * rise - 0.21 * fold;
+    vec3 core = Origin + vec3(0.0, height * scale, 0.0);
+    if (layer < 0 && layer >= -8) {
+        float blade = float(-layer - 1);
+        float shortBlade = mod(blade, 2.0);
+        float open = easeOut((Age - 0.065 * shortBlade) / 0.28);
+        float angle = 0.785398 * blade - 1.26 * (1.0 - open) + 0.64 * (Age - 0.32) + 1.04 * fold;
+        vec3 p = Position;
+        p.y *= 1.04 - 0.38 * shortBlade;
+        p.xz = turn((1.0 - open + fold) * 1.46) * p.xz;
+        p.y += 0.34 + 0.061 * sin(18.0 * Age + shortBlade * 3.14);
+        p.xy = turn(angle) * p.xy;
+        p.yz = turn(0.21 * sin(8.0 * Age)) * p.yz;
+        viewPosition = (View * vec4(core, 1.0)).xyz + p * (scale * open * (1.0 - fold));
+        return Projection * vec4(viewPosition, 1.0);
+    }
+    if (layer == 1) {
+        float size = (0.25 + 1.79 * rise - 1.66 * fold + 2.56 * easeOut(burst / 0.25)) * scale;
+        return sprite(core, vec2(size), vec2(1, 0), 0.72);
+    }
+
+    float id = float(abs(layer)) + (layer < 0 ? 98.0 : 0.0);
+    float seed = random(id);
+    float speed = random(id + 81.0);
+    float phase = random(id + 133.0);
+    float t = clamp(burst / (0.23 + 0.17 * seed), 0.0, 1.0);
+    float windup = easeOut((Age - 0.17 * phase) / 0.32);
+    float angle = 2.39996 * id + (3.4 + 2.2 * phase) * min(Age, 0.60) + 1.71 * fold;
+    float radius = (0.84 + 1.38 * speed) * windup * (1.0 - fold) + (0.68 + 1.88 * speed) * easeOut(t);
+    float lift = (phase - 0.5) * 2.85 * windup * (1.0 - fold) + (5.5 * phase - 1.3) * t - 2.28 * t * t;
+    vec3 offset = vec3(cos(angle) * radius, max(0.06 - height, lift), sin(angle) * radius);
+    float size = windup * (1.0 - smoothstep(0.50, 1.0, t));
+    if (layer < 0) {
+        vec3 shard = Position;
+        shard.xy = turn(phase * 9.0 + 5.0 * Age + 8.0 * t) * shard.xy;
+        shard.xz = turn(angle - 7.0 * t) * shard.xz;
+        float spread = 1.0 - fold + smoothstep(0.055, 0.27, t);
+        offset += shard * (0.105 + 0.21 * seed) * size * spread;
+        viewPosition = (View * vec4(core + offset * scale, 1.0)).xyz;
+        return Projection * vec4(viewPosition, 1.0);
+    }
+    vec3 motion = burst > 0.0 ? offset : vec3(-sin(angle), 0.0, cos(angle));
+    vec2 axis = (mat3(View) * motion).xy;
+    axis = length(axis) < 0.001 ? vec2(1, 0) : normalize(axis);
+    spark = vec3(seed, speed, t);
+    vec2 extent = layer < 52 ? vec2(0.12 + 0.24 * speed, 0.029) : vec2(0.056 + 0.11 * phase);
+    size *= 1.0 - fold + smoothstep(0.0, 0.09, t);
+    return sprite(core + offset * scale, extent * (scale * size), axis, 0.14);
+}
+
+// Each aircraft passes to one side of the impact point. Sample the same banked
+// frame at earlier times for both engine trails, independent of the frame rate.
+mat3 flightFrame(float plane, float t, out vec3 center) {
+    mat2 bearing = turn(0.19 + plane * 2.094395);
+    center = vec3(7.2 * t, 1.57 + 0.175 * plane + 11.0 * t * t, 1.06 + 1.4 * t * t);
+    center.xz = bearing * center.xz;
+    vec3 forward = vec3(7.2, 22.0 * t, 2.8 * t);
+    forward.xz = bearing * forward.xz;
+    forward = normalize(forward);
+    vec3 right = normalize(cross(forward, vec3(0, 1, 0)));
+    vec3 up = cross(right, forward);
+    mat2 bank = turn(0.38 + 0.58 * sin(6.7 * t));
+    return mat3(right * bank[0].x + up * bank[0].y, right * bank[1].x + up * bank[1].y, -forward);
+}
+
+vec4 fleetPosition() {
+    float scale = min(Scale, 0.235 * length(Origin));
+    vec3 impact = vec3(0.0, 0.56, 0.0);
+    if (layer == 0) {
+        vec3 ground = vec3(local.x * 2.83, 0.045, local.y * 2.83);
+        return Projection * View * vec4(Origin + ground * scale, 1.0);
+    }
+    if (layer == 1) {
+        float size = 0.55 + 1.98 * easeOut((Age - 0.36) / 0.24);
+        return sprite(Origin + impact * scale, vec2(size * scale), vec2(1, 0), 0.57);
+    }
+    if (layer < 50) {
+        // 2..4 jump rings, 5..7 gunfire, 8..13 nozzles, 14..49 six segments per nozzle.
+        int engine = layer < 14 ? layer - 8 : (layer - 14) / 6;
+        int index = layer < 0 ? -layer - 1 : layer < 8 ? (layer - 2) % 3 : engine / 2;
+        float plane = float(index);
+        float t = Age - 0.42 - 0.04 * plane;
+        float trail = layer < 14 ? 0.0 : (float((layer - 14) % 6) + 0.5 * (local.y + 1.0)) / 6.0;
+        float sampleTime = layer >= 2 && layer < 5 ? -0.37 : t - trail * 0.16;
+        vec3 center;
+        mat3 frame = flightFrame(plane, sampleTime, center);
+        vec3 point;
+        spark.x = t;
+        if (layer < 0) {
+            local = vec2(2.0 * (float(layer) - UV0.x), UV0.y);
+            point = center + frame * (Position * 0.37);
+        } else if (layer < 5) {
+            float open = easeOut((t + 0.42) / 0.075) * (1.0 - smoothstep(-0.31, -0.16, t));
+            point = center + frame * vec3(local * (1.49 * open), 0.0);
+        } else if (layer < 8) {
+            vec3 muzzle = center + frame * vec3(0.0, -0.11, -0.35);
+            vec3 side = cross(muzzle - impact, Origin + impact * scale);
+            float beam = smoothstep(-0.19, -0.15, t) * (1.0 - smoothstep(-0.057, 0.005, t));
+            detail = beam;
+            point = mix(impact, muzzle, 0.5 * (local.y + 1.0));
+            point += side / max(length(side), 0.001) * (0.094 * beam * local.x);
+        } else {
+            float side = engine % 2 == 0 ? -1.0 : 1.0;
+            point = center + frame * (vec3(side * 0.31244, 0.009, 1.63) * 0.37);
+            float burn = smoothstep(-0.314, -0.258, sampleTime) * (1.0 - smoothstep(0.28, 0.384, t));
+            detail = burn;
+            if (layer < 14) return sprite(Origin + point * scale, vec2(0.15 * scale * burn), vec2(1, 0), 0.12);
+            vec3 across = cross(frame[2], Origin + point * scale);
+            point += across / max(length(across), 0.001) * (0.067 * burn * (1.0 - 0.79 * trail) * local.x);
+            local.y = trail;
+        }
+        viewPosition = (View * vec4(Origin + point * scale, 1.0)).xyz;
+        return Projection * vec4(viewPosition, 1.0);
+    }
+    float id = float(layer);
+    float seed = random(id);
+    float speed = random(id + 48.0);
+    float angle = 2.39996 * id;
+    float t = clamp((Age - 0.37 - 0.078 * random(id + 91.0)) / (0.33 + 0.21 * seed), 0.0, 1.0);
+    float radius = (0.52 + 1.88 * speed) * easeOut(t);
+    float lift = (3.4 + 4.3 * seed) * t - 7.8 * t * t;
+    vec3 offset = vec3(cos(angle) * radius, max(-0.49, lift), sin(angle) * radius);
+    vec3 velocity = vec3(cos(angle) * (1.0 - t), 0.65 + seed - 3.2 * t, sin(angle) * (1.0 - t));
+    vec2 axis = (mat3(View) * velocity).xy;
+    axis = length(axis) < 0.001 ? vec2(1, 0) : normalize(axis);
+    float size = smoothstep(0.0, 0.069, t) * (1.0 - smoothstep(0.49, 1.0, t));
+    spark = vec3(seed, speed, t);
+    vec2 extent = vec2(0.09 + 0.26 * speed * (1.0 - t), 0.036 + 0.025 * seed);
+    return sprite(Origin + (impact + offset) * scale, extent * (scale * size), axis, 0.15);
+}
+
 void main() {
     layer = int(UV0.x);
     local = Position.xy;
@@ -299,6 +441,11 @@ void main() {
     spark = vec3(0.0);
     // Share the exact instant of the implosion across the disk, ground and particle passes.
     blastTime = (Age - 0.76) / 0.24;
+    if (Effect == 10 || Effect == 11) {
+        viewPosition = vec3(0.0);
+        gl_Position = Effect == 10 ? obsidianPosition() : fleetPosition();
+        return;
+    }
     if (Effect == 8 || Effect == 9) {
         viewPosition = vec3(0.0);
         gl_Position = Effect == 8 ? starryPosition() : icePosition();

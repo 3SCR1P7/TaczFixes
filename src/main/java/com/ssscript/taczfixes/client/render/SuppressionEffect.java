@@ -83,7 +83,7 @@ public final class SuppressionEffect {
         uAbOpacity = uDarken = uDarkenMaskStart = uDarkenOpacity = uAberration = null;
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "suppress_blur"), DefaultVertexFormat.POSITION_TEX),
-                s -> {
+                ShaderWarmup.afterLoad(s -> {
                     shader = s;
                     uMaskStart = s.safeGetUniform("MaskStart");
                     uMaskStartWeak = s.safeGetUniform("MaskStartWeak");
@@ -93,7 +93,7 @@ public final class SuppressionEffect {
                     uDarkenMaskStart = s.safeGetUniform("DarkenMaskStart");
                     uDarkenOpacity = s.safeGetUniform("DarkenOpacity");
                     uAberration = s.safeGetUniform("Aberration");
-                });
+                }));
     }
 
     /**

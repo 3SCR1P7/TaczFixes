@@ -9,6 +9,7 @@ import com.tacz.guns.client.model.bedrock.BedrockPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -86,6 +87,18 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
 
     static void ornamentVertex(VertexConsumer buffer, Vector3f position, float u, float v, int overlay) {
         buffer.addVertex(position.x, position.y, position.z, -1, u, v, overlay, 0x00F000F0, 0, 0, 1);
+    }
+
+    static void legendVertex(VertexConsumer buffer, Vector3f point, float u, float v, int overlay,
+                             float power, float along, float gate) {
+        legendVertex(buffer, point, u, v, overlay, power, along, gate, 0, 0, 1);
+    }
+
+    static void legendVertex(VertexConsumer buffer, Vector3f point, float u, float v, int overlay,
+                             float power, float along, float gate, float nx, float ny, float nz) {
+        int color = net.minecraft.util.FastColor.ARGB32.colorFromFloat(1.0f,
+                Mth.clamp(power, 0, 1), Mth.clamp(along, 0, 1), Mth.clamp(gate, 0, 1));
+        buffer.addVertex(point.x, point.y, point.z, color, u, v, overlay, 0x00F000F0, nx, ny, nz);
     }
 
     public PoseStack.Pose prepare(BedrockPart part, PoseStack.Pose pose) {

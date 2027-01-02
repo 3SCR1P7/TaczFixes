@@ -4,6 +4,8 @@ import com.ssscript.taczfixes.common.util.TaczItemCompat;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.ssscript.taczfixes.client.render.PbrRenderer;
+import com.ssscript.taczfixes.client.util.refit.CustomSlotAimMatrix;
 import com.ssscript.taczfixes.client.util.refit.ScopeSwitchState;
 import com.ssscript.taczfixes.common.data.GunPosAlterManager;
 import com.ssscript.taczfixes.common.util.AttachmentGroupOffsetHelper;
@@ -17,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.EnumMap;
@@ -85,14 +88,7 @@ public class MixinFirstPersonRenderGunEventAimScope {
         if (gunStack == null || gunStack.isEmpty()) return base;
         IGun gun = IGun.getIGunOrNull(gunStack);
         if (gun == null) return base;
-        EnumMap<AttachmentType, ItemStack> attachments = new EnumMap<>(AttachmentType.class);
-        for (AttachmentType type : AttachmentType.values()) {
-            ItemStack attachment = TaczItemCompat.getAttachment(gun, gunStack, type);
-            if (attachment != null && !attachment.isEmpty()) {
-                attachments.put(type, attachment);
-            }
-        }
-        float[] sum = AttachmentGroupOffsetHelper.sumOffsets(attachments, AttachmentType.SCOPE.name().toLowerCase(Locale.ROOT));
+        float[] sum = taczfixes$sumOffsets(gun, gunStack, AttachmentType.SCOPE.name().toLowerCase(Locale.ROOT));
         float x = sum == null ? 0.0F : sum[0];
         float y = sum == null ? 0.0F : sum[1];
         float z = sum == null ? 0.0F : sum[2];
@@ -106,26 +102,30 @@ public class MixinFirstPersonRenderGunEventAimScope {
         return v;
     }
 
-    /**
-     * iron_view: 机瞄(未安装瞄具, mountOffset 为 null)时, 按 group_offset.iron_view 平移开镜瞄准定位(机瞄相机)。
-     * 与 scope 的 mountOffset 写入方式一致: 平移前置, 偏移量按 (-x/16, -y/16, -z/16) 写入。
-     */
+    /** 在 TaCZ 和自定义槽的切镜插值前，确定机瞄的最终位置。 */
     @WrapOperation(method = "applyFirstPersonPositioningTransform",
             at = @At(value = "INVOKE", target = "Lcom/tacz/guns/client/event/FirstPersonRenderGunEvent;getPositioningNodeInverse(Ljava/util/List;Lorg/joml/Vector3f;I)Lorg/joml/Matrix4f;"),
             require = 0, remap = false)
-    private static Matrix4f taczfixes$ironViewOffset(List<BedrockPart> path, Vector3f mountOffset, int viewIndex,
+    private static Matrix4f taczfixes$ironViewOffset(List<BedrockPart> path, Vector3f mountOffset, int mountIndex,
                                                      Operation<Matrix4f> original,
                                                      @Local(argsOnly = true) ItemStack gunStack,
                                                      @Local(argsOnly = true) com.tacz.guns.client.model.BedrockGunModel model) {
-        Matrix4f matrix = original.call(path, mountOffset, viewIndex);
-        // 激活自定义瞄具槽时, 把"标准挂载点 -> 自定义槽"的刚体修正折叠进 TaCZ 的瞄准矩阵:
-        // 之后开镜位移/进度/组合瞄具切视图的旋转+位移都由 TaCZ 自己的逻辑驱动。
-        Matrix4f custom = com.ssscript.taczfixes.client.util.refit.CustomSlotAimMatrix
-                .applyToPositioningMatrix(model, gunStack, matrix);
-        if (custom != null) return custom;
-        if (mountOffset != null || gunStack == null || gunStack.isEmpty()) return matrix;
-        IGun gun = IGun.getIGunOrNull(gunStack);
-        if (gun == null) return matrix;
+        Matrix4f matrix = original.call(path, mountOffset, mountIndex);
+        // 瞄具也可能没有挂载偏移。只有机瞄直接使用模型缓存的 iron_view 路径。
+        if (path != null && !path.isEmpty() && path == model.getIronSightPath()) {
+            IGun gun = IGun.getIGunOrNull(gunStack);
+            if (gun != null) {
+                float[] sum = taczfixes$sumOffsets(gun, gunStack, "iron_view");
+                if (sum != null) matrix.translateLocal(-sum[0] / 16f, -sum[1] / 16f, -sum[2] / 16f);
+                PbrRenderer.adjustIronView(model, gunStack, matrix);
+            }
+        }
+        Matrix4f custom = CustomSlotAimMatrix.applyToPositioningMatrix(model, gunStack, matrix);
+        return custom != null ? custom : matrix;
+    }
+
+    @Unique
+    private static float[] taczfixes$sumOffsets(IGun gun, ItemStack gunStack, String group) {
         EnumMap<AttachmentType, ItemStack> attachments = new EnumMap<>(AttachmentType.class);
         for (AttachmentType type : AttachmentType.values()) {
             ItemStack attachment = TaczItemCompat.getAttachment(gun, gunStack, type);
@@ -133,10 +133,6 @@ public class MixinFirstPersonRenderGunEventAimScope {
                 attachments.put(type, attachment);
             }
         }
-        float[] sum = AttachmentGroupOffsetHelper.sumOffsets(attachments, "iron_view");
-        if (sum == null) return matrix;
-        return new Matrix4f()
-                .translate(-sum[0] / 16.0F, -sum[1] / 16.0F, -sum[2] / 16.0F)
-                .mul(matrix);
+        return AttachmentGroupOffsetHelper.sumOffsets(attachments, group);
     }
 }

@@ -53,7 +53,7 @@ uniform float SSRHitThickness;
 uniform vec2 ScreenSize;
 uniform float Time;
 // 动态迷彩: 由 PbrRenderer 按当前渲染物品的 NBT 逐次绘制写入。
-//   CamoIndex    = 当前迷彩序号(0=无), 对应生成程序里的 dispatch 分支
+//   CamoIndex    = 当前片段编号(0=无)，同源涂装共用一个分支
 //   CamoStrength = 该迷彩定义的混合强度(0..1)
 //   CamoEmissive = 该迷彩定义的自发光倾向(0..1), 亮带同时进泛光
 uniform int CamoIndex;
@@ -102,8 +102,9 @@ in vec3 finishPosition;
 in vec3 decalPosition;
 flat in int decalFace;
 uniform int DecalCount;
-uniform sampler2D Decal0, Decal1, Decal2, Decal3;
+uniform sampler2D DecalAtlas;
 uniform mat4 DecalFrame0, DecalFrame1, DecalFrame2, DecalFrame3;
+uniform vec4 DecalRect0, DecalRect1, DecalRect2, DecalRect3;
 in float skyExposure;
 in vec3 viewPosition;
 in vec3 viewNormal;
@@ -555,7 +556,7 @@ void writeSurface(vec3 color, float alpha, vec3 glow, float fog, float depth) {
 // Project in rest space, before lighting, directly onto the existing surface fragments.
 // Unfold a neighboring face about the intersection of its plane with the placement plane.
 // At a right angle, a millimeter on the side consumes a millimeter of the same artwork.
-void applyDecal(sampler2D image, mat4 frame, vec3 face, inout vec3 pigment, inout vec3 scene,
+void applyDecal(sampler2D image, vec4 rect, mat4 frame, vec3 face, inout vec3 pigment, inout vec3 scene,
                 inout vec3 glow, inout vec3 fill) {
     vec3 delta = decalPosition - frame[0].xyz;
     float alignment = clamp(dot(face, frame[3].xyz), -1.0, 1.0);
@@ -570,7 +571,9 @@ void applyDecal(sampler2D image, mat4 frame, vec3 face, inout vec3 pigment, inou
     vec2 local = vec2(dot(delta, frame[1].xyz), dot(delta, frame[2].xyz));
     if (any(greaterThan(abs(local), vec2(0.5)))) return;
     vec2 border = 0.5 / vec2(textureSize(image, 0));
-    vec4 ink = textureLod(image, clamp(local + 0.5, border, 1.0 - border), 0.0);
+    vec2 localUv = clamp(local + 0.5, border / max(rect.zw, vec2(0.000001)),
+            1.0 - border / max(rect.zw, vec2(0.000001)));
+    vec4 ink = textureLod(image, rect.xy + localUv * rect.zw, 0.0);
     float opacity = ink.a * frame[0].w;
 #ifdef TACZFIXES_REACTIVE_FINISH
     rfCandyCoat *= 1.0 - opacity;
@@ -609,6 +612,7 @@ void main() {
     }
 #ifdef TACZFIXES_REACTIVE_FINISH
     rfViewPosition = viewPosition;
+    rfViewNormal = viewNormal;
     if (decalFace < 0) {
         if (OpacityPass > 1) discard;
         float retract = clamp(1.0 - rawVertexColor.a, 0.0, 1.0);
@@ -675,13 +679,24 @@ void main() {
         if (!sideSurface) slope = finishSlope(face);
         modelUV = finishPosition.zy + finishPosition.x * slope;
     }
-    if (ChallengeCamo == 1 || ChallengeCamo == 3) {
+    bool reward = ChallengeCamo == 1 || ChallengeCamo == 3;
+    float lum = 0.0;
+    vec4 paint = vec4(0.0);
+    if (CamoIndex > 0) {
+        lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
+        vec2 camoUV = modelUV;
+        if (!reward) {
+            taczfixesEvents = TaczfixesCamoEvents(CamoCombat.x, CamoCombat.y, CamoCombat.z, CamoHandling.x, CamoHandling.y);
+            lum = clamp(lum, 0.0, 1.0);
+            if (ChallengeCamo != 2 || !projected) {
+                camoUV = texCoord0 + (lum - 0.5) * 0.030 * vec2(1.0, 0.55);
+            }
+        }
+        // Keep one call site for the entire shader library, including pack-defined finishes.
+        paint = taczfixesCamoDispatch(camoUV, Time);
+    }
+    if (reward) {
         // Reward shaders return paint RGB and a separate, narrow luminous detail mask.
-#ifdef TACZFIXES_REACTIVE_FINISH
-        rfViewNormal = viewNormal;
-#endif
-        vec4 paint = taczfixesCamoDispatch(modelUV, Time);
-        float lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
         float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
         float coverage = smoothstep(0.018, 0.13, lum) * (1.0 - smoothstep(0.55, 0.86, lum));
         coverage *= 1.0 - 0.82 * smoothstep(0.16, 0.48, chroma);
@@ -696,11 +711,17 @@ void main() {
             finish = paint.rgb * (0.77 + 0.72 * lum) + (base.rgb - vec3(lum)) * 0.13;
             camoCoverage = coverage;
             rfCandyCoat = smoothstep(0.0, 0.88, coverage) * (1.0 - barrelHeat * barrelHeat);
-        } else if (ChallengeCamo == 3 && projected) {
+        } else if (ChallengeCamo == 3 && projected && !rfModelCoat) {
             coverage *= smoothstep(0.038, 0.112, lum);
             rfIceCoverage = coverage;
             iceLight = 0.84 + 0.10 * paint.a;
             finish = paint.rgb * (0.78 + 0.68 * lum) + (base.rgb - vec3(lum)) * 0.12;
+            camoCoverage = coverage;
+        } else if (rfModelCoat && projected) {
+            // Black Obsidian Stars is a full receiver re-shell. Its dark plates must
+            // still cover black polymer, timber and muzzle/stock parts of the source gun.
+            coverage = CamoStrength * smoothstep(0.52, 0.98, base.a);
+            finish = paint.rgb * (0.82 + 0.40 * lum) + 0.045 * (base.rgb - vec3(lum));
             camoCoverage = coverage;
         } else if (rfNightCoat) {
             // The sky is seen through the receiver. Keep just enough relief to read the hardware.
@@ -726,30 +747,24 @@ void main() {
 #endif
         camoGlow = paint.rgb * finishPolish * CamoEmissive;
     } else if (CamoIndex > 0) {
-        taczfixesEvents = TaczfixesCamoEvents(CamoCombat.x, CamoCombat.y, CamoCombat.z, CamoHandling.x, CamoHandling.y);
-        float camoLum = clamp(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-        // The model projection must stay continuous across UV islands and changes in albedo.
-        vec2 camoUV = ChallengeCamo == 2 && projected
-                ? modelUV : texCoord0 + (camoLum - 0.5) * 0.030 * vec2(1.0, 0.55);
-        vec4 camoCol = taczfixesCamoDispatch(camoUV, Time);
-        float camoW = clamp(camoCol.a * CamoStrength, 0.0, 1.0);
+        float camoW = clamp(paint.a * CamoStrength, 0.0, 1.0);
         if (camoW > 0.002) {
             camoCoverage = camoW;
             // 与参考实现同款明暗模板: 暗部保底 0.45、亮部可到 1.35
-            float camoShape = 0.45 + 0.90 * pow(camoLum, 0.86);
-            vec3 pigment = camoCol.rgb * camoShape;
+            float camoShape = 0.45 + 0.90 * pow(lum, 0.86);
+            vec3 pigment = paint.rgb * camoShape;
             if (PackPass != 0) packColor = packPigment(packColor, base.rgb, pigment, camoW, 0.0);
             base.rgb = mix(base.rgb, pigment, camoW);
             // 只有"亮带"才发光(亮带扫到哪亮到哪)
-            float camoEmi = smoothstep(0.42, 1.05, max(camoCol.r, max(camoCol.g, camoCol.b)));
-            camoGlow = camoCol.rgb * camoW * CamoEmissive * camoEmi;
+            float camoEmi = smoothstep(0.42, 1.05, max(paint.r, max(paint.g, paint.b)));
+            camoGlow = paint.rgb * camoW * CamoEmissive * camoEmi;
         }
     }
     if (DecalCount > 0 && projected) {
-        applyDecal(Decal0, DecalFrame0, face, base.rgb, packColor, camoGlow, camoFill);
-        if (DecalCount > 1) applyDecal(Decal1, DecalFrame1, face, base.rgb, packColor, camoGlow, camoFill);
-        if (DecalCount > 2) applyDecal(Decal2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
-        if (DecalCount > 3) applyDecal(Decal3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
+        applyDecal(DecalAtlas, DecalRect0, DecalFrame0, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 1) applyDecal(DecalAtlas, DecalRect1, DecalFrame1, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 2) applyDecal(DecalAtlas, DecalRect2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
+        if (DecalCount > 3) applyDecal(DecalAtlas, DecalRect3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
     }
     vec4 specular = HasSpecular != 0 ? texture(Sampler3, texCoord0) : vec4(0.0, 0.0, 0.0, 1.0);
     float emission = max(float(illuminatedGroup),

@@ -2,8 +2,10 @@ package com.ssscript.taczfixes.client.render;
 
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.common.util.GunArchive;
+import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
@@ -15,7 +17,7 @@ record FinishPlacement(float side, float height, float length, float scale, floa
     static FinishPlacement resolve(ItemStack item, DynamicCamo.Entry entry) {
         if (entry.projection() != DynamicCamo.Projection.REWARD || !(item.getItem() instanceof IGun)) return NONE;
         String id = entry.id().toString();
-        if (GunArchive.isCreativeFinish(id)) return place(item, 0, 0);
+        if (GunArchive.isCreativeFinish(id)) return place(item, 0, 0, GunArchive.BLACK_OBSIDIAN_STARS.equals(id));
         var challenge = GunArchive.camoRequirement(id);
         if (challenge == null) return NONE;
         // These coordinates belong to the artwork. Repeating patterns have no focal point.
@@ -38,13 +40,32 @@ record FinishPlacement(float side, float height, float length, float scale, floa
     }
 
     private static FinishPlacement place(ItemStack item, float focusZ, float focusY) {
+        return place(item, focusZ, focusY, false);
+    }
+
+    private static FinishPlacement place(ItemStack item, float focusZ, float focusY, boolean armor) {
         var display = TimelessAPI.getGunDisplay(item).orElse(null);
         if (display == null || display.getGunModel() == null) return NONE;
-        FinishGeometry body = FinishGeometry.find(display.getGunModel());
+        var model = display.getGunModel();
+        FinishGeometry body = armor ? FinishGeometry.armor(model, stockNode(item)) : FinishGeometry.find(model);
         if (body == null) return NONE;
         float scale = body.scale();
         return new FinishPlacement(body.side(), body.height() - focusY * scale,
                 body.length() - focusZ * scale, scale, focusZ, focusY, body.mount());
+    }
+
+    static String stockNode(ItemStack item) {
+        IGun gun = (IGun) item.getItem();
+        var id = gun.getAttachmentId(item, AttachmentType.STOCK);
+        if (id == null || DefaultAssets.isEmptyAttachmentId(id)) {
+            id = gun.getBuiltInAttachmentId(item, AttachmentType.STOCK);
+        }
+        if (id == null || DefaultAssets.isEmptyAttachmentId(id)) return "stock_default";
+        // Only a stock built into the gun mesh can carry the tail plates. A separate
+        // attachment's adapter is just a mounting point, even when it has visible cubes.
+        var index = TimelessAPI.getClientAttachmentIndex(id).orElse(null);
+        if (index == null || index.getAdapterNodeName() == null) return null;
+        return index.getAttachmentModel() == null ? index.getAdapterNodeName() : null;
     }
 
     void applyTo(Matrix4f anchor) {

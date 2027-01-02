@@ -13,7 +13,7 @@ import java.util.List;
  * <ul>
  *   <li>资源重载的 prepare 阶段把枪包扫描结果 {@link #stage(List)} 进来(此时还未重编译着色器);</li>
  *   <li>原版 shader 重载时 {@link CamoShaderBuilder} 用这些定义生成程序, 成功后 {@link #publish} 条目;</li>
- *   <li>渲染时按当前渲染物品 NBT 里的迷彩 id 查 index, 写进 CamoIndex uniform。</li>
+ *   <li>渲染时按物品的迷彩 id 查条目，上传共享片段编号和该款迷彩的参数。</li>
  * </ul>
  * 全部只在客户端使用。
  */
@@ -39,9 +39,17 @@ public final class DynamicCamo {
         }
     }
 
-    /** index 从 1 开始, 0 表示无迷彩。 */
+    /** index 是列表序号，function 是相同 GLSL 片段共用的编号，二者均从 1 开始。 */
     public record Entry(int index, ResourceLocation id, String nameKey, String localizedName,
-                        float strength, float emissive, Projection projection, Rarity rarity, boolean usesEvents) {
+                        float strength, float emissive, Projection projection, Rarity rarity, boolean usesEvents,
+                        int function, float[][] params, float metallic, float roughness) {
+        Entry(int index, int function, CamoDefinition definition) {
+            this(index, definition.id(), definition.nameKey(), definition.localizedName(),
+                    definition.strength(), definition.emissive(), definition.projection(), definition.rarity(),
+                    definition.shaderSource().contains("taczfixesEvents"), function, definition.params(),
+                    definition.metallic(), definition.roughness());
+        }
+
         public Component displayName() {
             return localizedName != null ? Component.literal(localizedName) : Component.translatable(nameKey);
         }
