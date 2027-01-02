@@ -46,6 +46,11 @@ record ShellReloadPose(LoadingHand loadingHand, float weight) {
                     || name.contains("reloadinsert") || name.contains("reloadcycle");
         }
 
+        private static boolean isReload(String name) {
+            return name.contains("reload") || name.contains("loadshell") || name.contains("insertshell")
+                    || name.contains("reloadinsert") || name.contains("reloadcycle");
+        }
+
         private LoadingHand loadingHand(ObjectAnimation loop) {
             LoadingHand cached = loadingHands.get(loop);
             if (cached != null) return cached;
@@ -72,7 +77,6 @@ record ShellReloadPose(LoadingHand loadingHand, float weight) {
             ObjectAnimation loop = loops.fallback;
             boolean reloading = reloading(OffhandDisplayManager.isActiveModel(model)
                     ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
-            if (loop == null && !reloading) return NONE;
             for (ObjectAnimationRunner current : access.dualWield$getCurrentRunners()) {
                 if (current == null) continue;
                 ObjectAnimationRunner runner = current.isTransitioning() ? current.getTransitionTo() : current;
@@ -90,10 +94,21 @@ record ShellReloadPose(LoadingHand loadingHand, float weight) {
                     BedrockPart root = model.getRootNode();
                     if (root == null && loops.rig.bodyPath() != null) root = loops.rig.bodyPath()[0];
                     if (!current.isTransitioning()) sampleRootRotation(root, clip, time);
-                } else if (loop != null && name.contains("reload") && (name.contains("intro") || name.contains("start"))) {
+                } else if (loop != null && Loops.isReload(name)
+                        && (name.contains("intro") || name.contains("start"))) {
                     weight = fade(time, clip.getMaxEndTimeS());
-                } else if (loop != null && name.contains("reload") && (name.contains("end") || name.contains("outro"))) {
+                } else if (loop != null && Loops.isReload(name)
+                        && (name.contains("end") || name.contains("outro"))) {
                     weight = fade(clip.getMaxEndTimeS() - time, clip.getMaxEndTimeS());
+                } else if (Loops.isReload(name)) {
+                    // Full reload clips such as reload_empty are often one-shot animations,
+                    // so they cannot be treated as reload loops. They still own the hand
+                    // motion and root rotation for the complete reload sequence.
+                    loop = source;
+                    weight = 1f;
+                    BedrockPart root = model.getRootNode();
+                    if (root == null && loops.rig.bodyPath() != null) root = loops.rig.bodyPath()[0];
+                    if (!current.isTransitioning()) sampleRootRotation(root, clip, time);
                 } else {
                     continue;
                 }

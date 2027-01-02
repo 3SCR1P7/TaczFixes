@@ -299,6 +299,29 @@ public final class ThirdPersonAnimationTracker {
                 || currentSample(entity, InteractionHand.OFF_HAND) != null);
     }
 
+    public static boolean ownsThirdPersonArmPose(LivingEntity entity) {
+        if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
+            return false;
+        }
+        PoseSample main = currentSample(entity, InteractionHand.MAIN_HAND);
+        PoseSample off = currentSample(entity, InteractionHand.OFF_HAND);
+        return (main != null && valid(main.holdingPalm()))
+                || (off != null && valid(off.holdingPalm()));
+    }
+
+    public static boolean ownsThirdPersonHeadPose(LivingEntity entity) {
+        if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
+            return false;
+        }
+        return ownsHeadPose(currentSample(entity, InteractionHand.MAIN_HAND))
+                || ownsHeadPose(currentSample(entity, InteractionHand.OFF_HAND));
+    }
+
+    private static boolean ownsHeadPose(PoseSample sample) {
+        return sample != null && sample.action() != WeaponGaze.Action.NONE
+                && (sample.focus() != null || hasCameraMotion(sample));
+    }
+
     public static boolean hasTrackedPose(LivingEntity entity, ItemStack stack) {
         if (!eligible(entity) || !isWithinTrackingDistance(entity)) {
             return false;
@@ -510,7 +533,7 @@ public final class ThirdPersonAnimationTracker {
         float offset = handOffset(player);
         EntityPose pose = POSES.computeIfAbsent(player, ignored -> new EntityPose());
         GunGripProfile profile = gripProfile(pose, hand, model, controller, offset, LrWeapons.isConsumable(stack));
-        capturePose(player, hand, stack, model, transform, ShellReloadPose.NONE, profile, offset, 0f, action, null);
+        capturePose(player, hand, stack, model, transform, ShellReloadPose.NONE, profile, offset, 0f, action, null, false);
     }
 
     private static GunGripProfile gripProfile(EntityPose pose, InteractionHand hand, BedrockAnimatedModel model,
@@ -565,8 +588,10 @@ public final class ThirdPersonAnimationTracker {
         Matrix4f base = transformScale == null ? null : gunTransform(model, transformScale, remoteReload == null);
         boolean defaultHold = base != null && display != null && !PlayerAnimatorCompat.isInstalled()
                 && ThirdPersonManager.getAnimation(display.getThirdPersonAnimation()) == ThirdPersonManager.getAnimation("default");
+        boolean playerAnimator3rd = display != null
+                && PlayerAnimatorCompat.hasPlayerAnimator3rd(player, display);
         capturePose(player, hand, stack, model, base, reload, profile, offset, remoteGrip, action,
-                defaultHold ? profile.idleTrigger(base) : null);
+                defaultHold ? profile.idleTrigger(base) : null, playerAnimator3rd);
     }
 
     private static float handOffset(AbstractClientPlayer player) {
@@ -577,7 +602,7 @@ public final class ThirdPersonAnimationTracker {
     private static void capturePose(AbstractClientPlayer player, InteractionHand hand, ItemStack stack,
                                     BedrockAnimatedModel model, Matrix4f base, ShellReloadPose reload,
                                     GunGripProfile profile, float handOffset, float remoteGrip, WeaponGaze.Action action,
-                                    Vector3f idleTrigger) {
+                                    Vector3f idleTrigger, boolean playerAnimator3rd) {
         long now = GunTime.nowNanos();
         GunGripProfile.Grips grips = null;
         Matrix4f animatedRightPalm = null;
@@ -631,7 +656,8 @@ public final class ThirdPersonAnimationTracker {
         }
         Quaternionf camera = new Quaternionf(model.getCameraAnimationObject().rotationQuaternion);
         PoseSample sample = new PoseSample(stack, hand, model, animatedRightPalm,
-                animatedLeftPalm, foregrip, reload, grips, profile, idleTrigger, action, focus, finite(camera) ? camera : null, now);
+                animatedLeftPalm, foregrip, reload, grips, profile, idleTrigger, action, focus,
+                finite(camera) ? camera : null, playerAnimator3rd, now);
         POSES.computeIfAbsent(player, ignored -> new EntityPose()).samples.put(hand, sample);
     }
 
@@ -949,6 +975,8 @@ public final class ThirdPersonAnimationTracker {
         weight *= fade(offset.dot(forward) / other.reach, -0.25f, 0.1f);
         weight *= 1f - fade(offset.dot(outside) / other.reach, 0.45f, 0.85f);
         // A free hand can still operate a bolt or insert a shell inside its reach.
+        float reloadMotion = sample.action() == WeaponGaze.Action.RELOAD ? sample.reload().weight() : 0f;
+        weight = Math.max(weight, reloadMotion);
         weight = Mth.lerp(contact, weight, 1f) * grips.supportMotion();
         if (part != null && !part.rightHand) weight = Math.max(weight, part.weight);
         if (sample.foregrip() > 0f) {
@@ -1459,7 +1487,8 @@ public final class ThirdPersonAnimationTracker {
                               Matrix4f animatedRightPalm,
                               Matrix4f animatedLeftPalm, float foregrip, ShellReloadPose reload,
                               GunGripProfile.Grips grips, GunGripProfile profile, Vector3f idleTrigger,
-                              WeaponGaze.Action action, Vector3f focus, Quaternionf cameraRotation, long timestampNanos) {
+                              WeaponGaze.Action action, Vector3f focus, Quaternionf cameraRotation,
+                              boolean playerAnimator3rd, long timestampNanos) {
         boolean usesLeftPalm() {
             return profile.consumable && valid(animatedLeftPalm) && (profile.leftCarriesItem || !valid(animatedRightPalm));
         }

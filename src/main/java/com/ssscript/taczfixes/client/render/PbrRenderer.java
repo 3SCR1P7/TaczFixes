@@ -59,6 +59,7 @@ import java.util.Optional;
 @Mod.EventBusSubscriber(modid = TaczFixesMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PbrRenderer {
     static ShaderInstance shader, blurShader, compositeShader, maskShader, smoothShader, particleShader, particleUpdateShader;
+    private static ShaderInstance baseShader;
     private static AbstractUniform uPackPass, uPbrLighting;
     private static boolean shaderPackActive;
     private static AbstractUniform uHasSpecular, uHasNormal, uEmissionPass;
@@ -106,6 +107,46 @@ public final class PbrRenderer {
                 }
             };
     private static volatile ShaderInstance camoShader;
+
+    private static ShaderInstance programFor(CamoUniforms camo) {
+        if (camo != null && camo.visible() && camoShader != null) {
+            return camoShader;
+        }
+        return baseShader != null ? baseShader : shader;
+    }
+
+    private static void activateShader(ShaderInstance target) {
+        if (target == null || shader == target) {
+            return;
+        }
+        shader = target;
+        cacheGunUniforms(target);
+        resetDrawUniforms();
+    }
+
+    static ShaderInstance currentGunShader() {
+        return shader;
+    }
+
+    static boolean isGunShader(ShaderInstance candidate) {
+        return candidate != null && (candidate == baseShader || candidate == camoShader);
+    }
+
+    static void resetOpacityState() {
+        resetOpacityState(baseShader);
+        resetOpacityState(camoShader);
+    }
+
+    private static void resetOpacityState(ShaderInstance target) {
+        if (target == null) return;
+        target.safeGetUniform("OpacityPass").set(0);
+        target.safeGetUniform("PlainLighting").set(0);
+        target.setSampler("GunOpacityMask", 0);
+    }
+
+    private static void activateProgram(CamoUniforms camo) {
+        activateShader(programFor(camo));
+    }
 
     // Capture the pass at submission time. Accelerated draws can run after the item context is gone.
     enum Lighting {
@@ -1092,6 +1133,7 @@ public final class PbrRenderer {
         if (mesh != null) { mesh.close(); mesh = null; }
         releaseSceneColor();
         shader = blurShader = compositeShader = maskShader = smoothShader = particleShader = particleUpdateShader = null;
+        baseShader = null;
         sceneCaptureShader = null;
         clearUniformCache();
         lastResolveOriginal = null;
@@ -1104,26 +1146,25 @@ public final class PbrRenderer {
         reloadCloudTexture();
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_pbr"), DefaultVertexFormat.NEW_ENTITY), s -> {
-                    // 动态迷彩: 把枪包提供的片段拼进 gun_pbr, 生成带 CamoIndex 分发的程序;
-                    // 没有迷彩(或编译失败)时退回原程序, 迷彩行在面板里自然消失。
+                    baseShader = s;
+                    shader = s;
+                    cacheGunUniforms(s);
+                    ShaderWarmup.prioritize(s);
+                    // 贴纸和动态迷彩统一使用第二个程序。即使当前没有动态迷彩，
+                    // 也构建这个程序，保证只有贴纸时不会退回基础程序。
                     try {
                         com.ssscript.taczfixes.client.util.camo.CamoShaderBuilder.Result camo =
                                 com.ssscript.taczfixes.client.util.camo.CamoShaderBuilder.build(event.getResourceProvider());
                         com.ssscript.taczfixes.client.util.camo.DynamicCamo.publish(camo);
                         if (camo != null) {
                             camoShader = camo.shader();
-                            shader = camoShader;
-                        } else {
-                            shader = s;
+                            ShaderWarmup.prioritize(camoShader);
                         }
                     } catch (Throwable t) {
-                        TaczFixesMod.LOGGER.error("taczfixes: dynamic camo build failed, falling back to base gun_pbr", t);
+                        TaczFixesMod.LOGGER.error("taczfixes: gun_pbr_camo build failed, using gun_pbr", t);
                         com.ssscript.taczfixes.client.util.camo.DynamicCamo.publish(null);
                         camoShader = null;
-                        shader = s;
                     }
-                    cacheGunUniforms(shader);
-                    ShaderWarmup.prioritize(shader);
                 });
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_mask"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> maskShader = s));
@@ -1278,6 +1319,7 @@ public final class PbrRenderer {
     private static void resetDrawUniforms() {
         boundLighting = null;
         boundProfile = null;
+        boundCamo = null;
         usedLighting = false;
         usedSsr = false;
     }
@@ -1914,8 +1956,10 @@ public final class PbrRenderer {
         }
 
         void bind(int style) {
+            activateProgram(camo);
             applyMaterialState(material, lighting, profile);
             applyCamoUniforms(camo, lighting.hand, false);
+            setUniform(uPackPass, 1);
             setUniform(uCosmeticId, style);
         }
     }
@@ -1930,6 +1974,7 @@ public final class PbrRenderer {
     }
 
     static void beginPackSurface(RenderTarget main) {
+        activateShader(baseShader);
         pushEmissionBlendOverride();
         setUniform(uPackPass, 1);
         setUniform(uClipLaserToScope, 0);
@@ -1941,12 +1986,14 @@ public final class PbrRenderer {
     }
 
     static void bindPackBeam() {
+        activateShader(baseShader);
         setUniform(uPackPass, 2);
         setUniform(uCosmeticId, 0);
         setUniform(uEmissionStrength, Config.PBR_EMISSION.get().floatValue());
     }
 
     static void endPackSurface() {
+        activateShader(baseShader);
         setUniform(uPackPass, 0);
         popEmissionBlendOverride();
     }
@@ -2047,6 +2094,7 @@ public final class PbrRenderer {
         private PbrType opacityVariant;
 
         void prepareOpacity(int pass) {
+            activateProgram(camo);
             if (enabled() && pass != 2) {
                 applyMaterialState(material, lighting, profile);
                 bindGlareDepth();
@@ -2056,6 +2104,7 @@ public final class PbrRenderer {
             setUniform(uEmissionPass, 0);
             shader.safeGetUniform("OpacityPass").set(pass);
             shader.safeGetUniform("PlainLighting").set(enabled() ? 0 : 1);
+            shader.setSampler("GunOpacityMask", pass == 3 ? GunOpacity.maskTexture() : 0);
             RenderSystem.setShader(() -> shader);
         }
 
@@ -2109,6 +2158,7 @@ public final class PbrRenderer {
 
         @Override
         public void setupRenderState() {
+            activateProgram(camo);
             original.setupRenderState();
             if (isAcceleratedPbrPass() && !PbrBloom.isCapturingReticle()) {
                 // 主绘制会绑定枪械贴图(3/4)、主深度(5)、场景色/深度(6/7): 先记下旧值, clearRenderState() 里还回去。

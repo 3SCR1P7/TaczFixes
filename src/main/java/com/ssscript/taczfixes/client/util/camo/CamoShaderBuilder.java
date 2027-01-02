@@ -43,7 +43,7 @@ public final class CamoShaderBuilder {
     private static final Logger LOGGER = LogManager.getLogger("taczfixes");
     private static final Gson GSON = new Gson();
     private static final String BASE_SHADER = "gun_pbr";
-    private static final String GENERATED_PREFIX = "gun_pbr_camo_";
+    private static final String GENERATED_NAME = "gun_pbr_camo";
     private static final String CAMO_API = "//<<<TACZFIXES_CAMO_API>>>";
     private static final String CAMO_BEGIN = "//<<<TACZFIXES_CAMO_BEGIN>>>";
     private static final String CAMO_END = "//<<<TACZFIXES_CAMO_END>>>";
@@ -69,9 +69,6 @@ public final class CamoShaderBuilder {
         String reactive = readText(provider, resource("shaders/core/reactive_camo.glsl"));
         if (reactive != null) ReactiveFinish.appendTo(definitions, reactive);
         if (rewards != null) ChallengeCamos.appendTo(definitions, rewards);
-        if (definitions.isEmpty()) {
-            return null;
-        }
         String baseFsh = readText(provider, resource("shaders/core/" + BASE_SHADER + ".fsh"));
         String baseVsh = readText(provider, resource("shaders/core/" + BASE_SHADER + ".vsh"));
         String baseJson = readText(provider, resource("shaders/core/" + BASE_SHADER + ".json"));
@@ -109,11 +106,6 @@ public final class CamoShaderBuilder {
             }
             entries.add(new DynamicCamo.Entry(entries.size() + 1, functionIndex, definition));
         }
-        if (entries.isEmpty()) {
-            LOGGER.warn("taczfixes: dynamic camo skipped, every shader snippet failed to compile");
-            return null;
-        }
-
         camoBlock.append("""
 
                 uniform vec4 CamoParam0;
@@ -131,9 +123,11 @@ public final class CamoShaderBuilder {
         camoBlock.append("    return vec4(0.0);\n}\n");
 
         String fragment = baseFsh.substring(0, begin) + camoBlock + baseFsh.substring(end + CAMO_END.length());
+        fragment = fragment.replaceFirst("#version 150\\s*", "#version 150\n#define TACZFIXES_CAMO\n");
+        String vertex = baseVsh.replaceFirst("#version 150\\s*", "#version 150\n#define TACZFIXES_CAMO\n");
         int current = ++revision;
-        String name = GENERATED_PREFIX + current;
-        ResourceLocation shaderId = ResourceLocation.fromNamespaceAndPath("taczfixes", name);
+        String name = GENERATED_NAME + "_" + current;
+        ResourceLocation shaderId = ResourceLocation.fromNamespaceAndPath("taczfixes", GENERATED_NAME);
 
         JsonObject root;
         try {
@@ -150,9 +144,9 @@ public final class CamoShaderBuilder {
         }
         uniforms.add(vectorUniform("CamoMaterial", 2, -1f));
         Map<ResourceLocation, byte[]> generated = new LinkedHashMap<>();
-        generated.put(resource("shaders/core/" + name + ".json"),
+        generated.put(resource("shaders/core/" + GENERATED_NAME + ".json"),
                 GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
-        generated.put(resource("shaders/core/" + name + ".vsh"), baseVsh.getBytes(StandardCharsets.UTF_8));
+        generated.put(resource("shaders/core/" + name + ".vsh"), vertex.getBytes(StandardCharsets.UTF_8));
         generated.put(resource("shaders/core/" + name + ".fsh"), fragment.getBytes(StandardCharsets.UTF_8));
 
         ResourceProvider generatedProvider = location -> {

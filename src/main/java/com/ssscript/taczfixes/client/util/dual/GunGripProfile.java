@@ -148,7 +148,7 @@ final class GunGripProfile {
                 part = separate;
                 rightWeight = 1f;
                 leftWeight = 0f;
-            } else if (action == WeaponGaze.Action.RELOAD && inverse != null && reload.weight() == 0f) {
+            } else if (action == WeaponGaze.Action.RELOAD && inverse != null) {
                 if (magazine != null && magazine.sample(base, inverse, left, right)) part = magazine;
                 if (spare != null && spare.sample(base, inverse, left, right)
                         && (part == null || spare.weight > part.weight)) part = spare;

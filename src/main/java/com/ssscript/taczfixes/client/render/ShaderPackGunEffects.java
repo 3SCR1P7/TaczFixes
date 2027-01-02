@@ -179,7 +179,6 @@ public final class ShaderPackGunEffects {
 
     /** Called after Iris finalizes the level, while the depth of both the world and the hands is still available. */
     static void draw(RenderTarget main) {
-        var shader = PbrRenderer.shader;
         if (mesh == null) mesh = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
         if (buffer == null) buffer = new BufferBuilder(65536);
         int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
@@ -205,7 +204,7 @@ public final class ShaderPackGunEffects {
                 batch.surface.bind(batch.style);
                 mesh.bind();
                 mesh.upload(data);
-                mesh.drawWithShader(batch.view, batch.projection, shader);
+                mesh.drawWithShader(batch.view, batch.projection, PbrRenderer.currentGunShader());
             }
             if (beamCount > 0) {
                 PbrRenderer.bindPackBeam();
@@ -216,7 +215,7 @@ public final class ShaderPackGunEffects {
                     if (data == null) continue;
                     mesh.bind();
                     mesh.upload(data);
-                    mesh.drawWithShader(beam.view, beam.projection, shader);
+                    mesh.drawWithShader(beam.view, beam.projection, PbrRenderer.currentGunShader());
                 }
             }
         } finally {
