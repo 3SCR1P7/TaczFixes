@@ -43,9 +43,13 @@ import org.lwjgl.system.MemoryStack;
 import com.ssscript.taczfixes.common.util.GunArchive;
 import com.ssscript.taczfixes.common.util.GunCosmetics;
 import com.ssscript.taczfixes.common.util.GunStickers;
+import com.ssscript.taczfixes.client.util.camo.CamoDefinition;
 import com.ssscript.taczfixes.client.util.camo.DynamicCamo;
 import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
+import com.tacz.guns.client.model.BedrockGunModel;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -81,6 +85,9 @@ public final class PbrRenderer {
     private static AbstractUniform uSmoothAlpha;
     private static AbstractUniform uCamoIndex, uCamoStrength, uCamoEmissive, uChallengeCamo, uFinishActions, uFinishDynamics, uFinishPlacement;
     private static AbstractUniform uCamoCombat, uCamoHandling;
+    private static final AbstractUniform[] uCamoParams = new AbstractUniform[CamoDefinition.MAX_PARAMS];
+    private static AbstractUniform uCamoMaterial;
+    private static DynamicCamo.Entry boundCamo;
     static double finishTick;
     private static AbstractUniform uCosmeticId;
     private static VertexBuffer mesh;
@@ -138,16 +145,24 @@ public final class PbrRenderer {
         }
     }
 
-    record CamoUniforms(int index, float strength, float emissive, DynamicCamo.Projection projection,
-                        ReactiveFinish.Motion motion, GunStickers stickers, FinishPlacement placement, StarryMoon moon) {
-        static final CamoUniforms NONE = new CamoUniforms(0, 1.0f, 0.0f, DynamicCamo.Projection.UV, null, GunStickers.EMPTY, FinishPlacement.NONE, null);
+    record CamoUniforms(DynamicCamo.Entry entry, ReactiveFinish.Motion motion, GunStickers stickers,
+                        FinishPlacement placement, StarryMoon moon) {
+        static final CamoUniforms NONE = new CamoUniforms(null, null, GunStickers.EMPTY, FinishPlacement.NONE, null);
+
+        static CamoUniforms stickersOnly(GunStickers stickers) {
+            return stickers.layers().isEmpty() ? NONE : new CamoUniforms(null, null, stickers, FinishPlacement.NONE, null);
+        }
 
         boolean visible() {
-            return index > 0 || !stickers.layers().isEmpty();
+            return entry != null || !stickers.layers().isEmpty();
         }
 
         boolean projected() {
-            return projection != DynamicCamo.Projection.UV || !stickers.layers().isEmpty();
+            return entry != null && entry.projected() || !stickers.layers().isEmpty();
+        }
+
+        float emissive() {
+            return entry == null ? 0f : entry.emissive();
         }
 
         boolean volumetric() {
@@ -1055,14 +1070,15 @@ public final class PbrRenderer {
         GunOpacity.release();
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "ice_mist"), DefaultVertexFormat.POSITION),
-                s -> IceMist.shader = s);
+                ShaderWarmup.afterLoad(s -> IceMist.shader = s));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_opacity"), DefaultVertexFormat.POSITION_TEX),
-                s -> GunOpacity.composite = s);
+                ShaderWarmup.afterLoad(s -> GunOpacity.composite = s));
         MATERIALS.clear();
         TYPES.clear();
         CAMO_TYPES.clear();
         StickerRenderer.release();
+        LegendModel.reload(event.getResourceProvider());
         FinishGeometry.clear();
         com.ssscript.taczfixes.client.util.camo.DynamicCamo.clear();
         if (camoShader != null) {
@@ -1107,20 +1123,21 @@ public final class PbrRenderer {
                         shader = s;
                     }
                     cacheGunUniforms(shader);
+                    ShaderWarmup.prioritize(shader);
                 });
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_mask"), DefaultVertexFormat.POSITION_TEX), s -> maskShader = s);
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_mask"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> maskShader = s));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particle_update"), DefaultVertexFormat.POSITION_TEX), s -> particleUpdateShader = s);
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particle_update"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> particleUpdateShader = s));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particles"), DefaultVertexFormat.POSITION_TEX), s -> particleShader = s);
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "gun_particles"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> particleShader = s));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_blur"), DefaultVertexFormat.POSITION_TEX), s -> {
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_blur"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> {
                     blurShader = s;
                     uBlurDirection = s.safeGetUniform("Direction");
-                });
+                }));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_composite"), DefaultVertexFormat.POSITION_TEX), s -> {
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_composite"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> {
                     compositeShader = s;
                     uCompositeStrength = s.safeGetUniform("Strength");
                     uWideStrength = s.safeGetUniform("WideStrength");
@@ -1129,15 +1146,15 @@ public final class PbrRenderer {
                     uCompositeScissorRect = s.safeGetUniform("ScissorRect");
                     uCompositeScissorFade = s.safeGetUniform("ScissorFade");
                     uCompositeHasScissor = s.safeGetUniform("HasScissor");
-                });
+                }));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_bloom_smooth"), DefaultVertexFormat.POSITION_TEX), s -> {
+                ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_bloom_smooth"), DefaultVertexFormat.POSITION_TEX), ShaderWarmup.afterLoad(s -> {
                     smoothShader = s;
                     uSmoothAlpha = s.safeGetUniform("Alpha");
-                });
+                }));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "pbr_scene_capture"), DefaultVertexFormat.POSITION_TEX),
-                s -> sceneCaptureShader = s);
+                ShaderWarmup.afterLoad(s -> sceneCaptureShader = s));
     }
 
     private static void clearUniformCache() {
@@ -1163,7 +1180,9 @@ public final class PbrRenderer {
         uSmoothAlpha = null;
         uPackPass = uPbrLighting = null;
         uCamoIndex = uCamoStrength = uCamoEmissive = uChallengeCamo = uFinishActions = uFinishDynamics = uFinishPlacement = null;
-        uCamoCombat = uCamoHandling = null;
+        uCamoCombat = uCamoHandling = uCamoMaterial = null;
+        java.util.Arrays.fill(uCamoParams, null);
+        boundCamo = null;
         uCosmeticId = null;
         for (int i = 0; i < LOCAL_LIGHT_SLOTS; i++) {
             uLocalLightPos[i] = null;
@@ -1218,6 +1237,10 @@ public final class PbrRenderer {
         uPackPass = s.safeGetUniform("PackPass");
         uPbrLighting = s.safeGetUniform("PbrLighting");
         uCamoIndex = s.safeGetUniform("CamoIndex");
+        uCamoMaterial = s.safeGetUniform("CamoMaterial");
+        for (int i = 0; i < uCamoParams.length; i++) {
+            uCamoParams[i] = s.safeGetUniform("CamoParam" + i);
+        }
         uCamoStrength = s.safeGetUniform("CamoStrength");
         uCamoEmissive = s.safeGetUniform("CamoEmissive");
         uChallengeCamo = s.safeGetUniform("ChallengeCamo");
@@ -1412,7 +1435,7 @@ public final class PbrRenderer {
     private static int sceneCaptureFbo = -1;
     private static boolean sceneCaptureUnavailable;
     private static VertexBuffer sceneCaptureQuad;
-    private static ShaderInstance sceneCaptureShader;
+    static ShaderInstance sceneCaptureShader;
     private static RenderTarget skyMask;
     private static boolean skyMaskCaptured;
     private static final int[] SCENE_CAPTURE_DRAW_BUFFERS = {
@@ -1472,11 +1495,7 @@ public final class PbrRenderer {
                 if (beforeClouds) {
                     int width = Math.max(1, main.width / 2);
                     int height = Math.max(1, main.height / 2);
-                    if (skyMask == null) {
-                        skyMask = new TextureTarget(width, height, false, Minecraft.ON_OSX);
-                    } else if (skyMask.width != width || skyMask.height != height) {
-                        skyMask.resize(width, height, Minecraft.ON_OSX);
-                    }
+                    ensureSkyMask(width, height);
                     drawSceneCapture(main, skyMask.frameBufferId, width, height, 1);
                     skyMaskCaptured = true;
                 } else if (ensureSceneCaptureTargets(main)) {
@@ -1509,6 +1528,25 @@ public final class PbrRenderer {
             }
         } finally {
             main.bindWrite(true);
+        }
+    }
+
+    private static void ensureSkyMask(int width, int height) {
+        if (skyMask == null) {
+            skyMask = new TextureTarget(width, height, false, Minecraft.ON_OSX);
+        } else if (skyMask.width != width || skyMask.height != height) {
+            skyMask.resize(width, height, Minecraft.ON_OSX);
+        } else {
+            return;
+        }
+        // The mask is fetched by integer texel coordinates and only uses red.
+        int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            GlStateManager._bindTexture(skyMask.getColorTextureId());
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, width, height, 0,
+                    GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+        } finally {
+            GlStateManager._bindTexture(previousTexture);
         }
     }
 
@@ -1546,7 +1584,7 @@ public final class PbrRenderer {
         }
     }
 
-    /** 半分辨率捕获目标: 颜色 LINEAR、打包深度 NEAREST; 两张 RGBA8 做 MRT, 一次 pass 同时写。 */
+    /** 半分辨率捕获目标: 颜色 RGBA8 LINEAR、打包深度 RG8 NEAREST; 两张纹理做 MRT, 一次 pass 同时写。 */
     private static boolean ensureSceneCaptureTargets(RenderTarget main) {
         if (sceneCaptureUnavailable) {
             return false;
@@ -1578,8 +1616,8 @@ public final class PbrRenderer {
             }
             com.mojang.blaze3d.platform.GlStateManager._bindTexture(sceneDepthTexture);
             if (sceneDepthWidth != halfW || sceneDepthHeight != halfH) {
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, halfW, halfH, 0,
-                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RG8, halfW, halfH, 0,
+                        GL30.GL_RG, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
@@ -1774,6 +1812,16 @@ public final class PbrRenderer {
         return Math.max(minimum, Math.min(maximum, value.floatValue()));
     }
 
+    public static void adjustIronView(BedrockGunModel model, ItemStack gun, Matrix4f view) {
+        DynamicCamo.Entry entry = camoShader == null ? null : DynamicCamo.appliedOn(gun);
+        if (entry == null || !GunArchive.BLACK_OBSIDIAN_STARS.equals(entry.id().toString())
+                || !GunArchive.canSelectCamo(gun, GunArchive.BLACK_OBSIDIAN_STARS, Minecraft.getInstance().player)) return;
+        FinishGeometry fit = FinishGeometry.armor(model, FinishPlacement.stockNode(gun));
+        if (fit != null && fit.mount() != null && fit.mount().stock() != null) {
+            BlackObsidianStarsMesh.raiseIronView(fit, view);
+        }
+    }
+
     /** 当前正在渲染的枪/配件是否挂了动态迷彩(读渲染上下文的 NBT)。 */
     private static CamoUniforms camoForCurrentItem() {
         return camoForCurrentItem(handGeometry);
@@ -1788,34 +1836,45 @@ public final class PbrRenderer {
             camoOwner = com.ssscript.taczfixes.client.util.GunRecolorManager.currentRenderItem();
         }
         DynamicCamo.Entry entry = camoShader == null ? null : DynamicCamo.appliedOn(camoOwner);
-        if (entry == null) {
-            return stickers.layers().isEmpty() ? CamoUniforms.NONE
-                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE, null);
-        }
+        if (entry == null) return CamoUniforms.stickersOnly(stickers);
         ReactiveFinish finish = ReactiveFinish.find(entry.id());
         var holder = GunBarrelHeat.findRenderHolder(hand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
         if (finish != null && finish.legendary()
                 && holder instanceof net.minecraft.world.entity.player.Player playerHolder
                 && !GunArchive.canSelectCamo(camoOwner, entry.id().toString(), playerHolder)) {
-            return stickers.layers().isEmpty() ? CamoUniforms.NONE
-                    : new CamoUniforms(0, 1, 0, DynamicCamo.Projection.UV, null, stickers, FinishPlacement.NONE, null);
+            return CamoUniforms.stickersOnly(stickers);
         }
         ReactiveFinish.Motion motion = null;
         if (finish != null || entry.usesEvents()) {
             motion = ReactiveFinish.motion(finish, camoOwner, holder);
         }
-        return new CamoUniforms(entry.index(), entry.strength(), entry.emissive(), entry.projection(), motion, stickers,
+        return new CamoUniforms(entry, motion, stickers,
                 FinishPlacement.resolve(camoOwner, entry), finish == ReactiveFinish.STARRY_NIGHT ? StarryMoon.acquire() : null);
     }
 
-    private static void applyCamoUniforms(CamoUniforms camo) {
+    // The gun and its attachments share static parameters. Motion and placement are per draw.
+    private static void bindCamo(DynamicCamo.Entry entry) {
+        if (entry == boundCamo) return;
+        setUniform(uCamoIndex, entry == null ? 0 : entry.function());
+        setUniform(uCamoStrength, entry == null ? 1f : entry.strength());
+        setUniform(uCamoEmissive, entry == null ? 0f : entry.emissive());
+        if (entry != null) {
+            setUniform(uCamoMaterial, entry.metallic(), entry.roughness());
+            for (int i = 0; i < uCamoParams.length; i++) {
+                float[] param = entry.params()[i];
+                uCamoParams[i].set(param[0], param[1], param[2], param[3]);
+            }
+        }
+        boundCamo = entry;
+    }
+
+    private static void applyCamoUniforms(CamoUniforms camo, boolean hand, boolean laser) {
         StickerRenderer.bind(shader, camo.stickers());
-        setUniform(uCamoIndex, camo.index());
-        setUniform(uCamoStrength, camo.strength());
-        setUniform(uCamoEmissive, camo.emissive());
+        bindCamo(camo.entry());
         // Mode 3 shares the sticker vertex layout, with XYZ coordinates in the rest pose.
-        setUniform(uChallengeCamo, camo.volumetric() ? 3 : camo.projection().shaderMode);
+        int projection = camo.entry() == null ? 0 : camo.entry().projection().shaderMode;
+        setUniform(uChallengeCamo, camo.volumetric() ? 3 : projection);
         FinishPlacement placement = camo.placement();
         if (uFinishPlacement != null) {
             uFinishPlacement.set(placement.side(), placement.height(), placement.length(),
@@ -1831,7 +1890,10 @@ public final class PbrRenderer {
             setUniform(uFinishActions, motion.killPhase(finishTick), motion.reloadPhase(finishTick), motion.inspectPhase(finishTick));
             if (motion.finish().legendary()) {
                 setUniform(uCamoCombat, motion.fireSignal(finishTick), motion.evolution(finishTick), motion.chargeAt(finishTick));
-                if (motion.finish() == ReactiveFinish.STARRY_NIGHT) {
+                if (motion.finish().hasModel() && !laser) {
+                    float retract = hand ? FinishOrnaments.aimRetraction() : 0;
+                    LegendModel.bind(shader, motion, placement.mount(), retract, finishTick);
+                } else if (motion.finish() == ReactiveFinish.STARRY_NIGHT) {
                     setUniform(uFinishDynamics, motion.daylight(finishTick), 0f);
                     shader.safeGetUniform("MoonFrame").set(camo.moon().frame);
                 } else if (motion.finish() == ReactiveFinish.ICE_AGE) {
@@ -1853,7 +1915,7 @@ public final class PbrRenderer {
 
         void bind(int style) {
             applyMaterialState(material, lighting, profile);
-            applyCamoUniforms(camo);
+            applyCamoUniforms(camo, lighting.hand, false);
             setUniform(uCosmeticId, style);
         }
     }
@@ -2041,7 +2103,7 @@ public final class PbrRenderer {
         }
 
         private void applyAppearance() {
-            applyCamoUniforms(camo);
+            applyCamoUniforms(camo, lighting.hand, laser);
             setUniform(uCosmeticId, GunEffectPalette.idFor(cosmetics));
         }
 

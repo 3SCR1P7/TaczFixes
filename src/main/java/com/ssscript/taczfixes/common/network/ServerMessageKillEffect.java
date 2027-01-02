@@ -30,6 +30,8 @@ public record ServerMessageKillEffect(KillEffect effect, Vec3 position, float sc
         buf.writeDouble(message.position.y);
         buf.writeDouble(message.position.z);
         buf.writeFloat(message.scale);
+        // Clients that know the first four legend effects also need a safe NONE fallback.
+        if (message.effect.usesExtendedId()) buf.writeEnum(KillEffect.NONE);
         if (message.effect.followsFinish()) buf.writeEnum(message.effect);
     }
 
@@ -37,7 +39,7 @@ public record ServerMessageKillEffect(KillEffect effect, Vec3 position, float sc
         KillEffect effect = buf.readEnum(KillEffect.class);
         Vec3 position = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
         float scale = buf.readFloat();
-        if (effect == KillEffect.NONE && buf.isReadable()) effect = buf.readEnum(KillEffect.class);
+        while (effect == KillEffect.NONE && buf.isReadable()) effect = buf.readEnum(KillEffect.class);
         return new ServerMessageKillEffect(effect, position, scale);
     }
 

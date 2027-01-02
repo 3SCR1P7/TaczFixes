@@ -1,6 +1,7 @@
 package com.ssscript.taczfixes.client.util.camo;
 
 import com.ssscript.taczfixes.client.render.IceAgeEffects;
+import com.ssscript.taczfixes.client.render.LegendMotion;
 import com.ssscript.taczfixes.client.util.dual.OffhandDisplayManager;
 import com.ssscript.taczfixes.common.util.DualWieldStackId;
 import com.ssscript.taczfixes.common.util.FinishPulse;
@@ -38,7 +39,10 @@ public enum ReactiveFinish {
     ORBITAL_VERDICT(GunArchive.ORBITAL_VERDICT, 0xC9D6DF, 0.76f),
     CHERRY_SODA(GunArchive.CHERRY_SODA, 0xF487DB, 0.65f),
     STARRY_NIGHT(GunArchive.STARRY_NIGHT, 0x214894, 0.78f),
-    ICE_AGE(GunArchive.ICE_AGE, 0x82BAD5, 0.56f);
+    ICE_AGE(GunArchive.ICE_AGE, 0x82BAD5, 0.56f),
+    BLACK_OBSIDIAN_STARS(GunArchive.BLACK_OBSIDIAN_STARS, 0x15131D, 0.88f,
+            "gui.taczfixes.finish.black_obsidian_stars"),
+    DAWN_FLEET(GunArchive.DAWN_FLEET, 0x182C53, 0.72f);
 
     private static final ReactiveFinish[] ALL = values();
     private static final Map<LivingEntity, EnumMap<InteractionHand, Action>> ACTIONS = new WeakHashMap<>();
@@ -53,11 +57,20 @@ public enum ReactiveFinish {
     }
 
     ReactiveFinish(String camoId, int base, float emission) {
+        this(camoId, base, emission, "gui.taczfixes.finish."
+                + camoId.substring(GunArchive.REACTIVE_PREFIX.length()));
+    }
+
+    ReactiveFinish(String camoId, int base, float emission, String nameKey) {
         this.id = ResourceLocation.tryParse(camoId);
-        this.nameKey = "gui.taczfixes.finish." + camoId.substring(GunArchive.REACTIVE_PREFIX.length());
+        this.nameKey = nameKey;
         this.base = base;
         this.emission = emission;
         this.legendary = GunArchive.isCreativeFinish(camoId);
+    }
+
+    public boolean hasModel() {
+        return this == BLACK_OBSIDIAN_STARS || this == DAWN_FLEET;
     }
 
     public boolean legendary() {
@@ -87,6 +100,8 @@ public enum ReactiveFinish {
         long fire = -1, reload = -1, inspect = -1;
         float charge;
         IceAgeEffects ice;
+        LegendMotion model;
+        int shotNumber;
 
         Action(ResourceLocation gun, UUID stackId, int slot) {
             this.gun = gun;
@@ -122,7 +137,14 @@ public enum ReactiveFinish {
         if (held != stack && !DualWieldStackId.matches(held, stack)) return;
         if ("draw".equals(input)) {
             var entry = DynamicCamo.appliedOn(held);
-            if (entry != null && ICE_AGE.id.equals(entry.id())) {
+            ReactiveFinish finish = entry == null ? null : find(entry.id());
+            if (finish != null && finish.hasModel()) {
+                Action action = track(player, hand, held);
+                if (action != null) {
+                    action.model = new LegendMotion(player.level().getGameTime());
+                    action.reload = action.inspect = -1;
+                }
+            } else if (finish == ICE_AGE) {
                 Action action = track(player, hand, held);
                 if (action != null) action.ice = new IceAgeEffects(player.level().getGameTime());
             }
@@ -169,6 +191,7 @@ public enum ReactiveFinish {
         if (action == null) return;
         long now = holder.level().getGameTime();
         if (finish != null && finish.legendary()) {
+            if (finish.hasModel()) action.shotNumber++;
             action.charge = Math.min(1, action.charge * retainedCharge(action.fire, now) + 0.14f);
         }
         action.fire = now;
@@ -238,7 +261,8 @@ public enum ReactiveFinish {
 
     // Interpolate at draw time, including replays.
     public record Motion(ReactiveFinish finish, long kill, long reload, long inspect, FinishPulse pulse,
-                         long fire, int streak, float charge, Exposure exposure, IceAgeEffects ice) {
+                         long fire, int streak, float charge, Exposure exposure, IceAgeEffects ice,
+                         LegendMotion model, int shotNumber) {
         public float daylight(double tick) { return exposure == null ? 1 : exposure.at(tick); }
         public float killPhase(double tick) { return phase(tick, kill, 32); }
         public float reloadPhase(double tick) { return phase(tick, reload, 42); }
@@ -297,6 +321,12 @@ public enum ReactiveFinish {
                 ice = action.ice;
             }
         }
+        if (finish != null && finish.hasModel() && holder != null) {
+            if (action == null) action = track(holder, heldHand(holder, stack), stack);
+            if (action != null && action.model == null) {
+                action.model = new LegendMotion(holder.level().getGameTime());
+            }
+        }
         Exposure exposure = null;
         if (finish == STARRY_NIGHT || finish == ICE_AGE) {
             LivingEntity viewer = holder != null ? holder : Minecraft.getInstance().player;
@@ -307,6 +337,7 @@ public enum ReactiveFinish {
         }
         return new Motion(finish, kill, action == null ? -1 : action.reload, action == null ? -1 : action.inspect,
                 pulse, action == null ? -1 : action.fire, GunArchive.finishStreak(archive),
-                action == null ? 0 : action.charge, exposure, ice);
+                action == null ? 0 : action.charge, exposure, ice,
+                action == null ? null : action.model, action == null ? 0 : action.shotNumber);
     }
 }

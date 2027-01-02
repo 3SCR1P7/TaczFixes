@@ -105,7 +105,10 @@ public final class GunArchive {
     public static final String CHERRY_SODA = REACTIVE_PREFIX + "cherry_soda";
     public static final String STARRY_NIGHT = REACTIVE_PREFIX + "starry_night";
     public static final String ICE_AGE = REACTIVE_PREFIX + "ice_age";
-    public static final List<String> LEGEND_FINISHES = List.of(ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE);
+    public static final String BLACK_OBSIDIAN_STARS = REACTIVE_PREFIX + "obsidian_stars";
+    public static final String DAWN_FLEET = REACTIVE_PREFIX + "dawn_fleet";
+    public static final List<String> LEGEND_FINISHES = List.of(ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE,
+            BLACK_OBSIDIAN_STARS, DAWN_FLEET);
     private static final String LAST_FINISH_KILL = "LastFinishKill";
     private static final String FINISH_STREAK = "FinishStreak";
     public static final int FINISH_STREAK_TICKS = 80;
@@ -304,7 +307,9 @@ public final class GunArchive {
         ORBITAL_VERDICT("orbital_verdict", null),
         CHERRY_SODA("cherry_soda", null),
         STARRY_NIGHT("starry_night", null),
-        ICE_AGE("ice_age", null);
+        ICE_AGE("ice_age", null),
+        BLACK_OBSIDIAN_STARS("black_obsidian_stars", null),
+        DAWN_FLEET("dawn_fleet", null);
 
         private final String id;
         public final Challenge requirement;
@@ -320,7 +325,13 @@ public final class GunArchive {
         }
 
         public boolean followsFinish() {
-            return this == ORBITAL_VERDICT || this == CHERRY_SODA || this == STARRY_NIGHT || this == ICE_AGE;
+            return this == ORBITAL_VERDICT || this == CHERRY_SODA || this == STARRY_NIGHT || this == ICE_AGE
+                    || this == BLACK_OBSIDIAN_STARS || this == DAWN_FLEET;
+        }
+
+        // The original finish extension reads an enum ending at ICE_AGE.
+        public boolean usesExtendedId() {
+            return ordinal() > ICE_AGE.ordinal();
         }
 
         public static KillEffect forFinish(ItemStack stack, Player player) {
@@ -331,6 +342,8 @@ public final class GunArchive {
                 case GunArchive.CHERRY_SODA -> CHERRY_SODA;
                 case GunArchive.STARRY_NIGHT -> STARRY_NIGHT;
                 case GunArchive.ICE_AGE -> ICE_AGE;
+                case GunArchive.BLACK_OBSIDIAN_STARS -> BLACK_OBSIDIAN_STARS;
+                case GunArchive.DAWN_FLEET -> DAWN_FLEET;
                 default -> NONE;
             };
         }

@@ -58,6 +58,7 @@ public class ClientDisplayDataReloadListener implements PreparableReloadListener
                     CustomHudController.onResourceReload();
                     com.ssscript.taczfixes.client.util.GunPackIconLoader.clear();
                     GripHandLocator.clear();
+                    com.ssscript.taczfixes.client.render.TrackedGunMesh.clear();
                     com.ssscript.taczfixes.client.util.GunRecolorManager.clearTextures();
                     // 静态贴图透明度缓存不随资源重载失效: 重载后新贴图 alpha 变化 / 旧异常结果必须重新扫描。
                     com.ssscript.taczfixes.client.util.GunTransparency.clear();

@@ -13,6 +13,7 @@ uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 #endif
 const float rfTau = 6.2831853;
+float rfOrnamentEmission = 1.0;
 
 vec3 rfEnvelope() {
     return smoothstep(vec3(0.0), vec3(0.06, 0.22, 0.28), FinishActions)
@@ -2174,6 +2175,241 @@ vec4 rfIceAge(vec2 p, float seconds, vec3 fx, float aa) {
     return vec4(color, 0.012 + innerGlow + 0.83 * radiance + 0.22 * lip + 0.14 * caustic * scatter + 0.08 * pulse);
 }
 
+// The receiver and the two Bedrock models share one chart, with the barrel towards -Z.
+uniform vec4 LegendMount; // Fleet scale/offset, or armor nose, longitudinal scale, height and magazine center.
+bool rfModelCoat = false;
+
+vec3 rfModelPoint(vec2 chart) {
+#ifdef TACZFIXES_SCENE_LIGHTS
+    vec3 point = finishPosition;
+#else
+    vec3 point = vec3(0, chart.y, chart.x);
+#endif
+    point.y -= LegendMount.w;
+    return point / max(LegendMount.xyz, vec3(0.01));
+}
+
+float rfDeploy() {
+    return smoothstep(0.05, 0.95, FinishDynamics.x) * (1.0 - smoothstep(0.0, 1.0, FinishDynamics.y));
+}
+
+vec3 rfCoreTint(float charge) {
+    return mix(vec3(1.0, 0.81, 0.064), vec3(1.0, 0.125, 0.024), smoothstep(0.0, 1.0, charge));
+}
+
+// Approximate the spill of the luminous bus by integrating along its finite length.
+// The cheek pieces and the outer wing tips are much farther from the bus than the sockets.
+float rfBusLight(vec2 p, float depth) {
+    float r = sqrt(0.44 + p.y * p.y + depth * depth);
+    return (atan((27.7 - p.x) / r) - atan((19.5 - p.x) / r)) * (0.25 / r);
+}
+
+// A panel is milled in two passes: stepped joints, then smaller recessed trays
+// and traces. Keep the line spacing in model units when a wing changes angle.
+vec3 rfGunmetal(vec2 p, vec3 n, vec3 eye, float aa, float depth, out float trace) {
+    vec2 grid = vec2(p.x + 0.87 * p.y, p.y - 0.11 * p.x) * vec2(0.36, 0.76);
+    grid.x += floor(grid.y) * 0.41;
+    vec2 tile = floor(grid);
+    float seed = rfHash(tile);
+    vec2 local = (fract(grid) - 0.5) * vec2(2.56, 1.22);
+    float joint = min(1.28 - abs(local.x), 0.61 - abs(local.y));
+    vec2 q = p;
+    if (seed < 0.38) q = vec2(-p.y, p.x);
+    else if (seed > 0.77) q = rfTurn(0.77) * p;
+    q += vec2(seed, seed * 9.0);
+    float row = floor(q.y * 3.65);
+    float key = rfHash(vec2(row, tile.x));
+    float pitch = 0.45 + 1.41 * key;
+    vec2 bounds = vec2(pitch * 0.5, 0.137);
+    vec2 cell = mod(q + vec2(3.0 * key, 0.0), 2.0 * bounds) - bounds;
+    vec2 margin = bounds - abs(cell);
+    float tray = min(margin.x, margin.y);
+    float groove = rfLine(tray - 0.037, 0.012, aa);
+    float bevel = rfLine(tray - 0.065, 0.012, aa);
+    float slot = rfLine(abs(cell.y) - 0.054, 0.013, aa) * step(0.11, margin.x);
+    float pin = rfLine(length(cell - bounds + 0.11), 0.026, aa);
+    float fine = 1.0 - smoothstep(0.036, 0.112, aa);
+    float scribe = rfLine(fract(q.x * 7.3) - 0.5, 0.12, aa * 7.3) * step(0.55, seed) * step(0.25, key);
+    float relief = ((0.067 * bevel - 0.057 * groove) * (0.3 + key)
+            + 0.075 * pin + slot * (key > 0.6 ? 0.055 : -0.032) + 0.046 * scribe) * fine;
+    relief += 0.080 * rfLine(joint - 0.046, 0.014, aa) - 0.072 * rfLine(joint, 0.019, aa);
+    trace = step(0.8, seed) * (slot * step(0.48, key) + 0.6 * pin) * fine;
+
+    vec3 r = reflect(-eye, n);
+    float sky = 0.5 + 0.5 * cos(0.41 * p.x + 0.94 * p.y + 3.2 * r.x - 2.5 * r.y + depth);
+    float sheen = smoothstep(0.55, 1.0, sky) * 0.096;
+    float rim = pow(1.0 - clamp(abs(dot(eye, n)), 0.0, 1.0), 3.0);
+    float value = 0.105 + 0.045 * seed + 0.034 * key + sheen + 0.10 * n.y
+                + 0.07 * rim + 0.075 * (1.0 - smoothstep(-1.6, 1.1, p.y)) + relief;
+    return vec3(0.91, 0.94, 1.05) * max(0.036, value)
+         + vec3(0.16, 0.18, 0.22) * pow(max(0.0, sky), 24.0) * (0.22 + 0.78 * seed);
+}
+
+vec4 rfObsidianStarsPaint(vec2 chart, float t, vec3 fx, float aa, float fine) {
+    rfModelCoat = true;
+#ifdef TACZFIXES_SCENE_LIGHTS
+    vec3 s = finishPosition;
+#else
+    vec3 s = vec3(0.0, chart.y, chart.x);
+#endif
+    vec2 p = vec2((s.z - LegendMount.x) * LegendMount.y, s.y / max(0.3, LegendMount.z));
+    vec3 eye = -rfViewPosition * inversesqrt(max(dot(rfViewPosition, rfViewPosition), 1e-8));
+    vec3 n = rfViewNormal * inversesqrt(max(dot(rfViewNormal, rfViewNormal), 1e-8));
+    float charge = clamp(CamoCombat.y * 0.2, 0.0, 1.0);
+    vec3 light = rfCoreTint(charge);
+    float trace;
+    vec3 color = rfGunmetal(chart + vec2(1.5, 0.0), n, eye, aa, 0.0, trace);
+    float brightness = trace * (0.16 + 0.27 * charge);
+    // This part stays on the animated gun, including the magazine during reload.
+    float y = s.y - 2.0;
+    float z = (s.z - LegendMount.w - FinishDynamics.y * (s.y - 2.65)) * 4.12 / max(FinishDynamics.x, 0.2);
+    float cut = max(abs(z) - 1.22, max(y - 3.3 - 0.52 * z, 0.65 * z - y + 0.36));
+    if (FinishDynamics.x < 0.2) cut = 100.0;
+    float window = 1.0 - smoothstep(-aa, aa, cut);
+    float lip = rfLine(cut - 0.14, 0.042, aa);
+    float latch = max(abs(z - 0.4) - 0.72, abs(y - 3.41 - 0.38 * z) - 0.86);
+    float band = rfLine(latch, 0.19, aa) * step(0.2, FinishDynamics.x);
+    float under = smoothstep(1.6, 2.5, p.y);
+    float ribs = rfLine(fract((z + 0.25 * y) * 2.45) - 0.5, 0.095, aa * 2.45);
+    color *= 0.72 + 0.37 * under + 0.18 * step(0.0, z - y * 0.9);
+    color += vec3(0.36, 0.38, 0.42) * (lip + band * (0.36 + 0.54 * ribs)) * fine;
+    color = mix(color, vec3(0.04, 0.05, 0.07), rfLine(cut - 0.26, 0.05, aa));
+    float clampPlate = rfLine(z - y * 0.63 + 1.95, 0.17, aa) * step(2.1, y)
+                     * rfLine(y - 3.78, 1.74, aa) * step(0.2, FinishDynamics.x);
+    float lower = rfLine(y + 0.54 * z - 5.34, 0.11, aa) * rfLine(z, 1.65, aa) * step(0.2, FinishDynamics.x);
+    color += vec3(0.26, 0.27, 0.28) * (clampPlate + lower) * (0.35 + ribs);
+    color *= 1.0 - window * 0.72;
+    brightness += window * (1.0 - band) * (0.72 + 0.22 * cos(0.63 * y) + 0.16 * fx.x);
+    color += light * (brightness + 0.14 * exp(-2.2 * abs(cut)) * under);
+    color += light * (0.53 + 0.61 * charge) * rfBusLight(p, 0.62);
+    taczfixesMetallic = 0.82;
+    taczfixesRoughness = 0.27;
+    return vec4(color, brightness * (0.42 + 0.40 * charge));
+}
+
+// Same curved orbit, terminator, moving cloud layers and sun in the viewing port and gun.
+vec4 rfOrbitDawn(vec2 p, float t, float aa, float fine) {
+    vec3 stage = rfStages();
+    vec3 fx = rfEnvelope();
+    float day = dot(stage, vec3(0.14, 0.28, 0.58));
+    vec2 parallax = rfViewPosition.xy / max(length(rfViewPosition), 0.001);
+    p += parallax * vec2(0.46, -0.36);
+    float altitude = 0.15 + 0.048 * p.x * p.x - p.y;
+    vec2 starMap = (p + vec2(sin(t), cos(t)) * 0.075 + parallax * 0.65) * vec2(2.2, 3.0);
+    float seed = rfHash(floor(starMap));
+    float star = rfLine(length(fract(starMap) - 0.5), 0.023 + 0.049 * seed, aa * 2.0)
+            * smoothstep(0.62, 0.91, seed) * (0.67 + 0.33 * sin(3.0 * t + 40.0 * seed));
+    float mist = rfMist(p * 0.65 + parallax);
+    vec3 sky = mix(vec3(0.013, 0.026, 0.090), vec3(0.072, 0.17, 0.34), mist * mist);
+    sky += vec3(0.65, 0.87, 1.0) * star * fine;
+    vec2 sun = p - vec2(0.86, 0.86 - day * 1.65 - 0.12 * fx.x);
+    float r = length(sun);
+    float dawn = exp(-abs(altitude) * 1.37 - 0.25 * abs(sun.x)) * (0.12 + 1.18 * day);
+    sky += vec3(1, 0.32, 0.052) * dawn;
+    vec2 world = vec2(p.x, p.y + altitude * 0.48) + vec2(0.17 * sin(t), 0.07 * cos(t));
+    float land = rfMist(world * 2.25) + 0.51 * rfMist(world * 6.4) + 0.24 * rfMist(world * 17.0);
+    vec2 wind = vec2(sin(t), cos(t)) * 0.38;
+    float cloud = 0.66 * rfMist(3.0 * world + wind) + 0.34 * rfMist(8.2 * world + wind * 2.0);
+    float weather = smoothstep(0.51, 0.83, cloud + 0.08 * sin(world.y * 14.0 + land));
+    float coast = smoothstep(0.75, 0.95, land);
+    float lights = rfLine(land - 0.88, 0.083, aa * 0.8) * smoothstep(0.72, 1.0, rfHash(floor(world * 19.0)));
+    float morning = day * exp(-0.16 * abs(sun.x) + 0.33 * min(0.0, altitude));
+    vec3 sea = mix(vec3(0.018, 0.062, 0.17), vec3(0.03, 0.16, 0.23), coast);
+    sea += vec3(0.09, 0.39, 0.56) * morning;
+    sea += vec3(1.0, 0.53, 0.19) * lights * fine * (1.0 - morning);
+    sea = mix(sea, mix(vec3(0.19, 0.28, 0.42), vec3(1.0, 0.74, 0.51), morning), weather);
+    float shade = exp(-0.62 * abs(p.y - 0.94 - 0.12 * sin(t * 2.0)) - 0.17 * abs(p.x + 2.8));
+    sea *= 1.0 - 0.51 * shade * rfDeploy();
+    float air = exp(-abs(altitude) / (0.094 + aa));
+    float flare = (0.38 + fx.x * 0.24) * exp(-r * 1.13) + exp(-r * 3.5)
+                + 0.56 * exp(-14.0 * abs(sun.y) - 0.65 * abs(sun.x));
+    float corona = flare * smoothstep(0.05, 0.54, day)
+                 + 1.0 - smoothstep(0.25 - aa, 0.26 + aa, r);
+    sky += vec3(1, 0.74, 0.40) * corona;
+    float horizon = smoothstep(-aa, aa, altitude);
+    vec3 color = mix(sea, sky, horizon);
+    color += mix(vec3(0.21, 0.74, 1.0), vec3(1, 0.69, 0.33), day) * (air + dawn * 0.15);
+    float volley = stage.z * fx.x * rfLine(sun.y + 0.39 + 0.29 * p.x, 0.022, aa)
+                 * exp(-1.6 * abs(sun.x + 8.0 - 24.0 * FinishActions.x));
+    color += vec3(0.84, 0.96, 1.0) * volley;
+    return vec4(color, 0.13 * star + 0.46 * air + 0.83 * horizon * corona + volley
+            + 0.38 * lights * fine * (1.0 - morning) * (1.0 - horizon));
+}
+
+vec4 rfFleetPaint(vec2 chart, float t, vec3 fx, float aa, float fine) {
+    rfModelCoat = true;
+    vec3 s = rfModelPoint(chart);
+    vec2 p = s.zy + 0.084 * s.x;
+    vec3 stage = rfStages();
+    vec4 planet = rfOrbitDawn(p, t, aa, fine);
+    float flight = rfDeploy();
+    // Sloped white armour with orange rescue stripes and twin accelerator rails.
+    float seam = abs(p.y - 0.22) - 1.86 + 0.4 * abs(sin(0.39 * p.x));
+    float front = -p.x - 5.6 + 0.65 * p.y;
+    float armor = max(smoothstep(-aa, aa, front), smoothstep(-aa, aa, seam) * (1.0 - smoothstep(0.65, 1.65, seam)));
+    vec2 cell = vec2(p.x + 0.49 * p.y, p.y) / vec2(3.36, 1.24);
+    vec2 edge = abs(fract(cell) - 0.5);
+    float plate = 1.0 - smoothstep(0.443 - aa * 0.26, 0.466 + aa * 0.26, max(edge.x, edge.y));
+    float ceramic = step(0.26, rfHash(floor(cell))) * plate;
+    vec3 panels = mix(vec3(0.041, 0.093, 0.185), vec3(0.37, 0.53, 0.68), plate);
+    panels = mix(panels, vec3(0.86, 0.92, 0.96), ceramic);
+    float chevron = smoothstep(0.54, 0.62, fract((p.x - abs(p.y) * 0.64) * 2.25));
+    chevron *= rfLine(p.x + 7.65, 1.04, aa) * rfLine(p.y, 0.67, aa) * fine;
+    float blaze = max(chevron, rfLine(front - 0.29, 0.11, aa));
+    panels = mix(panels, vec3(1.0, 0.36, 0.046), blaze);
+    vec3 color = mix(planet.rgb, panels, armor);
+    float track = abs(p.y) - 0.48 - 0.055 * max(-p.x - 10.0, 0.0);
+    float rail = rfLine(track, 0.049, aa) * smoothstep(3.8, 7.2, -p.x);
+    float conduit = p.y - 0.72 + 0.76 * smoothstep(4.4, 5.6, p.x) - 0.27 * smoothstep(9.0, 9.5, p.x);
+    float route = smoothstep(2.9, 4.2, p.x) * (rfLine(conduit, 0.046, aa) + 0.51 * rfLine(conduit - 0.23, 0.016, aa));
+    float edgeLight = rfLine(seam, 0.045, aa) * (1.0 - armor);
+    float charge = CamoCombat.z;
+    float pulse = 0.5 + 0.5 * sin(p.x * 1.78 - t * 8.0);
+    float fire = exp(-0.74 * abs(p.x + 21.0 * (1.0 - CamoCombat.x))) * smoothstep(0.0, 0.18, CamoCombat.x);
+    float ring = exp(-0.95 * abs(p.x - 12.2)) * (1.0 - flight + 0.46 * fx.x);
+    float refill = exp(-0.57 * abs(p.x - 14.0 + 30.0 * FinishActions.y)) * fx.y;
+    float ion = 0.34 * edgeLight + rail * (0.55 + 1.23 * fire + 0.54 * charge)
+              + route * (0.28 + 0.57 * pulse + 0.9 * fx.x) + 0.33 * ring + refill * 0.31;
+    // The projected wave reverses with the carrier as it passes through the second gate.
+    if (flight > 0.0 && flight < 1.0) {
+        float wave = abs(p.x + 0.46 * p.y - mix(8.0, -13.0, flight));
+        ion += 4.0 * flight * (1.0 - flight) * (0.27 * exp(-wave) + 0.71 * rfLine(wave, 0.065, aa));
+    }
+    // Engine bounce on the buffer tube, lit from the same end as the carrier.
+    vec3 engine = vec3(3.18, -4.59, 9.31);
+    vec3 delta = vec3(abs(s.x), s.yz) - engine;
+    float light = (0.26 + 0.39 * charge + 0.28 * stage.z) * flight / (1.0 + dot(delta, delta) * 0.14);
+    color = mix(color, vec3(0.08, 0.89, 1.0), clamp(ion, 0.0, 1.0));
+    color += vec3(0.10, 0.6, 1.0) * (light + 0.42 * fire + ion * 0.27);
+    // With the fleet withdrawn the ground track remains visible as a blue wireframe.
+    vec2 map = vec2(p.x * 0.52, p.y);
+    float hull = max(abs(map.y) - 0.60, abs(map.x) - 2.31 + 0.56 * abs(map.y));
+    float outline = rfLine(hull, 0.036, aa) + rfLine(map.y, 0.02, aa) * step(abs(map.x), 2.24);
+    outline *= (1.0 - flight) * (0.58 + 0.30 * sin(16.0 * map.y - 6.0 * t));
+    color += vec3(0.16, 0.83, 1.0) * outline;
+    // Five recessed lamps above the chart follow the same streak as the squadron.
+    float slot = (3.5 - p.x + 0.45 * p.y) / 0.56;
+    float lamps = rfLine((fract(slot) - 0.5) * 0.56, 0.17, aa) * rfLine(p.y + 1.04, 0.10, aa)
+                * step(0.0, slot) * (1.0 - step(5.0, slot)) * fine;
+    float lit = smoothstep(0.0, 1.0, CamoCombat.y - floor(slot));
+    vec3 lamp = mix(vec3(0.07, 0.23, 0.32), vec3(0.27, 0.95, 1.0), lit);
+    color = mix(color, lamp, lamps);
+    float signal = lamps * lit;
+    if (fx.y > 0.0) {
+        // Two luminous paths cross the receiver in time with the jets overhead.
+        float offset = 0.78 * sin(0.58 * p.x + rfTau * (1.2 * FinishActions.y + 0.15));
+        vec2 d = abs(p.y + vec2(offset, -offset));
+        vec2 paths = 1.0 - smoothstep(vec2(0.048 - aa), vec2(0.048 + aa), d);
+        paths += 0.36 * exp(-8.0 * d);
+        paths *= fx.y * (0.53 + 0.47 * refill) * (1.0 - smoothstep(5.5, 13.0, abs(p.x))) * fine;
+        color += vec3(0.13, 0.86, 1.0) * paths.x + vec3(1.0, 0.42, 0.07) * paths.y;
+        signal += paths.x + paths.y;
+    }
+    taczfixesMetallic = 0.08 + 0.53 * armor;
+    taczfixesRoughness = mix(0.22, 0.38, armor);
+    return vec4(color, planet.a * (1.0 - armor) + 0.69 * ion + 0.37 * light + 0.46 * outline + 0.84 * signal);
+}
+
 vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
     if (p.x < -1000.0) return vec4(p0.rgb, 0.0);
     int style = int(p1.x);
@@ -2197,12 +2433,12 @@ vec4 taczfixesCamo(vec2 p, float t, vec4 p0, vec4 p1, vec4 p2) {
     else if (style == 11) paint = rfCherrySoda(p, time, fx, aa, fine);
     else if (style == 12) paint = rfStarryNight(p, time, fx, aa, fine);
     else if (style == 13) paint = rfIceAge(p, t, fx, aa);
+    else if (style == 14) paint = rfObsidianStarsPaint(p, time, fx, aa, fine);
+    else if (style == 15) paint = rfFleetPaint(p, time, fx, aa, fine);
     else return vec4(p0.rgb, 0.0);
     float visible = max(rfMoonLight.a, 1.0 - smoothstep(0.42, 1.55, pixel));
     return mix(vec4(p0.rgb, 0.0), clamp(paint, 0.0, 1.0), visible);
 }
-
-float rfOrnamentEmission = 1.0;
 
 // Solid hulls share the weapon's depth buffer. Move highlights along their UVs
 // without clipping away the silhouette or exposing the back of the shell.
@@ -2433,6 +2669,300 @@ vec4 rfIceDebris(vec2 q, int part, float t, float aa) {
     return vec4(crystal * light, 1.0 - smoothstep(-aa, aa, d));
 }
 
+#ifdef TACZFIXES_SCENE_LIGHTS
+vec4 rfTransitGate(vec2 uv, float t, float visibility) {
+    // The rim sits at radius one. The outer annulus only lights up as the hull crosses.
+    vec2 p = uv * 1.75;
+    float r = length(p);
+    float aa = clamp(fwidth(r), 0.006, 0.09);
+    float tick = FinishActions.z * 70.0;
+    bool leaving = tick > 42.0;
+    float progress = clamp(leaving ? (tick - 55.0) / 11.0 : (tick - 17.0) / 13.0, 0.0, 1.0);
+    float pulse = 4.0 * progress * (1.0 - progress);
+    if (r > 1.71 || (r > 1.0 && pulse <= 0.0)) return vec4(0.0);
+
+    float angle = atan(p.y, p.x + 0.00001) / rfTau + 0.5;
+    float sector = angle * 64.0;
+    float seed = rfHash(vec2(floor(sector), 32.0));
+    float spoke = rfLine(fract(sector) - 0.5, 0.12, 0.08);
+    float flow = (leaving ? -1.0 : 1.0) * progress;
+    float stream = fract(1.6 * r - 2.0 * flow + seed);
+    float streak = spoke * smoothstep(0.60, 1.0, stream) * smoothstep(0.12, 0.68, r);
+    float ripple = 0.5 + 0.5 * cos(33.0 * r - 9.0 * t + 0.7 * sin(6.0 * rfTau * angle + 2.0 * t));
+    float edge = smoothstep(0.27, 0.98, r);
+    float disc = (0.23 + 0.49 * edge + 0.18 * ripple * ripple) * (1.0 - smoothstep(0.95, 1.0, r));
+    float wave = r - (0.97 + 0.68 * progress);
+    float shock = rfLine(wave, 0.012, aa) + 0.37 * rfLine(wave + 0.07, 0.006, aa);
+    float arcs = smoothstep(-0.68, 0.1, cos(8.0 * rfTau * angle - 3.0 * t));
+    float crest = pulse * (shock * arcs + 0.5 * exp(-26.0 * abs(wave)));
+    float sparks = pulse * streak * (1.0 - smoothstep(1.06, 1.62, r));
+    float rim = rfLine(r - 0.94, 0.015, aa);
+    float bright = crest + sparks + rim;
+    rfOrnamentEmission = 0.29 + 0.42 * edge + 0.86 * bright;
+    vec3 color = vec3(0.035, 0.24, 0.68) + vec3(0.08, 0.44, 0.32) * (edge + 0.32 * ripple)
+               + vec3(0.55, 0.46, 0.26) * bright;
+    return vec4(color, min(1.0, disc * visibility + bright));
+}
+
+vec4 rfLandingLights(vec2 uv, float visibility) {
+    float distanceToBay = uv.x * 0.5 + 0.5;
+    float side = abs(uv.y);
+    float tick = FinishActions.z * 70.0;
+    float aa = clamp(fwidth(side), 0.035, 0.21);
+    float dash = fract(5.0 * distanceToBay + tick / 3.0);
+    float rail = rfLine(side - 0.83, 0.09, aa) * (1.0 - smoothstep(0.53, 0.83, dash));
+    float lane = fract(2.0 * distanceToBay - 0.42 * side + tick / 6.0);
+    float arrow = rfLine(lane - 0.5, 0.105, aa) * (1.0 - smoothstep(0.37, 0.57, side));
+    float threshold = exp(-6.0 * distanceToBay) * 0.62;
+    float light = (0.91 * rail + 0.62 * arrow + threshold) * (1.0 - smoothstep(0.6, 1.0, distanceToBay));
+    rfOrnamentEmission = 0.75 + 0.52 * light;
+    vec3 color = mix(vec3(0.02, 0.48, 1.0), vec3(0.68, 1.0, 1.0), rail + threshold * (1.0 - rail));
+    return vec4(color, min(1.0, light) * visibility);
+}
+
+// The board is inset behind both wings. Solder pads, contacts and the two
+// polished buses remain visible between the blades as they open.
+vec4 rfCoreBoard(vec2 p, float aa, vec3 light, float power, float t) {
+    vec2 q = vec2(p.x - 22.38, p.y - 0.08);
+    float x = abs(q.x);
+    float y = abs(q.y);
+    float led = rfLine(q.y, 0.070, aa) * (1.0 - smoothstep(5.76, 6.3, x));
+    float edge = rfLine(y - 0.29, 0.037, aa) * smoothstep(2.1, 2.8, x);
+    float track = rfLine(y - 0.49 - clamp(3.8 - x, 0.0, 0.24), 0.025, aa);
+    float die = rfBox(q, vec2(1.61, 0.73));
+    float socketEdge = rfBox(q, vec2(2.18, 0.89));
+    float contacts = rfLine(fract(4.5 * q.x) - 0.5, 0.126, aa * 4.5)
+                   * rfLine(y - 0.98, 0.22, aa) * step(x, 2.17);
+    contacts += rfLine(fract(4.3 * q.y) - 0.5, 0.16, aa * 4.3)
+              * rfLine(x - 2.24, 0.32, aa) * step(y, 0.83);
+    float socket = rfLine(socketEdge, 0.061, aa) + rfLine(die, 0.035, aa);
+    float bridge = max(0.0, 1.0 - smoothstep(0.0, 0.26, abs(die)));
+    vec2 waferUV = q * vec2(2.6, 4.4);
+    float tiles = rfHash(floor(waferUV));
+    vec2 gap = abs(fract(waferUV) - 0.5);
+    float etched = smoothstep(0.37 - aa, 0.5 + aa, max(gap.x, gap.y));
+    float wafer = (1.0 - smoothstep(-aa, aa, die)) * (0.23 + 0.56 * tiles) * (1.0 - 0.55 * etched);
+    float wave = 0.5 + 0.5 * cos(2.5 * x - 6.0 * t);
+    float flare = exp(-0.74 * x - 1.3 * y);
+    float halo = exp(-4.3 * y) * (0.26 + 0.30 * wave) + 0.53 * flare;
+    float path = edge + track * 0.57 + contacts * 0.62 + socket * 0.50;
+    vec3 metal = vec3(0.066, 0.057, 0.065) * (0.82 + 0.50 * tiles);
+    vec3 color = metal + light * (0.64 * halo + 0.87 * wafer + 0.23 * bridge + path) * power;
+    color += vec3(1.0, 0.77, 0.40) * (led + 0.26 * flare + 0.28 * contacts);
+    rfOrnamentEmission = power * (0.34 + 0.62 * wafer + 0.6 * path + 1.04 * led + 0.78 * halo);
+    return vec4(color, 1.0);
+}
+
+vec4 rfObsidianStarsPart(vec2 p, int part, float t, vec3 fx) {
+    float charge = clamp(CamoCombat.y * 0.2, 0.0, 1.0);
+    vec3 light = rfCoreTint(charge);
+    float power = 0.82 + 0.60 * charge + 0.37 * fx.x + 0.16 * CamoCombat.x
+                + 0.12 * CamoCombat.z + 0.06 * sin(5.0 * t);
+    float aa = clamp(0.57 * max(length(dFdx(p)), length(dFdy(p))), 0.005, 0.20);
+    if (part == 17) return rfCoreBoard(p, aa, light, power, t);
+    if (part == 18) {
+        float pulse = 0.5 + 0.5 * cos(1.26 * p.x - 4.0 * t);
+        float hot = 0.48 + 0.21 * pulse + 0.21 * cos(p.y * 2.35 + p.x * 0.41);
+        float spine = rfLine(p.y + 0.099 * p.x - 0.21, 0.048, aa) * step(p.x, 15.0);
+        rfOrnamentEmission = power * (0.12 + 0.32 * hot + 0.36 * spine);
+        return vec4(light * (hot + 0.11 * charge + 0.18 * fx.x + 0.38 * spine)
+                  + vec3(0.08, 0.068, 0.01) * spine, 1.0);
+    }
+    if (part == 24) {
+        // Resolve only the individual emitters. Fragments in the gaps leave depth untouched.
+        vec2 cell = p * vec2(6.25, 8.1);
+        cell.x += floor(cell.y) * 0.5 + rawVertexColor.b * 2.7;
+        float radius = length(fract(cell) - 0.5);
+        float beam = 1.0 - smoothstep(0.45, 1.0, length((p - vec2(23.7, 0.0)) * vec2(0.18, 0.73)));
+        float drift = 0.72 + 0.28 * cos(p.x * 1.38 - 5.0 * t + rawVertexColor.b * 9.0);
+        float dots = rfLine(radius, 0.145, aa * 5.6) * beam * drift * smoothstep(0.05, 0.8, charge);
+        dots *= 1.0 - smoothstep(0.03, 0.052, aa);
+        rfOrnamentEmission = power * 0.94;
+        return vec4(mix(light, vec3(1.0, 0.90, 0.59), 0.42), dots);
+    }
+    vec3 n = safeNormalize(rfViewNormal);
+    vec3 eye = safeNormalize(-rfViewPosition);
+    vec3 r = reflect(-eye, n);
+    float gleam = pow(max(0.0, dot(r, vec3(-0.41, 0.82, 0.39))), 15.0);
+    float top = clamp(0.52 + 0.47 * n.y - 0.22 * n.x, 0.0, 1.0);
+    float shine = 0.5 + 0.5 * sin(0.89 * p.x - 1.1 * p.y + 4.6 * r.x - 3.3 * r.y);
+    float offset = rawVertexColor.b * 6.25 - 1.44;
+    if (part == 26 || part == 22) offset += (p.x - 16.0) * (0.11 + 0.36 * charge);
+    float bounce = rfBusLight(p, offset) * power;
+    vec3 spill = light * bounce * (0.23 + 0.24 * charge);
+    rfOrnamentEmission = 0.0;
+    if (part == 21) {
+        float highlight = 0.11 + top * (0.19 + 0.57 * shine) + 0.28 * gleam;
+        return vec4(vec3(0.92, 0.94, 1.0) * highlight + spill * 1.45, 1.0);
+    }
+    if (part == 23 || part == 25) {
+        float metal = 0.29 + 0.36 * top + 0.23 * shine;
+        if (part == 25) {
+            float groove = fract((p.x - 4.6) * 3.81);
+            float bank = rfLine(abs(p.x - 7.1) - 1.55, 0.88, aa);
+            metal *= bank * (0.11 + 0.85 * rfLine(groove - 0.48, 0.19, aa * 3.81)
+                   + 0.64 * rfLine(groove - 0.36, 0.059, aa * 3.81)) * (0.88 + 0.31 * sin(8.7 * p.y));
+        }
+        return vec4(vec3(0.046, 0.04, 0.047) + vec3(1.0, 0.71, 0.21) * metal
+                  + vec3(0.70, 0.61, 0.46) * (gleam + 0.6 * smoothstep(0.76, 0.95, metal)) + spill, 1.0);
+    }
+    if (part == 20) {
+        float rail = smoothstep(0.55, 1.0, shine) * top;
+        vec3 carbon = vec3(0.052, 0.055, 0.073) + vec3(0.11, 0.12, 0.16) * (rail + 0.56 * top);
+        float trim = rfLine(fract(p.y * 1.33 - 0.16 * p.x) - 0.5, 0.018, aa * 1.33);
+        float brush = rfHash(floor(p * vec2(3.1, 23.0))) * (1.0 - smoothstep(0.014, 0.054, aa));
+        return vec4(carbon + 0.030 * brush + 0.048 * trim + 0.22 * gleam + spill * 0.74, 1.0);
+    }
+    if (part == 27) {
+        // The narrow end faces use transverse depth instead of a collapsed side UV.
+        float x = rawVertexColor.b * 6.25;
+        vec2 uv = vec2(p.x + p.y * 0.45, x);
+        float width = clamp(0.56 * max(length(dFdx(uv)), length(dFdy(uv))), 0.006, 0.18);
+        float trace;
+        vec3 wall = rfGunmetal(uv, n, eye, width, 1.7, trace);
+        float groove = rfLine(x - 0.76, 0.037, width);
+        float bevel = rfLine(x - 0.84, 0.018, width);
+        float knurl = rfLine(fract(uv.x * 3.91) - 0.5, 0.10, width * 3.91) * step(0.88, x);
+        float detail = bevel * 0.095 + knurl * 0.044 - groove * 0.047;
+        vec3 steel = wall * (0.28 + 0.31 * top) + vec3(0.90, 0.92, 1.0) * (detail + 0.32 * gleam);
+        if (p.y < -3.1 && p.x > 16.0 && p.x < 23.0) {
+            float ridge = rfLine(fract((p.x - 17.0) / 0.53) - 0.16, 0.041, width * 1.9);
+            steel = vec3(0.070, 0.078, 0.113) * (0.70 + top + 0.45 * shine) + 0.19 * ridge + 0.12 * bevel;
+        }
+        return vec4(steel + spill * 0.49 + 0.12 * trace * light, 1.0);
+    }
+    if (part == 28 || part == 29) {
+        float x = part == 28 ? p.x - 0.36 * p.y : p.x;
+        float ribs = rfLine(fract(x * 7.55) - 0.5, 0.11, aa * 7.55);
+        vec3 shade = vec3(0.078, 0.075, 0.085) * (0.56 + 0.75 * ribs + 0.45 * top);
+        if (part == 29) shade += vec3(0.14, 0.11, 0.079) * ribs + light * 0.22 * power;
+        return vec4(shade + 0.13 * gleam + spill * 0.49, 1.0);
+    }
+    if (part == 22) {
+        float z = p.x - 16.0;
+        float y = p.y + 0.90;
+        float bus = 0.15 + clamp(10.2 - z, 0.0, 0.23) + clamp(6.6 - z, 0.0, 0.37);
+        float path = rfLine(y - bus, 0.059, aa);
+        path += rfLine(y - 0.19 - clamp(4.5 - z, 0.0, 0.5), 0.039, aa) * step(z, 8.33);
+        path += rfLine(y - 0.51 - clamp(8.9 - z, 0.0, 0.52), 0.043, aa);
+        path += rfLine(y - 0.87 - clamp(7.5 - z, 0.0, 0.54), 0.032, aa) * step(z, 8.24);
+        path += rfLine(y - 1.85 + clamp(z - 4.2, 0.0, 0.63), 0.054, aa);
+        path += rfLine(length(vec2(z - 8.36, y - 0.19)), 0.084, aa);
+        float current = 0.80 + 0.20 * cos(z * 0.74 - 5.0 * t);
+        rfOrnamentEmission = power * (0.12 + path * current * 0.56);
+        return vec4(vec3(0.074, 0.061, 0.046) + light * (path * current + 0.36 * bounce)
+                + vec3(0.24, 0.30, 0.06) * path * charge, 1.0);
+    }
+    float trace;
+    vec3 plate = rfGunmetal(p, n, eye, aa, rawVertexColor.b * 4.0, trace);
+    if (part == 26) {
+        float y = p.y + 0.19 * (p.x - 20.0);
+        float stripe = rfLine(y + 0.37 - clamp(p.x - 18.0, 0.0, 0.44), 0.026, aa);
+        trace += stripe * 0.49;
+        plate *= 1.09;
+    }
+    float current = trace * (0.28 + 0.24 * charge + 0.19 * sin(p.x - 4.0 * t));
+    rfOrnamentEmission = current * power;
+    return vec4(plate + light * current + 0.26 * gleam + spill, 1.0);
+}
+
+// Only the fleet samples the paired color and emission atlas.
+vec4 rfLegendPart(vec2 q, int part, bool obsidian, float t, vec3 fx, float retract) {
+    if (obsidian) return rfObsidianStarsPart(q, part, t, fx);
+    vec3 stage = rfStages();
+    float heat = CamoCombat.z;
+    float intensity = rawVertexColor.r;
+    float along = rawVertexColor.g * 48.0 - 24.0;
+    float aa = clamp(0.54 * fwidth(q.x), 0.008, 0.22);
+    if (part == 9) {
+        float spark = 1.0 - smoothstep(0.10, 0.96, rfStar(q));
+        rfOrnamentEmission = 1.24;
+        return vec4(1.0, 0.60 + 0.40 * spark, 0.19 + 0.54 * spark, spark);
+    }
+    if (part == 10) {
+        float speed = (1.0 - q.x) * 0.5;
+        float shock = 0.84 + 0.16 * cos(17.0 * q.x - 11.0 * t);
+        float flame = speed * exp(-3.8 * q.y * q.y / max(0.08, speed * shock));
+        rfOrnamentEmission = 0.92 + 0.48 * heat;
+        return vec4(mix(vec3(0.008, 0.18, 0.94), vec3(0.49, 1.0, 1.0), flame), flame);
+    }
+    if (part == 11) return rfTransitGate(q, t, 1.0 - retract);
+    if (part == 13) {
+        // Interrupted construction arcs close around the airframe during the blueprint scan.
+        float r = length(q);
+        float angle = atan(q.y, q.x + 0.00001);
+        float gap = smoothstep(-0.18, 0.22, cos(3.0 * angle - 6.0 * t));
+        float mark = smoothstep(0.64, 0.95, cos(18.0 * angle - 36.0 * t));
+        float arcs = gap * rfLine(r - 0.79, 0.018, aa) + mark * rfLine(r - 0.90, 0.038, aa);
+        rfOrnamentEmission = 0.83;
+        return vec4(0.09 + 0.52 * mark, 0.84, 1.0, 0.78 * arcs * (1.0 - retract));
+    }
+    if (part == 14) {
+        float d = dot(q, q);
+        float core = exp(-12.0 * d);
+        rfOrnamentEmission = 0.61 + 0.96 * core;
+        return vec4(0.02 + 0.90 * core, 0.56 + 0.44 * core, 1.0, exp(-3.9 * d));
+    }
+    if (part == 15) {
+        float core = exp(-3.0 * q.y * q.y);
+        float brightness = core * (1.0 - smoothstep(0.0, 1.0, q.x));
+        rfOrnamentEmission = 0.42 + 0.67 * brightness;
+        return vec4(0.06 + 0.50 * brightness, 0.35 + 0.65 * brightness, 1.0, brightness);
+    }
+    if (part == 16) return rfLandingLights(q, 1.0 - retract);
+    vec2 uv = vec2(q.x, 0.5 * q.y);
+    vec3 pigment = texture(LaserScopeMask, uv).rgb;
+    vec3 lamp = texture(LaserScopeMask, uv + vec2(0.0, 0.5)).rgb;
+    float lit = max(lamp.r, max(lamp.g, lamp.b));
+    // Cut the hull at the gate in model space, including triangles straddling it.
+    float gateDistance = (rawVertexColor.b - 0.5) * 64.0;
+    if (part != 6 && part != 12 && gateDistance > 0.0) return vec4(0.0);
+    if (part == 2) {
+        vec4 port = rfOrbitDawn(q * 2.38, t, aa * 2.38, 1.0);
+        float glass = rfLine(length(q) - 0.81, 0.024, aa);
+        rfOrnamentEmission = 0.19 + port.a + glass * 0.62;
+        return vec4(port.rgb + vec3(0.31, 0.83, 1.0) * glass, 1);
+    }
+    vec3 N = safeNormalize(cross(dFdx(rfViewPosition), dFdy(rfViewPosition)));
+    vec3 V = safeNormalize(-rfViewPosition);
+    float rim = 1.0 - abs(dot(N, V));
+    float key = clamp(dot(N, vec3(-0.47, 0.72, 0.51)), 0.0, 1.0);
+    float glint = pow(clamp(dot(N, safeNormalize(V + vec3(-0.38, 0.64, 0.51))), 0.0, 1.0), 26.0);
+    vec3 color = pigment * (0.56 + 0.41 * key + 0.12 * rim) + vec3(0.29 * glint);
+    float power = 0.57 + 0.27 * fx.x + 0.22 * fx.z;
+    if (part == 12) {
+        // The scan travels along the fuselage, independent of the UV islands of the wings.
+        vec2 plane = rawVertexColor.bg;
+        float front = intensity * 1.52 - 0.04 - plane.y;
+        float width = clamp(fwidth(plane.y), 0.012, 0.075);
+        float solid = smoothstep(0.18, 0.48, front);
+        vec2 cells = plane * vec2(8.0, 10.0);
+        vec2 pixel = max(fwidth(cells), vec2(0.015));
+        vec2 wire = 1.0 - smoothstep(vec2(0.0), pixel, abs(fract(cells + 0.5) - 0.5));
+        float grid = max(wire.x, wire.y) / (1.0 + max(pixel.x, pixel.y));
+        float scan = exp(-abs(front - 0.08) / (width + 0.022));
+        vec3 blueprint = vec3(0.016, 0.18, 0.55) + vec3(0.06, 0.69, 0.92) * (grid + rim * rim)
+                       + vec3(0.60, 0.95, 1.0) * scan;
+        vec3 airframe = mix(color, pigment, 0.73 * lit) + lamp * (0.49 + 0.21 * heat);
+        rfOrnamentEmission = mix(0.24 + 0.53 * grid + 0.96 * scan, lit * power, solid);
+        float alpha = smoothstep(-width, width, front) * mix(0.36 + 0.64 * max(grid, scan), 1.0, solid);
+        return vec4(mix(blueprint, airframe, solid), alpha);
+    }
+    float morning = dot(stage, vec3(0.12, 0.24, 0.64));
+    float sweep = exp(-0.84 * abs(along + 19.0 - 32.0 * FinishActions.y)) * fx.y;
+    float charging = 0.5 + 0.5 * sin(1.78 * along - 8.0 * t);
+    if (part == 5) power += 0.47 * heat + 0.4 * stage.z + 0.17 * sin(6.0 * t);
+    if (part == 6) power += 0.57 * (1.0 - rfDeploy()) + 0.32 * charging;
+    if (part == 7) power += 0.62 * sweep + 0.29 * charging;
+    float cut = exp(-4.0 * abs(gateDistance)) * (1.0 - rfDeploy());
+    color += vec3(0.075, 0.64, 0.97) * (cut + 0.26 * sweep);
+    color += vec3(1.0, 0.51, 0.14) * (0.13 * key + 0.25 * rim * rim + 0.04 * fx.x) * morning;
+    rfOrnamentEmission = lit * power + 0.66 * cut + 0.05 * rim * morning;
+    color = mix(color, pigment, lit * 0.73) + lamp * (0.23 + 0.28 * power);
+    return vec4(color, 1);
+}
+#endif
+
 // Fracture uses four face IDs per shard. Other finishes reserve ID zero for the main ornament.
 vec4 reactiveOrnament(vec2 q, ivec2 sprite, float t, float retract) {
     int style = sprite.x;
@@ -2444,6 +2974,9 @@ vec4 reactiveOrnament(vec2 q, ivec2 sprite, float t, float retract) {
     float r = length(q);
     float shape;
     vec3 tint;
+#ifdef TACZFIXES_SCENE_LIGHTS
+    if (style == 14 || style == 15) return rfLegendPart(q, sprite.y, style == 14, time, fx, retract);
+#endif
     if (style == 10) return rfOrbitalPart(q, sprite.y, time, fx);
     if (style == 12) {
         vec4 stroke = rfStarryStroke(q, sprite.y, time, fx);

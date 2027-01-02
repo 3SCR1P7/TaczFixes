@@ -113,6 +113,8 @@ public final class KillEffectPanel {
             case CHERRY_SODA -> 0xFFFF81C9;
             case STARRY_NIGHT -> 0xFFFFDC83;
             case ICE_AGE -> 0xFF91F4FF;
+            case BLACK_OBSIDIAN_STARS -> 0xFFFF913D;
+            case DAWN_FLEET -> 0xFF49DBFF;
         };
         return new RecolorActionButton(x, y, width, height, effect.title(), b -> select(effect)) {
             @Override

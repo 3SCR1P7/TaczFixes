@@ -24,6 +24,7 @@ final class FinishOrnaments {
     private final float inverseScale;
     private final float retract;
     private final Matrix4f anchor = new Matrix4f();
+    private Matrix4f fleetStage;
     private final ArcProfile arcProfile;
     private float best = Float.MAX_VALUE;
     private float front = Float.POSITIVE_INFINITY, rear = Float.NEGATIVE_INFINITY, top = Float.POSITIVE_INFINITY;
@@ -47,26 +48,41 @@ final class FinishOrnaments {
         if (motion == null || motion.finish() == null || !context.firstPerson() && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 && context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) return null;
         if (!PbrRenderer.canCaptureGunPart() || PbrBloom.isCapturingReticle()) return null;
+        if (motion.finish() == ReactiveFinish.DAWN_FLEET && !DawnFleet.active(motion, PbrRenderer.finishTick)) return null;
         var client = Minecraft.getInstance();
         if (!context.firstPerson()) {
             // A local body model can be drawn right against the first-person camera.
             var holder = GunBarrelHeat.findRenderHolder(context);
             if (PbrRenderer.isHandGeometry() || (holder != null && holder == client.getCameraEntity()
                     && !client.gameRenderer.getMainCamera().isDetached())) return null;
-            return new FinishOrnaments(camo, 0, 0);
+            FinishOrnaments ornaments = new FinishOrnaments(camo, 0, 0);
+            if (holder != null && motion.finish() == ReactiveFinish.DAWN_FLEET
+                    && DawnFleet.inspecting(DawnFleet.elapsed(motion, PbrRenderer.finishTick))) {
+                ornaments.fleetStage = DawnFleet.worldStage(holder, PbrRenderer.finishTick,
+                        context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
+            }
+            return ornaments;
         }
         int handBit = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND ? 1 : 2;
         if ((!PbrRenderer.isHandGeometry() && !ShaderPackGunEffects.isCollecting()) || (drawnHands & handBit) != 0) return null;
         boolean blocksSight = switch (motion.finish()) {
-            case STARS, NEON, FROSTFIRE, CONQUEROR, SAKURA_MOON, MIDNIGHT_CLOCK, ICE_AGE -> true;
+            case STARS, NEON, FROSTFIRE, CONQUEROR, SAKURA_MOON, MIDNIGHT_CLOCK, ICE_AGE, DAWN_FLEET -> true;
             default -> false;
         };
         if (!blocksSight || client.player == null) return new FinishOrnaments(camo, 0, handBit);
 
+        float retract = aimRetraction();
+        if (retract >= 1) return null;
+        return new FinishOrnaments(camo, retract, handBit);
+    }
+
+    static float aimRetraction() {
+        var client = Minecraft.getInstance();
+        if (client.player == null) return 0;
         // Drive both directions from the interpolated pose, including interrupted and dual-focus ADS.
         float ads = IClientPlayerGunOperator.fromLocalPlayer(client.player).getClientAimingProgress(client.getFrameTime());
         float aim = Math.max(ads, DualFocusAimState.getFrameProgress());
-        return aim >= AIM_CLEAR ? null : new FinishOrnaments(camo, aim / AIM_CLEAR, handBit);
+        return Mth.clamp(aim / AIM_CLEAR, 0, 1);
     }
 
     // Rotated cubes are anonymous children of their named Bedrock bone.
@@ -114,6 +130,23 @@ final class FinishOrnaments {
         double tick = PbrRenderer.finishTick;
         float time = (float) ((tick % 200) / 20);
         float clock = time * Mth.TWO_PI * 0.1f;
+        if (motion.finish() == ReactiveFinish.BLACK_OBSIDIAN_STARS) {
+            drawnHands |= handBit;
+            LegendModel.drawArmor(buffer, anchor, view, mount, motion, tick, handBit != 0);
+            return;
+        }
+        if (motion.finish().hasModel()) {
+            LegendModel model = LegendModel.get(motion.finish());
+            if (model != null) {
+                drawnHands |= handBit;
+                if (handBit != 0 && motion.finish() == ReactiveFinish.DAWN_FLEET
+                        && DawnFleet.inspecting(DawnFleet.elapsed(motion, tick))) {
+                    fleetStage = DawnFleet.handStage(projection, handBit == 1);
+                }
+                model.draw(buffer, anchor, view, mount, motion, tick, retract, handBit != 0, fleetStage);
+            }
+            return;
+        }
         if (motion.finish() == ReactiveFinish.ORBITAL_VERDICT) {
             drawnHands |= handBit;
             FinishGeometry.Mount frame = mount != null ? mount :
@@ -210,7 +243,8 @@ final class FinishOrnaments {
                     case NEON -> 1.93f + 0.23f * inspect;
                     case FROSTFIRE -> 1.55f;
                     case MIDNIGHT_CLOCK -> 1.44f;
-                    case STORM_BREAKER, CHAOS_GATE, MOLTEN_CORE, ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE -> 0;
+                    case STORM_BREAKER, CHAOS_GATE, MOLTEN_CORE, ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT, ICE_AGE,
+                            BLACK_OBSIDIAN_STARS, DAWN_FLEET -> 0;
                     case SAKURA_MOON -> 1.30f;
                 };
             } else if (stage) {

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.ssscript.taczfixes.TaczFixesMod;
+import com.ssscript.taczfixes.client.util.camo.ReactiveFinish;
 import com.ssscript.taczfixes.common.util.GunArchive.KillEffect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -67,7 +68,7 @@ public final class KillEffectRenderer {
         shader = null;
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "kill_effect"), DefaultVertexFormat.POSITION_TEX),
-                value -> shader = value);
+                ShaderWarmup.afterLoad(value -> shader = value));
     }
 
     public static void spawn(KillEffect effect, Vec3 origin, float scale) {
@@ -78,7 +79,11 @@ public final class KillEffectRenderer {
             world = new WeakReference<>(level);
         }
         if (ACTIVE.size() >= MAX_ACTIVE) ACTIVE.remove(0);
-        float radius = effect == KillEffect.BLACK_HOLE ? 4.5f : 3f;
+        float radius = switch (effect) {
+            case BLACK_HOLE -> 4.5f;
+            case DAWN_FLEET -> 5f;
+            default -> 3f;
+        };
         float height = effect == KillEffect.ORBITAL_VERDICT ? 18 : 3;
         AABB bounds = new AABB(origin, origin.add(0, height * scale, 0)).inflate(radius * scale);
         ACTIVE.add(new Burst(effect, origin, scale, level.getGameTime(), bounds));
@@ -102,6 +107,18 @@ public final class KillEffectRenderer {
                 level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.AMETHYST_CLUSTER_PLACE,
                         SoundSource.PLAYERS, 0.85f, 0.62f, false);
                 playDelayed(origin, SoundEvents.GLASS_BREAK, 0.80f, 0.78f, 16);
+            }
+            case BLACK_OBSIDIAN_STARS -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.RESPAWN_ANCHOR_CHARGE,
+                        SoundSource.PLAYERS, 0.49f, 1.24f, false);
+                playDelayed(origin, SoundEvents.AMETHYST_CLUSTER_BREAK, 0.74f, 1.27f, 23);
+                playDelayed(origin, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 0.48f, 0.61f, 24);
+            }
+            case DAWN_FLEET -> {
+                level.playLocalSound(origin.x, origin.y, origin.z, SoundEvents.END_PORTAL_FRAME_FILL,
+                        SoundSource.PLAYERS, 0.56f, 1.47f, false);
+                playDelayed(origin, SoundEvents.FIRECHARGE_USE, 0.50f, 1.63f, 10);
+                playDelayed(origin, SoundEvents.FIREWORK_ROCKET_BLAST, 0.64f, 0.83f, 16);
             }
         }
     }
@@ -156,11 +173,13 @@ public final class KillEffectRenderer {
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
-            shader.setSampler("Sampler0", captured ? scene.getColorTextureId() : 0);
+            int sceneTexture = captured ? scene.getColorTextureId() : 0;
             shader.safeGetUniform("View").set(VIEW);
             shader.safeGetUniform("Projection").set(event.getProjectionMatrix());
             for (Burst burst : ACTIVE) {
                 if (!event.getFrustum().isVisible(burst.bounds)) continue;
+                LegendModel fleet = burst.effect == KillEffect.DAWN_FLEET ? LegendModel.get(ReactiveFinish.DAWN_FLEET) : null;
+                shader.setSampler("Sampler0", fleet != null ? fleet.atlasId() : sceneTexture);
                 Vec3 relative = burst.origin.subtract(eye);
                 float age = (level.getGameTime() - burst.start + partial) / burst.lifetime();
                 shader.safeGetUniform("Origin").set((float) relative.x, (float) relative.y, (float) relative.z);
@@ -169,16 +188,16 @@ public final class KillEffectRenderer {
                 shader.safeGetUniform("Scale").set(burst.scale);
                 shader.apply();
                 try {
-                    if (hasSolidMesh(burst.effect)) {
+                    if (hasSolidMesh(burst.effect) || fleet != null) {
                         // Solid parts self-occlude and hide sparks passing behind them.
                         RenderSystem.depthMask(true);
                         RenderSystem.disableBlend();
-                        drawMesh(burst.effect);
+                        drawMesh(burst.effect, fleet);
                         RenderSystem.depthMask(false);
                     }
                     RenderSystem.enableBlend();
                     RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
-                    drawMesh(KillEffect.NONE);
+                    drawMesh(KillEffect.NONE, null);
                 } finally {
                     shader.clear();
                 }
@@ -198,18 +217,19 @@ public final class KillEffectRenderer {
 
     private static boolean hasSolidMesh(KillEffect effect) {
         return switch (effect) {
-            case INFERNO, SCULK, OCEAN, CHAMPION, ICE_AGE -> true;
+            case INFERNO, SCULK, OCEAN, CHAMPION, ICE_AGE, BLACK_OBSIDIAN_STARS -> true;
             default -> false;
         };
     }
 
-    private static void drawMesh(KillEffect effect) {
+    private static void drawMesh(KillEffect effect, LegendModel fleet) {
         VertexBuffer mesh = MESHES.get(effect);
         if (mesh == null) {
             BufferBuilder b = new BufferBuilder(32768);
             b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-            KillEffectGeometry model = new KillEffectGeometry((x, y, z, layer, detail) ->
-                    b.vertex(x, y, z).uv(layer, detail).endVertex());
+            KillEffectGeometry.Vertex vertex = (x, y, z, layer, detail) ->
+                    b.vertex(x, y, z).uv(layer, detail).endVertex();
+            KillEffectGeometry model = new KillEffectGeometry(vertex);
             switch (effect) {
                 case NONE -> model.atmosphere(PARTICLES);
                 case INFERNO -> model.inferno();
@@ -217,6 +237,8 @@ public final class KillEffectRenderer {
                 case OCEAN -> model.ocean();
                 case CHAMPION -> model.champion();
                 case ICE_AGE -> model.iceAge();
+                case BLACK_OBSIDIAN_STARS -> model.obsidianStars();
+                case DAWN_FLEET -> fleet.emitStrikeWing(vertex);
                 case BLACK_HOLE, ORBITAL_VERDICT, CHERRY_SODA, STARRY_NIGHT ->
                         throw new IllegalArgumentException("Effect uses only the atmosphere pass");
             }

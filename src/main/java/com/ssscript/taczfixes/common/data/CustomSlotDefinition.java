@@ -23,9 +23,7 @@ public class CustomSlotDefinition {
     public CustomBuiltinAttachment builtin_attachments;
     /** 本槽位 pos_alter 滑条的取值范围 [min, max]; 配件定义的槽用它开放调整。 */
     public List<Double> pos_alter;
-    /** 已弃用: 瞄具朝向由挂载节点决定, 不再读取该字段(保留仅用于兼容旧枪包解析)。 */
-    @Deprecated
-    public float angle;
+    /** 自定义瞄具沿视轴的眼距偏移，供 CustomSlotAimMatrix 定位。 */
     public float offset;
 
     public List<String> getAllowAttachments() {

@@ -38,10 +38,10 @@ public final class MuzzleSmokeRender extends RenderStateShard {
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "muzzle_smoke_hand"),
-                DefaultVertexFormat.NEW_ENTITY), shader -> handShader = shader);
+                DefaultVertexFormat.NEW_ENTITY), ShaderWarmup.afterLoad(shader -> handShader = shader));
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(TaczFixesMod.MOD_ID, "muzzle_smoke_world"),
-                DefaultVertexFormat.PARTICLE), shader -> worldShader = shader);
+                DefaultVertexFormat.PARTICLE), ShaderWarmup.afterLoad(shader -> worldShader = shader));
     }
 
     public static boolean hasHandShader() {

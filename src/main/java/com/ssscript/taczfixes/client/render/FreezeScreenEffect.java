@@ -50,11 +50,11 @@ public final class FreezeScreenEffect {
         uRedStrength = null;
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath("taczfixes", "freeze_screen"), DefaultVertexFormat.POSITION_TEX),
-                s -> {
+                ShaderWarmup.afterLoad(s -> {
                     shader = s;
                     uFreezeOpacity = s.safeGetUniform("FreezeOpacity");
                     uRedStrength = s.safeGetUniform("RedStrength");
-                });
+                }));
     }
 
     /** 当前冻结画面覆盖强度(含淡入/淡出), 0 表示完全没有冻结效果。 */

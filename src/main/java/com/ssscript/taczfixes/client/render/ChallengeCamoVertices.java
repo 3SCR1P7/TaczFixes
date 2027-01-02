@@ -41,6 +41,8 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     private final Vector3f position = new Vector3f();
     private final Vector3f normal = new Vector3f();
     private boolean includeInOutline;
+    private float faceNormalX, faceNormalY, faceNormalZ;
+    private int projectedFace;
 
     private final FinishOrnaments ornaments;
     private final StarryMoon moon;
@@ -83,12 +85,23 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
         }
     }
 
+    static void legendVertex(VertexConsumer buffer, Vector3f point, float u, float v, int overlay,
+                             float power, float along, float gate) {
+        legendVertex(buffer, point, u, v, overlay, power, along, gate, 0, 0, 1);
+    }
+
+    static void legendVertex(VertexConsumer buffer, Vector3f point, float u, float v, int overlay,
+                             float power, float along, float gate, float nx, float ny, float nz) {
+        buffer.vertex(point.x, point.y, point.z, power, along, gate, 1, u, v, overlay, 0x00F000F0, nx, ny, nz);
+    }
+
     static void ornamentVertex(VertexConsumer buffer, Vector3f position, float u, float v, int overlay) {
         buffer.vertex(position.x, position.y, position.z, 1, 1, 1, 1, u, v, overlay, 0x00F000F0, 0, 0, 1);
     }
 
     public PoseStack.Pose prepare(BedrockPart part, PoseStack.Pose pose) {
         animatedPose = null;
+        projectedFace = 0;
         if (part.cubes.isEmpty() || !restPose(projection, part)) return pose;
         if (moon != null || ornaments != null) {
             pose.pose().invertAffine(inversePose);
@@ -125,11 +138,18 @@ public final class ChallengeCamoVertices extends VertexConsumerWrapper {
     // Bits 8..11 identify the outward rest-space axis. Codes 1..6 are exact cube faces,
     // 7..12 orient the plane of an inclined face. Zero is reserved for non-gun vertices.
     private int faceCode(float nx, float ny, float nz) {
+        if (projectedFace != 0 && nx == faceNormalX && ny == faceNormalY && nz == faceNormalZ) {
+            return projectedFace;
+        }
+        faceNormalX = nx;
+        faceNormalY = ny;
+        faceNormalZ = nz;
         projection.transformDirection(nx, ny, nz, normal).normalize();
         int axis = normal.maxComponent();
         float component = normal.get(axis);
         int code = 1 + axis * 2 + (component < 0 ? 1 : 0);
-        return Math.abs(component) > 0.999999f ? code : code + 6;
+        projectedFace = Math.abs(component) > 0.999999f ? code : code + 6;
+        return projectedFace;
     }
 
     private long project(float x, float y, float z, int overlay, int light, float nx, float ny, float nz) {

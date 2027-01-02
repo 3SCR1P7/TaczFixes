@@ -20,13 +20,15 @@ public record ClientMessageKillEffect(ResourceLocation gunId, int slot, KillEffe
                                       Set<EntityType<?>> targets) {
     // Outside the valid range [25, 200]. An older server ignores a finish update entirely.
     private static final int FINISH_EXTENSION = 0;
+    private static final int NEW_FINISH_EXTENSION = 1;
 
     public static void encode(ClientMessageKillEffect message, FriendlyByteBuf buf) {
         buf.writeResourceLocation(message.gunId);
         buf.writeByte(message.slot);
         // Preserve the legacy selection and target list before the optional finish extension.
         buf.writeEnum(message.effect.followsFinish() ? KillEffect.NONE : message.effect);
-        buf.writeByte(message.effect.followsFinish() ? FINISH_EXTENSION : message.size);
+        int marker = message.effect.usesExtendedId() ? NEW_FINISH_EXTENSION : FINISH_EXTENSION;
+        buf.writeByte(message.effect.followsFinish() ? marker : message.size);
         if (message.targets != null) {
             buf.writeVarInt(message.targets.size());
             for (EntityType<?> type : message.targets) buf.writeVarInt(BuiltInRegistries.ENTITY_TYPE.getId(type));
@@ -47,7 +49,7 @@ public record ClientMessageKillEffect(ResourceLocation gunId, int slot, KillEffe
         // Older clients sent only the selection. Preserve the existing size in that case.
         int size = buf.isReadable() ? buf.readUnsignedByte() : -1;
         Set<EntityType<?>> targets = buf.isReadable() ? readTargets(buf) : null;
-        if (effect == KillEffect.NONE && size == FINISH_EXTENSION && buf.isReadable()) {
+        if (effect == KillEffect.NONE && (size == FINISH_EXTENSION || size == NEW_FINISH_EXTENSION) && buf.isReadable()) {
             effect = buf.readEnum(KillEffect.class);
             size = buf.readUnsignedByte();
             if (!buf.readBoolean()) targets = null;

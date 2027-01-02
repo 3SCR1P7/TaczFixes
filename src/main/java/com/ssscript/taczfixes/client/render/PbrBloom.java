@@ -423,8 +423,10 @@ public final class PbrBloom {
     /** 开始把泛光 pass 限制在发光包围盒内; 恢复逻辑在 composite() 的 finally 里。 */
     private static void beginPassScissor() {
         scissorWasEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
-        SCISSOR_BOX.clear();
-        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, SCISSOR_BOX);
+        if (scissorWasEnabled) {
+            SCISSOR_BOX.clear();
+            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, SCISSOR_BOX);
+        }
         scissorActive = true;
     }
 
@@ -488,9 +490,9 @@ public final class PbrBloom {
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
-        int stencilFunc = GL11.glGetInteger(GL11.GL_STENCIL_FUNC);
-        int stencilRef = GL11.glGetInteger(GL11.GL_STENCIL_REF);
-        int stencilMask = GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK);
+        int stencilFunc = stencil ? GL11.glGetInteger(GL11.GL_STENCIL_FUNC) : 0;
+        int stencilRef = stencil ? GL11.glGetInteger(GL11.GL_STENCIL_REF) : 0;
+        int stencilMask = stencil ? GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK) : 0;
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);

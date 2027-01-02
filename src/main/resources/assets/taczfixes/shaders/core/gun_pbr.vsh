@@ -66,7 +66,7 @@ void main() {
         if (FinishPlacement.w > 0.0) {
             finishPosition = (decalPosition - FinishPlacement.xyz) * FinishPlacement.w;
         }
-    } else if (ChallengeCamo != 0 && packedUV.x == 0 && packedUV.y >= 1024 && packedUV.y < 1024 + 14 * 32) {
+    } else if (ChallengeCamo != 0 && packedUV.x == 0 && packedUV.y >= 1024 && packedUV.y < 1024 + 16 * 32) {
         // Ornament quads carry two IDs instead of model coordinates.
         int sprite = packedUV.y - 1024;
         decalFace = -1;

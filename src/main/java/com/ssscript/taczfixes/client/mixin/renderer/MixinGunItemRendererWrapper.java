@@ -14,6 +14,7 @@ import com.tacz.guns.client.renderer.item.StaticGunRenderResult;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.ssscript.taczfixes.client.render.ChallengeCamoVertices;
 import com.ssscript.taczfixes.client.render.GunBarrelHeat;
+import com.ssscript.taczfixes.client.render.TrackedGunMesh;
 import com.ssscript.taczfixes.client.util.dual.DualFocusAimState;
 import com.ssscript.taczfixes.client.util.dual.DualMuzzleFlashState;
 import com.ssscript.taczfixes.client.util.dual.DualReloadAnimationManager;
@@ -140,9 +141,11 @@ public abstract class MixinGunItemRendererWrapper {
         BedrockGunModel model = holder != null && display.isPresent()
                 ? display.get().getGunModel() : null;
         boolean applied = ThirdPersonAnimationTracker.applyGunPose(holder, stack, model);
+        boolean previousMesh = TrackedGunMesh.begin(applied);
         try {
             original.call(display, render, missing);
         } finally {
+            TrackedGunMesh.end(previousMesh);
             if (applied) model.cleanAnimationTransform();
         }
     }

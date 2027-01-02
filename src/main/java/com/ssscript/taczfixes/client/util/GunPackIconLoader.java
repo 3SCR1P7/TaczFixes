@@ -1,9 +1,12 @@
 package com.ssscript.taczfixes.client.util;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -35,12 +38,23 @@ public final class GunPackIconLoader {
             return null;
         }
         ResourceLocation registered = ResourceLocation.fromNamespaceAndPath("taczfixes", "icon_" + icon.getNamespace() + "_" + icon.getPath().replace('/', '_'));
-        DynamicTexture texture = new DynamicTexture(image);
-        texture.setFilter(false, false);
-        Minecraft.getInstance().getTextureManager().register(registered, texture);
-        LoadedIcon loaded = new LoadedIcon(registered, image.getWidth(), image.getHeight());
-        CACHE.put(icon, loaded);
-        return loaded;
+        int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int safeActiveTexture = activeTexture >= GL13.GL_TEXTURE0
+                && activeTexture < GL13.GL_TEXTURE0 + 12 ? activeTexture : GL13.GL_TEXTURE0;
+        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+        int textureBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            DynamicTexture texture = new DynamicTexture(image);
+            texture.setFilter(false, false);
+            Minecraft.getInstance().getTextureManager().register(registered, texture);
+            LoadedIcon loaded = new LoadedIcon(registered, image.getWidth(), image.getHeight());
+            CACHE.put(icon, loaded);
+            return loaded;
+        } finally {
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(textureBinding);
+            GlStateManager._activeTexture(safeActiveTexture);
+        }
     }
 
     private static NativeImage readImage(ResourceLocation icon) {
