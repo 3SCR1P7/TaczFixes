@@ -56,9 +56,15 @@ uniform float Time;
 //   CamoIndex    = 当前片段编号(0=无)，同源涂装共用一个分支
 //   CamoStrength = 该迷彩定义的混合强度(0..1)
 //   CamoEmissive = 该迷彩定义的自发光倾向(0..1), 亮带同时进泛光
+#ifdef TACZFIXES_CAMO
 uniform int CamoIndex;
 uniform float CamoStrength;
 uniform float CamoEmissive;
+#else
+const int CamoIndex = 0;
+const float CamoStrength = 0.0;
+const float CamoEmissive = 0.0;
+#endif
 uniform int CosmeticId;
 uniform vec3 CameraPos;
 uniform vec3 ViewRotX;
@@ -96,12 +102,21 @@ in vec4 rawVertexColor;
 in vec4 lightMapColor;
 in vec4 overlayColor;
 in vec2 texCoord0;
+#ifdef TACZFIXES_CAMO
 uniform int ChallengeCamo;
 uniform vec4 FinishPlacement;
+#else
+const int ChallengeCamo = 0;
+const vec4 FinishPlacement = vec4(0.0);
+#endif
 in vec3 finishPosition;
 in vec3 decalPosition;
 flat in int decalFace;
+#ifdef TACZFIXES_CAMO
 uniform int DecalCount;
+#else
+const int DecalCount = 0;
+#endif
 uniform sampler2D DecalAtlas;
 uniform mat4 DecalFrame0, DecalFrame1, DecalFrame2, DecalFrame3;
 uniform vec4 DecalRect0, DecalRect1, DecalRect2, DecalRect3;
@@ -427,6 +442,7 @@ vec3 tintGlare(vec3 sum, vec3 albedo, float wet) {
 //   每条枪包迷彩的片段(#define 重命名) + taczfixesCamoDispatch()
 //   片段里用到的工具函数由枪包自己提供, 本模组不再内置。
 // 没有任何迷彩时保留这个空实现: 原版 gun_pbr 程序照样能编译, dispatch 永远返回 0。
+#ifdef TACZFIXES_CAMO
 // Codes 1..6 denote axis faces, 7..12 their inclined counterparts. Keep the
 // authored orientation when screen derivatives reverse on mirrored guns.
 vec3 modelSurfaceNormal() {
@@ -469,6 +485,10 @@ float taczfixesRoughness = -1.0;
 //<<<TACZFIXES_CAMO_BEGIN>>>
 vec4 taczfixesCamoDispatch(vec2 uv, float t) { return vec4(0.0); }
 //<<<TACZFIXES_CAMO_END>>>
+#else
+float taczfixesMetallic = -1.0;
+float taczfixesRoughness = -1.0;
+#endif
 
 vec3 applyScreenReflection(vec3 indirect, vec3 n, vec3 reflectedSsr, float roughness,
                            float metallic, float envLocalBright, float gain, out float capturedSky) {
@@ -556,6 +576,7 @@ void writeSurface(vec3 color, float alpha, vec3 glow, float fog, float depth) {
 // Project in rest space, before lighting, directly onto the existing surface fragments.
 // Unfold a neighboring face about the intersection of its plane with the placement plane.
 // At a right angle, a millimeter on the side consumes a millimeter of the same artwork.
+#ifdef TACZFIXES_CAMO
 void applyDecal(sampler2D image, vec4 rect, mat4 frame, vec3 face, inout vec3 pigment, inout vec3 scene,
                 inout vec3 glow, inout vec3 fill) {
     vec3 delta = decalPosition - frame[0].xyz;
@@ -589,6 +610,7 @@ void applyDecal(sampler2D image, vec4 rect, mat4 frame, vec3 face, inout vec3 pi
     glow = mix(glow, ink.rgb * emission * 1.6, opacity);
     fill = mix(fill, ink.rgb * vertexColor.rgb * max(vec3(emission) - lightMapColor.rgb, vec3(0.0)), opacity);
 }
+#endif
 
 void main() {
     float surfaceDepth = gl_FragCoord.z;
@@ -663,6 +685,7 @@ void main() {
     vec3 camoFill = vec3(0.0);
     float finishPolish = 0.0;
     float camoCoverage = 0.0;
+#ifdef TACZFIXES_CAMO
 #ifdef TACZFIXES_CRYSTAL_INLAY
     float finishMetal = 0.0;
 #endif
@@ -766,6 +789,7 @@ void main() {
         if (DecalCount > 2) applyDecal(DecalAtlas, DecalRect2, DecalFrame2, face, base.rgb, packColor, camoGlow, camoFill);
         if (DecalCount > 3) applyDecal(DecalAtlas, DecalRect3, DecalFrame3, face, base.rgb, packColor, camoGlow, camoFill);
     }
+#endif
     vec4 specular = HasSpecular != 0 ? texture(Sampler3, texCoord0) : vec4(0.0, 0.0, 0.0, 1.0);
     float emission = max(float(illuminatedGroup),
             specular.a < 254.5 / 255.0 ? specular.a * (255.0 / 254.0) : 0.0);
@@ -869,6 +893,7 @@ void main() {
         f0 = mix(f0, vec3(0.47, 0.56, 0.64), finishMetal);
     }
 #endif
+#ifdef TACZFIXES_CAMO
     if (taczfixesMetallic >= 0.0) {
         float metal = min(taczfixesMetallic, 1.0);
         metallic = mix(metallic, metal, camoCoverage);
@@ -882,6 +907,7 @@ void main() {
     if (taczfixesRoughness >= 0.0) {
         roughness = mix(roughness, clamp(taczfixesRoughness, 0.045, 1.0), camoCoverage);
     }
+#endif
     roughness = mix(roughness, max(roughness * 0.25, 0.05), wet);
     // 视觉增幅: 对最终材质值统一生效(金属度/粗糙度)。
     metallic = clamp(metallic * (1.0 + clamp(MetalnessBoost, -1.0, 1.0)), 0.0, 1.0);

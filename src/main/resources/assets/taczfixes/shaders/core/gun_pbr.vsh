@@ -21,11 +21,20 @@ out vec4 rawVertexColor;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+#ifdef TACZFIXES_CAMO
 uniform int ChallengeCamo;
 uniform vec4 FinishPlacement;
+#else
+const int ChallengeCamo = 0;
+const vec4 FinishPlacement = vec4(0.0);
+#endif
 uniform int PackPass;
 out vec3 finishPosition;
+#ifdef TACZFIXES_CAMO
 uniform int DecalCount;
+#else
+const int DecalCount = 0;
+#endif
 out vec3 decalPosition;
 flat out int decalFace;
 out vec3 viewPosition;

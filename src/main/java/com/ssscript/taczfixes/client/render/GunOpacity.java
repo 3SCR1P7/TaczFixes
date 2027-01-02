@@ -84,6 +84,10 @@ public final class GunOpacity {
         return batch.mesh;
     }
 
+    static int maskTexture() {
+        return mask;
+    }
+
     // TaCZ clears the optic stencil before returning from the non-accelerated path.
     public static void flush() {
         if (nesting != 1 || count == 0) return;
@@ -148,7 +152,6 @@ public final class GunOpacity {
             RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
             attach(color);
             pass = 3;
-            PbrRenderer.shader.setSampler("GunOpacityMask", mask);
             drawBatches();
             pass = 0;
             detach();
@@ -163,9 +166,7 @@ public final class GunOpacity {
             pass = 0;
             detach();
             VertexBuffer.unbind();
-            PbrRenderer.shader.safeGetUniform("OpacityPass").set(0);
-            PbrRenderer.shader.safeGetUniform("PlainLighting").set(0);
-            PbrRenderer.shader.setSampler("GunOpacityMask", 0);
+            PbrRenderer.resetOpacityState();
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous);
             for (int i = 0; i < textures.length; i++) RenderSystem.setShaderTexture(i, textures[i]);
             RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);

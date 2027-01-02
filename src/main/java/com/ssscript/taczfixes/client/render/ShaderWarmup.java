@@ -81,7 +81,7 @@ public final class ShaderWarmup {
     }
 
     private static void warm(ShaderInstance shader, MemoryStack stack) {
-        boolean gun = shader == PbrRenderer.shader;
+        boolean gun = PbrRenderer.isGunShader(shader);
         var access = (ShaderSamplerAccessor) shader;
         var samplers = access.taczfixes$samplerMap();
         var originalSamplers = new HashMap<>(samplers);
